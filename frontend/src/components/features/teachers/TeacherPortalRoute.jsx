@@ -17,11 +17,15 @@ const UNGATED_SLUGS = new Set(["messages", "profile"]);
 
 export default function TeacherPortalRoute({ slug }) {
   const router = useRouter();
-  const { role, status, isAuthenticated } = useAuth();
+  const { role, status, isAuthenticated, user } = useAuth();
 
   const isResolving = status === "idle" || status === "loading";
   const resolvedSlug = slug ?? DEFAULT_PORTAL_SLUG;
-  const isUnknownSlug = !isValidPortalSlug(AUTH_ROLES.FACULTY, resolvedSlug);
+  // `user` is only passed once it has resolved, so an advisor-only slug is
+  // never judged against a user we do not have yet — that would bounce an
+  // advisor off their own screen on a cold load, before the flag arrives.
+  const isUnknownSlug =
+    !isResolving && !isValidPortalSlug(AUTH_ROLES.FACULTY, resolvedSlug, user);
 
   useEffect(() => {
     if (isResolving) return;

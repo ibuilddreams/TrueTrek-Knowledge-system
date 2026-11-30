@@ -26,7 +26,7 @@ function ToolbarButton({ onClick, disabled, children, title }) {
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className="inline-flex items-center justify-center w-7 h-7 rounded-lg border disabled:opacity-40 disabled:cursor-not-allowed transition border-line text-muted hover:border-pine hover:text-pine"
+      className="inline-flex items-center justify-center w-7 h-7 rounded-lg border disabled:opacity-40 disabled:cursor-not-allowed transition border-cn-p-line text-cn-p-muted hover:border-cn-p-accent hover:text-cn-p-accent"
     >
       {children}
     </button>
@@ -43,13 +43,13 @@ export default function PdfLessonViewer({ fileUrl, title }) {
 
   return (
     <div
-      className="rounded-2xl border overflow-hidden border-line bg-porcelain"
+      className="rounded-2xl border overflow-hidden border-cn-p-line bg-cn-p-page"
     >
       <div
-        className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line bg-paper"
+        className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-cn-p-line bg-cn-p-card"
       >
         <p
-          className="text-xs font-mono uppercase tracking-wider truncate text-muted"
+          className="text-xs uppercase tracking-wider truncate text-cn-p-muted"
         >
           {numPages ? `${numPages} page${numPages === 1 ? "" : "s"}` : "PDF document"}
         </p>
@@ -63,7 +63,7 @@ export default function PdfLessonViewer({ fileUrl, title }) {
             <Minus className="w-3.5 h-3.5" />
           </ToolbarButton>
           <span
-            className="text-[11px] font-mono w-9 text-center text-muted"
+            className="text-[11px] w-9 text-center text-cn-p-muted"
           >
             {Math.round(scale * 100)}%
           </span>
@@ -79,7 +79,7 @@ export default function PdfLessonViewer({ fileUrl, title }) {
             type="button"
             onClick={() => download(fileUrl, filename)}
             disabled={isDownloading}
-            className="inline-flex items-center gap-1.5 ml-1 px-2.5 py-1.5 border disabled:opacity-50 text-[11px] font-mono uppercase tracking-wider rounded-lg transition border-line hover:border-pine hover:bg-paper text-muted hover:text-pine"
+            className="inline-flex items-center gap-1.5 ml-1 px-2.5 py-1.5 border disabled:opacity-50 text-[11px] uppercase tracking-wider rounded-lg transition border-cn-p-line hover:border-cn-p-accent hover:bg-cn-p-card text-cn-p-muted hover:text-cn-p-accent"
           >
             {isDownloading ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -95,9 +95,9 @@ export default function PdfLessonViewer({ fileUrl, title }) {
         {loadError ? (
           <div className="py-16 text-center space-y-2">
             <TriangleAlert
-              className="w-6 h-6 mx-auto text-rose-500"
+              className="w-6 h-6 mx-auto text-cn-p-bad"
             />
-            <p className="text-sm text-muted">
+            <p className="text-sm text-cn-p-muted">
               This PDF couldn&apos;t be loaded for preview — try downloading it instead.
             </p>
           </div>
@@ -109,7 +109,7 @@ export default function PdfLessonViewer({ fileUrl, title }) {
             loading={
               <div className="flex justify-center py-16">
                 <Loader2
-                  className="w-6 h-6 animate-spin text-muted"
+                  className="w-6 h-6 animate-spin text-cn-p-muted"
                 />
               </div>
             }

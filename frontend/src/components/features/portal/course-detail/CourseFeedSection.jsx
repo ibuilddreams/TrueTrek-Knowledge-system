@@ -21,14 +21,14 @@ export default function CourseFeedSection({ courseId }) {
   if (isLoading) {
     return (
       <div className="space-y-3" aria-busy="true">
-        <div className="h-28 rounded-2xl bg-porcelain animate-pulse" />
+        <div className="h-28 rounded-2xl bg-cn-p-page animate-pulse" />
       </div>
     );
   }
 
   if (isError) {
     return (
-      <p className="text-sm text-rose-600">
+      <p className="text-sm text-cn-p-bad">
         {getApiErrorMessage(error, "Unable to load the class feed.")}
       </p>
     );
@@ -41,11 +41,11 @@ export default function CourseFeedSection({ courseId }) {
   return (
     <div className="space-y-3">
       <div>
-        <h4 className="font-serif font-bold text-ink flex items-center gap-2">
-          <Megaphone className="w-4 h-4 text-pine" />
+        <h4 className="font-bold text-cn-p-ink flex items-center gap-2">
+          <Megaphone className="w-4 h-4 text-cn-p-accent" />
           Class feed
         </h4>
-        <p className="text-sm text-muted font-light mt-0.5">
+        <p className="text-sm text-cn-p-muted mt-0.5">
           Updates and short videos your instructor has shared with this class.
         </p>
       </div>

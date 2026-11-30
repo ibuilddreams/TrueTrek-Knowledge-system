@@ -20,8 +20,19 @@ export async function startConversation(recipientId) {
   return backendClient.post("/messaging/", { recipient_id: recipientId });
 }
 
-export async function askAdvisor(body) {
-  return backendClient.post("/messaging/advisor/ask/", { body });
+/**
+ * Send a question to a human advisor.
+ *
+ * `advisorId` is the student's own choice from the portal's advisor picker.
+ * Omitting it keeps the original behaviour — the server auto-assigns the
+ * least-loaded advisor — which is what the public FAQ entry point wants,
+ * since a visitor there has not picked anybody.
+ */
+export async function askAdvisor(body, advisorId) {
+  return backendClient.post("/messaging/advisor/ask/", {
+    body,
+    ...(advisorId ? { advisor_id: advisorId } : {}),
+  });
 }
 
 export async function getConversationMessages(conversationId, { page, pageSize } = {}) {

@@ -163,6 +163,9 @@ class SendMessageSerializer(serializers.Serializer):
 
 class AskAdvisorSerializer(serializers.Serializer):
     body = serializers.CharField()
+    # Optional so the public FAQ entry point, which has no picker, keeps
+    # working exactly as it did: no advisor named means auto-assign by load.
+    advisor_id = serializers.IntegerField(required=False, allow_null=True)
 
     def validate_body(self, value):
         value = value.strip()

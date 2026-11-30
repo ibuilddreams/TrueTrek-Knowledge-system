@@ -32,6 +32,7 @@ from .services import (
     get_unread_counts,
     mark_conversation_read,
     send_message,
+    get_selectable_advisor,
     start_advisor_conversation,
     start_conversation,
     toggle_reaction,
@@ -136,8 +137,17 @@ class AdvisorAskView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
+        advisor = None
+        advisor_id = serializer.validated_data.get("advisor_id")
+        if advisor_id is not None:
+            advisor = get_selectable_advisor(advisor_id)
+            if advisor is None:
+                return error_response(
+                    message="This advisor could not be found.", status_code=404
+                )
+
         try:
-            conversation = start_advisor_conversation(request.user)
+            conversation = start_advisor_conversation(request.user, advisor=advisor)
         except NoAdvisorsAvailableError as exc:
             return error_response(message=str(exc), status_code=400)
 

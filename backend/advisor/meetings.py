@@ -1,0 +1,556 @@
+"""Booking and running a 1:1 advisor meeting.
+
+This is the advisor app's second subsystem. `services.py` is the stateless
+Gemini chat that backs every AI-persona surface; everything here is the
+*human* half — a student books a slot in a real advisor's calendar, the
+advisor confirms it, and the two of them meet in a video room.
+
+Three things are deliberate and worth keeping.
+
+**The room runs on the same Agora RTC product as a live class, and the token
+is signed by `class_sessions.agora`, imported rather than copied.** There is
+one AccessToken2 implementation in this codebase, pinned against Agora's own
+published vectors in `class_sessions/tests/test_agora.py`. A second copy of
+that wire format first shows up as a browser that silently cannot join.
+
+**A meeting is a request, not a self-service booking.** An advisor's calendar
+is their own: a student proposes a slot and the advisor confirms, declines or
+cancels it. That is also the seam payment will attach to when it is specified
+— a confirmed meeting is the thing with a price on it — which is why confirm
+is a distinct, deliberate step rather than something the booking does itself.
+
+**UPCOMING / LIVE / ENDED is derived from the clock, never stored.** Only a
+decision somebody made is stored in `status`. This codebase has no scheduler,
+the same constraint that shapes `class_sessions.live_state` and
+`live_sessions.live_state`, and a stored "LIVE" flag would need one.
+"""
+
+import logging
+from datetime import datetime, timedelta
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from class_sessions.agora import (
+    MAX_EXPIRE_SECONDS,
+    ROLE_PUBLISHER,
+    AgoraTokenError,
+    build_rtc_token,
+)
+from notifications.services import create_notifications_for_users
+
+from .exceptions import (
+    AdvisorVideoNotConfiguredError,
+    MeetingAccessDeniedError,
+    MeetingNotBookableError,
+    MeetingNotJoinableError,
+    MeetingTransitionError,
+)
+from .models import AdvisorAvailability, AdvisorMeeting
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# The numbers
+# ---------------------------------------------------------------------------
+
+#: Every bookable slot is this long, and it is also a meeting's default
+#: duration. One constant rather than two, because a 30-minute slot that
+#: produced a 45-minute meeting would overlap the next booking.
+SLOT_MINUTES = 30
+
+#: How far ahead the picker offers slots. Beyond this an advisor's plans are
+#: guesswork, and a student booking three months out mostly books a no-show.
+BOOKING_HORIZON_DAYS = 28
+
+#: A slot must be at least this far away to be bookable. An advisor needs
+#: notice; a meeting requested for four minutes' time is not a meeting.
+MIN_LEAD_MINUTES = 60
+
+#: Both sides may enter the room a few minutes early. Unlike a class — where
+#: the door opens exactly on the hour because a roster is waiting — two people
+#: meeting one to one benefit from arriving before the clock.
+JOIN_WINDOW_MINUTES_BEFORE = 5
+
+#: And it stays open a little past the end, so a conversation that overruns
+#: isn't cut off mid-sentence.
+GRACE_MINUTES_AFTER = 10
+
+#: Token lifetime floor and tail, mirroring `class_sessions.services` — a
+#: token minted in the last minute of a meeting still has to be usable.
+MIN_TOKEN_SECONDS = 5 * 60
+TOKEN_TAIL_BUFFER_SECONDS = 10 * 60
+
+UPCOMING = "UPCOMING"
+LIVE = "LIVE"
+ENDED = "ENDED"
+CANCELLED = "CANCELLED"
+DECLINED = "DECLINED"
+REQUESTED = "REQUESTED"
+
+
+# ---------------------------------------------------------------------------
+# The roster
+# ---------------------------------------------------------------------------
+
+
+def human_advisors():
+    """The real people a student may pick.
+
+    Delegates to `messaging.services.advisor_queryset`, which is the single
+    definition of who counts as an advisor — a flagged, active teacher. The
+    picker here and the Q&A thread over in `messaging` therefore cannot
+    disagree about who is on the roster, and a suspended advisor leaves both
+    at the same moment.
+    """
+    from messaging.services import advisor_queryset
+
+    return (
+        advisor_queryset()
+        .select_related("instructor_profile", "profile")
+        .order_by("first_name", "last_name", "id")
+    )
+
+
+def get_advisor(advisor_id):
+    """One bookable advisor, or None. Never `CustomUser.objects.get` — a
+    teacher who is not flagged, or whose account was suspended, must be
+    indistinguishable from one who does not exist.
+    """
+    return human_advisors().filter(pk=advisor_id).first()
+
+
+# ---------------------------------------------------------------------------
+# Availability
+# ---------------------------------------------------------------------------
+
+
+def availability_for(advisor):
+    return AdvisorAvailability.objects.filter(advisor=advisor).order_by("weekday", "start_time")
+
+
+@transaction.atomic
+def set_availability(advisor, windows):
+    """Replace an advisor's whole weekly pattern in one transaction.
+
+    Replace rather than merge: the advisor's screen edits the pattern as a
+    whole, and a partial update would leave a window they deleted still
+    taking bookings. Meetings already requested or confirmed are untouched —
+    withdrawing availability frees *future* slots, it does not cancel
+    appointments somebody is already expecting to attend.
+    """
+    AdvisorAvailability.objects.filter(advisor=advisor).delete()
+    rows = [
+        AdvisorAvailability(
+            advisor=advisor,
+            weekday=window["weekday"],
+            start_time=window["start_time"],
+            end_time=window["end_time"],
+            is_active=window.get("is_active", True),
+        )
+        for window in windows
+    ]
+    return AdvisorAvailability.objects.bulk_create(rows)
+
+
+def _blocked_slot_times(advisor, *, since):
+    """The instants in this advisor's calendar that are already spoken for.
+
+    Both REQUESTED and CONFIRMED block. A requested slot has to hold its
+    place, or two students book the same half hour and only one of them can
+    ever be confirmed.
+    """
+    return set(
+        AdvisorMeeting.objects.filter(
+            advisor=advisor,
+            status__in=AdvisorMeeting.BLOCKING_STATUSES,
+            scheduled_at__gte=since,
+        ).values_list("scheduled_at", flat=True)
+    )
+
+
+def available_slots(advisor, *, days=BOOKING_HORIZON_DAYS, now=None):
+    """Bookable instants for one advisor, soonest first.
+
+    Walks each day in the horizon, lays the advisor's windows for that
+    weekday over it, cuts them into `SLOT_MINUTES` pieces, and drops anything
+    too soon or already taken. Windows are wall-clock times in the server's
+    timezone (see `AdvisorAvailability`), so they are made aware against the
+    current timezone rather than treated as UTC.
+    """
+    now = now or timezone.now()
+    windows = [w for w in availability_for(advisor) if w.is_active]
+    if not windows:
+        return []
+
+    earliest = now + timedelta(minutes=MIN_LEAD_MINUTES)
+    taken = _blocked_slot_times(advisor, since=now)
+    tz = timezone.get_current_timezone()
+    first_day = timezone.localtime(now, tz).date()
+
+    by_weekday = {}
+    for window in windows:
+        by_weekday.setdefault(window.weekday, []).append(window)
+
+    slots = []
+    for offset in range(max(0, days)):
+        day = first_day + timedelta(days=offset)
+        for window in by_weekday.get(day.weekday(), ()):
+            try:
+                cursor = timezone.make_aware(datetime.combine(day, window.start_time), tz)
+                window_end = timezone.make_aware(datetime.combine(day, window.end_time), tz)
+            except Exception:
+                # A clock change can make a local time ambiguous or
+                # non-existent. One skipped window on one day a year beats a
+                # 500 on the booking screen.
+                logger.warning(
+                    "advisor: skipping availability window %s on %s — unrepresentable local time",
+                    window.pk,
+                    day,
+                )
+                continue
+
+            step = timedelta(minutes=SLOT_MINUTES)
+            while cursor + step <= window_end:
+                if cursor >= earliest and cursor not in taken:
+                    slots.append(cursor)
+                cursor += step
+
+    return sorted(set(slots))
+
+
+def slot_is_bookable(advisor, scheduled_at, *, now=None):
+    return scheduled_at in set(available_slots(advisor, now=now))
+
+
+# ---------------------------------------------------------------------------
+# The booking lifecycle
+# ---------------------------------------------------------------------------
+
+
+def visible_meetings(user):
+    """Every meeting this person is a party to.
+
+    Scoped by identity rather than by role, so one endpoint serves both
+    portals and neither can see a meeting that is not theirs. Admins are
+    deliberately *not* given a blanket view here: an advisor meeting is a
+    private conversation between a student and their advisor, and the admin
+    surface for this feature is the advisor roster, not the transcript of who
+    is talking to whom.
+    """
+    from django.db.models import Q
+
+    return (
+        AdvisorMeeting.objects.filter(Q(student=user) | Q(advisor=user))
+        .select_related("student", "advisor", "advisor__instructor_profile")
+        .order_by("scheduled_at")
+    )
+
+
+def get_meeting_for(user, pk):
+    meeting = visible_meetings(user).filter(pk=pk).first()
+    if meeting is None:
+        raise MeetingAccessDeniedError("This meeting could not be found.")
+    return meeting
+
+
+def is_participant(user, meeting):
+    return user.pk in (meeting.student_id, meeting.advisor_id)
+
+
+def request_meeting(*, student, advisor, topic, details="", scheduled_at):
+    """A student asks for one slot in one advisor's calendar."""
+    if advisor.pk == student.pk:
+        raise MeetingNotBookableError("You cannot book a meeting with yourself.")
+
+    if not slot_is_bookable(advisor, scheduled_at):
+        raise MeetingNotBookableError(
+            "That time is no longer available. Pick another slot from the list."
+        )
+
+    try:
+        with transaction.atomic():
+            meeting = AdvisorMeeting.objects.create(
+                student=student,
+                advisor=advisor,
+                topic=topic,
+                details=details or "",
+                scheduled_at=scheduled_at,
+                duration_minutes=SLOT_MINUTES,
+            )
+    except IntegrityError:
+        # Two students submitted the same slot at the same moment. The
+        # database constraint is what actually decides; this is the loser
+        # being told so in words they can act on.
+        raise MeetingNotBookableError(
+            "Somebody just booked that time. Pick another slot from the list."
+        )
+
+    _notify(
+        [advisor.pk],
+        verb="advisor_meeting_requested",
+        title="New meeting request",
+        message=f"{_display_name(student)} asked to meet about “{topic}”.",
+        meeting=meeting,
+    )
+    return meeting
+
+
+def respond_to_meeting(meeting, *, advisor, accept, note=""):
+    """The advisor confirms or declines a request."""
+    if meeting.advisor_id != advisor.pk:
+        raise MeetingAccessDeniedError("Only this meeting's advisor can respond to it.")
+    if meeting.status != AdvisorMeeting.Status.REQUESTED:
+        raise MeetingTransitionError(
+            f"This meeting is already {meeting.get_status_display().lower()}."
+        )
+
+    note = (note or "").strip()
+    if not accept and not note:
+        # A refusal with no reason reads to a student as being ignored.
+        raise MeetingTransitionError("Give a short reason so the student knows why.")
+
+    meeting.status = (
+        AdvisorMeeting.Status.CONFIRMED if accept else AdvisorMeeting.Status.DECLINED
+    )
+    meeting.response_note = note
+    meeting.responded_at = timezone.now()
+    meeting.save(update_fields=["status", "response_note", "responded_at", "updated_at"])
+
+    if accept:
+        title = "Meeting confirmed"
+        message = f"{_display_name(advisor)} confirmed your meeting about “{meeting.topic}”."
+    else:
+        title = "Meeting declined"
+        message = f"{_display_name(advisor)} could not take that time: {note}"
+
+    _notify(
+        [meeting.student_id],
+        verb="advisor_meeting_response",
+        title=title,
+        message=message,
+        meeting=meeting,
+    )
+    return meeting
+
+
+def cancel_meeting(meeting, *, user, reason=""):
+    """Either party calls it off.
+
+    A cancelled meeting is never deleted: the other person was told to be
+    somewhere, and the record of that — and of who withdrew it — is the point.
+    """
+    if not is_participant(user, meeting):
+        raise MeetingAccessDeniedError("This meeting could not be found.")
+    if meeting.status in (AdvisorMeeting.Status.CANCELLED, AdvisorMeeting.Status.DECLINED):
+        raise MeetingTransitionError("This meeting is already off the calendar.")
+
+    meeting.status = AdvisorMeeting.Status.CANCELLED
+    meeting.cancelled_by = user
+    meeting.cancelled_at = timezone.now()
+    reason = (reason or "").strip()
+    if reason:
+        meeting.response_note = reason
+    meeting.save(
+        update_fields=["status", "cancelled_by", "cancelled_at", "response_note", "updated_at"]
+    )
+
+    other_id = meeting.advisor_id if user.pk == meeting.student_id else meeting.student_id
+    tail = f" Reason: {reason}" if reason else ""
+    _notify(
+        [other_id],
+        verb="advisor_meeting_cancelled",
+        title="Meeting cancelled",
+        message=f"{_display_name(user)} cancelled the meeting about “{meeting.topic}”.{tail}",
+        meeting=meeting,
+    )
+    return meeting
+
+
+def _display_name(user):
+    full = (user.get_full_name() or "").strip()
+    return full or user.username or user.email
+
+
+def _notify(user_ids, *, verb, title, message, meeting):
+    """In-app notification only, matching `class_sessions._notify_students`.
+
+    `related_object_type` is what `notificationRoutes.js` keys on to open the
+    right screen for the right role — add a row there alongside any new verb
+    here, or the bell lands on nothing when tapped.
+    """
+    create_notifications_for_users(
+        user_ids,
+        verb=verb,
+        title=title,
+        message=message,
+        related_object_type="advisor_meeting",
+        related_object_id=meeting.pk,
+    )
+
+
+# ---------------------------------------------------------------------------
+# The room
+# ---------------------------------------------------------------------------
+
+
+def meeting_window(meeting):
+    """(opens_at, starts_at, ends_at) — the same shape `class_sessions`
+    uses, so the two features cannot drift on what "open" means."""
+    starts_at = meeting.scheduled_at
+    ends_at = starts_at + timedelta(minutes=meeting.duration_minutes or SLOT_MINUTES)
+    opens_at = starts_at - timedelta(minutes=JOIN_WINDOW_MINUTES_BEFORE)
+    return opens_at, starts_at, ends_at
+
+
+def live_state(meeting, now=None):
+    """Derived, never stored. A meeting nobody confirmed has no room at all,
+    so REQUESTED and DECLINED are reported as themselves rather than being
+    squeezed into the clock's vocabulary."""
+    if meeting.status == AdvisorMeeting.Status.CANCELLED:
+        return CANCELLED
+    if meeting.status == AdvisorMeeting.Status.DECLINED:
+        return DECLINED
+    if meeting.status == AdvisorMeeting.Status.REQUESTED:
+        return REQUESTED
+
+    now = now or timezone.now()
+    opens_at, _, ends_at = meeting_window(meeting)
+    if now < opens_at:
+        return UPCOMING
+    if now <= ends_at + timedelta(minutes=GRACE_MINUTES_AFTER):
+        return LIVE
+    return ENDED
+
+
+def can_join_now(meeting, user=None, now=None):
+    """Whether the room would open right now.
+
+    Answered server-side and sent to the client rather than re-derived there,
+    for the reason `class_sessions` gives: the server owns the clock the door
+    is measured against, and a card that computed this itself would be wrong
+    the day one of these constants changes.
+    """
+    if meeting.status != AdvisorMeeting.Status.CONFIRMED:
+        return False
+    if user is not None and not is_participant(user, meeting):
+        return False
+    return live_state(meeting, now=now) == LIVE
+
+
+def _agora_credentials():
+    app_id = (getattr(settings, "AGORA_APP_ID", "") or "").strip()
+    app_certificate = (getattr(settings, "AGORA_APP_CERTIFICATE", "") or "").strip()
+    if not app_id or not app_certificate:
+        logger.error(
+            "advisor: AGORA_APP_ID / AGORA_APP_CERTIFICATE are not set — no advisor "
+            "meeting can be joined until both are configured in the backend environment."
+        )
+        raise AdvisorVideoNotConfiguredError(
+            "Video meetings are not configured on this server yet."
+        )
+    return app_id, app_certificate
+
+
+def _token_lifetime(meeting, now):
+    _, _, ends_at = meeting_window(meeting)
+    remaining = (ends_at - now).total_seconds()
+    lifetime = int(remaining) + GRACE_MINUTES_AFTER * 60 + TOKEN_TAIL_BUFFER_SECONDS
+    return max(MIN_TOKEN_SECONDS, min(lifetime, MAX_EXPIRE_SECONDS))
+
+
+def _assert_room_open(meeting, user, now):
+    """The single gate. It lives here rather than in the view so there is no
+    route to a credential that skips it."""
+    if not is_participant(user, meeting):
+        raise MeetingAccessDeniedError("This meeting could not be found.")
+
+    state = live_state(meeting, now=now)
+    if state == CANCELLED:
+        raise MeetingNotJoinableError("This meeting was cancelled.")
+    if state == DECLINED:
+        raise MeetingNotJoinableError("This meeting was declined.")
+    if state == REQUESTED:
+        raise MeetingNotJoinableError("This meeting has not been confirmed yet.")
+    if state == UPCOMING:
+        # Deliberately quotes no timestamp. The server knows only UTC while
+        # every time the frontend renders is in the viewer's own timezone —
+        # the mistake `live_sessions` already made and documented.
+        raise MeetingNotJoinableError("This meeting room is not open yet.")
+    if state == ENDED:
+        raise MeetingNotJoinableError("This meeting has ended.")
+
+
+def meeting_roster(meeting):
+    """Who is expected in the room, for labelling the two video tiles.
+
+    A list of `{uid, name, role}` — the exact shape `class_sessions.get_roster`
+    returns, because `useAgoraCall` is shared and reads `credentials.roster`
+    the same way for both. Agora identifies a remote participant only by the
+    numeric uid their token was minted with, so without this the meeting is
+    two anonymous squares. Names and roles only: nothing here a participant
+    has no business reading about the other.
+    """
+    return [
+        {"uid": meeting.advisor_id, "name": _display_name(meeting.advisor), "role": "advisor"},
+        {"uid": meeting.student_id, "name": _display_name(meeting.student), "role": "student"},
+    ]
+
+
+def participant_role(user, meeting):
+    return "advisor" if user.pk == meeting.advisor_id else "student"
+
+
+def _record_join(meeting, user, now):
+    field = "advisor_joined_at" if user.pk == meeting.advisor_id else "student_joined_at"
+    if getattr(meeting, field) is None:
+        setattr(meeting, field, now)
+        meeting.save(update_fields=[field, "updated_at"])
+
+
+def issue_meeting_credentials(*, meeting, user, now=None):
+    """Mints the Agora token for one person entering one meeting.
+
+    The only place an RTC token is created for this feature. The token is
+    bound to the channel *and* to this user's uid, so it cannot be handed to
+    somebody who is not a party to the meeting.
+    """
+    now = now or timezone.now()
+    _assert_room_open(meeting, user, now)
+
+    app_id, app_certificate = _agora_credentials()
+    expire_seconds = _token_lifetime(meeting, now)
+
+    try:
+        token = build_rtc_token(
+            app_id=app_id,
+            app_certificate=app_certificate,
+            channel_name=meeting.channel_name,
+            # The uid *is* the user id, as in `class_sessions` — stable
+            # across reconnects and what the roster maps back to a name.
+            uid=user.pk,
+            expire_seconds=expire_seconds,
+            role=ROLE_PUBLISHER,
+        )
+    except AgoraTokenError:
+        logger.exception("advisor: failed to sign an Agora token for meeting %s", meeting.pk)
+        raise AdvisorVideoNotConfiguredError(
+            "Video meetings are not configured correctly on this server."
+        )
+
+    _record_join(meeting, user, now)
+
+    return {
+        "channel_name": meeting.channel_name,
+        "token": token,
+        "uid": user.pk,
+        "role": participant_role(user, meeting),
+        "expires_at": now + timedelta(seconds=expire_seconds),
+        "expires_in": expire_seconds,
+        "roster": meeting_roster(meeting),
+        # So the room can close itself on the moment the server shuts its
+        # door, rather than re-deriving a grace period it does not hold.
+        "room_closes_at": meeting_window(meeting)[2]
+        + timedelta(minutes=GRACE_MINUTES_AFTER),
+    }

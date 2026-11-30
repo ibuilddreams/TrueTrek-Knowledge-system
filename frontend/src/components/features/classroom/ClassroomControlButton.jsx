@@ -16,10 +16,10 @@ export default function ClassroomControlButton({
   children,
 }) {
   const tone = danger
-    ? "bg-clay text-paper hover:bg-clay/85 border-clay"
+    ? "bg-cn-p-bad text-white hover:bg-cn-p-bad/85 border-cn-p-bad"
     : active
-      ? "bg-paper/10 text-paper hover:bg-paper/20 border-paper/20"
-      : "bg-clay/90 text-paper hover:bg-clay border-clay/60";
+      ? "bg-white/10 text-white hover:bg-white/20 border-white/20"
+      : "bg-cn-p-bad/90 text-white hover:bg-cn-p-bad border-cn-p-bad/60";
 
   return (
     <button
@@ -29,7 +29,7 @@ export default function ClassroomControlButton({
       title={title}
       aria-label={title}
       aria-pressed={danger ? undefined : active}
-      className={`w-12 h-12 rounded-2xl border flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-40 disabled:cursor-not-allowed ${tone}`}
+      className={`w-12 h-12 rounded-2xl border flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent disabled:opacity-40 disabled:cursor-not-allowed ${tone}`}
     >
       {children}
     </button>

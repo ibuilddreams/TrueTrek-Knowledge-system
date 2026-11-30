@@ -131,10 +131,10 @@ export const PORTAL_TABS = PORTAL_NAV.flatMap((entry) => [
   ...(entry.children ?? []),
 ]);
 
-// Task 16 (Phase 5) follow-up — the Streak page is reached only via the
-// header's Streak stat chip (PortalHeader.jsx), not the sidebar nav, so it's
-// a valid tab for URL/routing purposes (`resolvePortalTab` below) without
-// being listed in PORTAL_TABS.
+// The Streak page is reached only via the streak chip in the portal's top
+// bar (`shell/PortalTopbar.jsx`), not the sidebar nav, so it is a valid tab
+// for URL/routing purposes (`resolvePortalTab` below) without being listed
+// in PORTAL_TABS.
 export const HIDDEN_PORTAL_TAB_IDS = ["streak"];
 
 export const VALID_PORTAL_TABS = new Set([

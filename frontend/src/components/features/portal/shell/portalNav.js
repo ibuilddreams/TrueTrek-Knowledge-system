@@ -112,7 +112,17 @@ const TEACHER_NAV = [
       { slug: "classes", label: "Live classes", icon: Video, title: "Live classes" },
       { slug: "warroom", label: "War room", icon: MessageCircle, title: "War room" },
       { slug: "messages", label: "Messages", icon: Mail, title: "Messages" },
-      { slug: "advisor", label: "Ask an advisor", icon: MessageCircleQuestion, title: "Ask an advisor" },
+      // Only for a teacher an admin has flagged as an advisor. `requires` is
+      // read by `portalNavGroups` / `isValidPortalSlug` below — before this,
+      // every teacher saw the entry and a non-advisor who clicked it got an
+      // empty frame, because `TeacherPortal` gated the screen but not the link.
+      {
+        slug: "advisor",
+        label: "Ask an advisor",
+        icon: MessageCircleQuestion,
+        title: "Ask an advisor",
+        requires: "advisor",
+      },
       { slug: "concerns", label: "Student concerns", icon: Flag, title: "Student concerns" },
     ],
   },
@@ -190,9 +200,43 @@ export const PORTAL_NAV_BY_ROLE = {
   [AUTH_ROLES.ADMIN]: ADMIN_NAV,
 };
 
+/**
+ * Whether this user satisfies an item's `requires`.
+ *
+ * `user` is optional throughout, and an absent user grants everything. That
+ * keeps every existing caller — the student and admin portals, which gate
+ * nothing — behaving exactly as before, so only the screens that pass a user
+ * are affected.
+ *
+ * A `user` that *is* passed must carry the capability flags it will be judged
+ * on. The portals hand the shell a trimmed display object, so a gated item
+ * stays hidden — from the very people entitled to it — if the flag was not
+ * included; `TeacherPortal` passes `isAdvisor` for exactly this reason.
+ */
+function meetsRequirement(requirement, user) {
+  if (!requirement) return true;
+  if (!user) return true;
+  if (requirement === "advisor") return Boolean(user.isAdvisor);
+  return true;
+}
+
+/**
+ * A role's sidebar groups, with anything this user may not reach removed.
+ *
+ * Empty groups are dropped too, so a heading never sits above nothing.
+ */
+export function portalNavGroups(role, user) {
+  return (PORTAL_NAV_BY_ROLE[role] ?? [])
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => meetsRequirement(item.requires, user)),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
 /** Every slug a role's sidebar can reach, in sidebar order. */
-export function portalSlugs(role) {
-  return (PORTAL_NAV_BY_ROLE[role] ?? []).flatMap((group) =>
+export function portalSlugs(role, user) {
+  return portalNavGroups(role, user).flatMap((group) =>
     group.items.map((item) => item.slug),
   );
 }
@@ -228,9 +272,14 @@ const HIDDEN_PORTAL_TITLES = {
   [AUTH_ROLES.ADMIN]: { messages: "Messages", profile: PROFILE_TITLE },
 };
 
-export function isValidPortalSlug(role, slug) {
+/**
+ * With a `user`, a slug they may not reach is not valid — so a teacher who
+ * is not an advisor typing `/teacherportal/advisor` lands on the dashboard
+ * instead of an empty frame.
+ */
+export function isValidPortalSlug(role, slug, user) {
   return (
-    portalSlugs(role).includes(slug) ||
+    portalSlugs(role, user).includes(slug) ||
     (HIDDEN_PORTAL_SLUGS[role] ?? []).includes(slug)
   );
 }

@@ -3,7 +3,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { ROUTES } from "@/constants/routes";
-import { PORTAL_NAV_BY_ROLE, portalHref } from "./portalNav";
+import { portalHref, portalNavGroups } from "./portalNav";
 import PortalAccountMenu from "./PortalAccountMenu";
 
 // The design's `.side`: a 260px rail of grouped links with the wordmark above
@@ -55,7 +55,9 @@ export default function PortalSidebar({
   isOpen = false,
   onNavigate,
 }) {
-  const groups = PORTAL_NAV_BY_ROLE[role] ?? [];
+  // Filtered by what this user may actually reach — a teacher who is not an
+  // advisor has no "Ask an advisor" entry rather than one that opens nothing.
+  const groups = portalNavGroups(role, user);
   const navRef = useRef(null);
   const activeRef = useRef(null);
 

@@ -56,7 +56,9 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const { isAuthenticated, role, user } = useAuth();
   const isFacultyLoggedIn = isAuthenticated && role === AUTH_ROLES.FACULTY;
 
-  const activeTab = isValidPortalSlug(AUTH_ROLES.FACULTY, slug)
+  // `user` is passed so an advisor-only slug reached by URL by a teacher who
+  // is not one resolves to the dashboard rather than rendering an empty tab.
+  const activeTab = isValidPortalSlug(AUTH_ROLES.FACULTY, slug, user)
     ? slug
     : DEFAULT_PORTAL_SLUG;
 
@@ -73,7 +75,7 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
     if (!legacyTab) return;
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
-    const target = isValidPortalSlug(AUTH_ROLES.FACULTY, legacyTab)
+    const target = isValidPortalSlug(AUTH_ROLES.FACULTY, legacyTab, user)
       ? legacyTab
       : DEFAULT_PORTAL_SLUG;
     const query = params.toString();
@@ -110,7 +112,10 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
     <PortalShell
       role={AUTH_ROLES.FACULTY}
       activeSlug={activeTab}
-      user={{ name: user?.name }}
+      // `isAdvisor` travels with the name because the sidebar filters its own
+      // items by capability (`portalNavGroups`) — without it the advisor entry
+      // is hidden from the advisors themselves.
+      user={{ name: user?.name, isAdvisor: Boolean(user?.isAdvisor) }}
       today={new Date()}
       badges={{ students: studentsTotal || students.length || null }}
     >

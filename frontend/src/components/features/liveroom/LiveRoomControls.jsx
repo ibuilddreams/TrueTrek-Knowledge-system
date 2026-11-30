@@ -129,14 +129,14 @@ export default function LiveRoomControls({
         <span className="relative">
           <Users className="w-5 h-5" />
           {participantCount > 0 && (
-            <span className="absolute -top-2 -right-2.5 min-w-[1.1rem] px-1 h-[1.1rem] rounded-full bg-gold text-ink text-[10px] font-mono font-bold flex items-center justify-center">
+            <span className="absolute -top-2 -right-2.5 min-w-[1.1rem] px-1 h-[1.1rem] rounded-full bg-cn-p-accent text-white text-[10px] font-mono font-bold flex items-center justify-center">
               {participantCount}
             </span>
           )}
         </span>
       </ClassroomControlButton>
 
-      <span className="w-px h-8 bg-paper/15 mx-1 hidden sm:block" />
+      <span className="w-px h-8 bg-white/15 mx-1 hidden sm:block" />
 
       <ClassroomControlButton onClick={onLeave} danger title="Leave the room">
         <PhoneOff className="w-5 h-5" />

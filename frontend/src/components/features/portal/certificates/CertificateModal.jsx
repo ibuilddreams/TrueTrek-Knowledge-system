@@ -1,73 +1,121 @@
 "use client";
 
-import { Award, Printer } from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { Printer } from "lucide-react";
 import CloseButton from "@/components/ui/CloseButton";
-import { formatDate } from "@/lib/adminFormatters";
+import CertificateSheet from "./CertificateSheet";
+
+/**
+ * Print rules for the certificate.
+ *
+ * Two problems are solved here that `print:` utilities in the markup cannot.
+ *
+ * **The certificate must be the only thing on the paper.** `window.print()`
+ * prints the whole document, so without this the portal's page — nav, tabs,
+ * the card grid behind the dialog — comes out around it. Hiding the rest with
+ * `visibility: hidden` is the usual trick and is wrong here: hidden elements
+ * still occupy their space, so the certificate lands several blank pages in.
+ * `display: none` on every *sibling* removes them from the flow entirely,
+ * which is only expressible because this dialog is portalled to `document.body`
+ * and is therefore a direct child of it.
+ *
+ * **The sheet is landscape.** `@page` is a document-level rule, so it cannot
+ * come from a utility class; it is scoped in time instead — this `<style>`
+ * exists only while the dialog is open.
+ */
+const PRINT_STYLES = `
+@media print {
+  @page { size: landscape; margin: 12mm; }
+  html, body { background: #ffffff !important; }
+  body > *:not([data-certificate-print]) { display: none !important; }
+  [data-certificate-print] {
+    position: static !important;
+    inset: auto !important;
+    z-index: auto !important;
+    padding: 0 !important;
+    background: none !important;
+    backdrop-filter: none !important;
+  }
+  [data-certificate-dialog] {
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+  }
+  /* Fill the sheet. The certificate is sized by its content, so on paper it
+     otherwise occupies the top half of a landscape page and the bottom half
+     comes out blank. 7.3in is Letter's 8.5in less the 12mm margins set above,
+     kept a little short so a rounding difference cannot tip it onto a second
+     page; the body grows and the issuer line is pushed to the foot. */
+  [data-certificate-dialog] article {
+    min-height: 7.3in !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  [data-certificate-body] {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  [data-certificate-footer] { margin-top: auto !important; }
+}
+`;
 
 export default function CertificateModal({ certificate, studentName, onClose }) {
-  if (!certificate) return null;
-  const course = certificate.course || {};
+  // `document.body` does not exist during the server render, so the portal is
+  // only created after mount — the same guard `ui/AccountMenu` uses.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-cn-p-ink/60 p-4 backdrop-blur-md print:bg-white print:p-0 print:backdrop-blur-none">
-      <div className="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-cn-p border border-cn-p-line bg-cn-p-card shadow-cn-p print:max-h-none print:max-w-none print:overflow-visible print:rounded-none print:border-0 print:shadow-none">
-        {/* A dialog is marked by its radius and shadow alone — the same way
-            `components/ui/Modal` does it. This one is hand-rolled rather than
-            built on Modal because it has to print: the whole certificate is a
-            print target, which needs its own `print:` rules on the overlay. */}
+  if (!certificate || !mounted) return null;
+
+  return createPortal(
+    <div
+      data-certificate-print
+      // `z-[100]`, not `z-100`. Editor tooling suggests the bare form as the
+      // "canonical" class; taking that suggestion silently broke this dialog.
+      // With `z-100` uncompiled the overlay falls back to `z-index: auto`, and
+      // the portal's `sticky z-20` top bar then paints straight over it. The
+      // arbitrary form is also what the rest of the shell uses (`z-[54]`,
+      // `z-[55]`), so keep it.
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-cn-p-ink/60 p-4 backdrop-blur-md"
+    >
+      <style dangerouslySetInnerHTML={{ __html: PRINT_STYLES }} />
+
+      {/* Hand-rolled rather than built on `components/ui/Modal`, because the
+          whole certificate is a print target and the overlay needs print
+          rules of its own. */}
+      <div
+        data-certificate-dialog
+        className="relative max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-cn-p border border-cn-p-line bg-cn-p-card shadow-cn-p"
+      >
         <CloseButton
           onClick={onClose}
           className="absolute top-4 right-4 z-10 grid h-10 w-10 place-items-center rounded-cn-p-sm bg-cn-p-page text-cn-p-ink-2 transition-colors duration-150 hover:bg-cn-p-line hover:text-cn-p-ink print:hidden"
           title="Close certificate"
         />
 
-        <div className="p-6 sm:p-10 print:p-8">
-          <div className="relative space-y-6 rounded-cn-p border border-cn-p-line bg-[linear-gradient(180deg,#fff,#f7f9ff)] p-8 text-center before:pointer-events-none before:absolute before:inset-2.5 before:rounded-[10px] before:border-[1.5px] before:border-cn-p-accent-soft before:content-[''] sm:p-12">
-            <div className="mx-auto grid h-16 w-16 place-items-center rounded-cn-p bg-cn-p-soft text-cn-p-soft-ink">
-              <Award className="h-8 w-8" />
-            </div>
+        <div className="p-4 sm:p-7 print:p-0">
+          <CertificateSheet certificate={certificate} studentName={studentName} />
 
-            <div className="space-y-1.5">
-              <p className="text-xs font-semibold tracking-[0.08em] text-cn-p-ink-2 uppercase">
-                Certificate of completion
-              </p>
-              <h2 className="text-2xl font-extrabold tracking-[-0.02em] text-cn-p-ink sm:text-3xl">
-                {course.title}
-              </h2>
-              {course.code ? (
-                <p className="text-sm font-semibold text-cn-p-muted">
-                  {course.code}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1">
-              <p className="text-sm text-cn-p-ink-2">This certifies that</p>
-              <p className="text-xl font-bold text-cn-p-ink">{studentName}</p>
-              <p className="text-sm text-cn-p-ink-2">
-                has successfully completed all coursework
-                {course.category ? ` in ${course.category}` : ""}.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center justify-center gap-x-6 gap-y-1 border-t border-cn-p-line pt-4 text-sm text-cn-p-ink-2 sm:flex-row">
-              <span>Completed {formatDate(certificate.completed_at)}</span>
-              <span>Score {Math.round(certificate.completion_percentage)}%</span>
-            </div>
-          </div>
-
-          <div className="flex justify-center mt-6 print:hidden">
+          <div className="mt-6 flex justify-center print:hidden">
             <button
               type="button"
               onClick={() => window.print()}
               className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-p-sm bg-cn-p-accent px-[18px] text-sm font-semibold text-white transition-colors duration-150 hover:bg-cn-p-accent-hover"
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="h-4 w-4" />
               Print / save as PDF
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

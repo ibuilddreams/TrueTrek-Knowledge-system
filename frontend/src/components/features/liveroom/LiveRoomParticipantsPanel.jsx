@@ -33,16 +33,16 @@ export default function LiveRoomParticipantsPanel({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="px-4 py-3 border-b border-paper/10 shrink-0">
-        <p className="text-xs font-mono uppercase tracking-[0.2em] text-gold">
+      <div className="px-4 py-3 border-b border-white/10 shrink-0">
+        <p className="text-xs font-mono uppercase tracking-[0.2em] text-cn-p-accent-soft">
           In the room
         </p>
-        <p className="text-sm text-paper/70 font-light mt-0.5">
+        <p className="text-sm text-white/70 font-light mt-0.5">
           {present.size} of {roster.length} here
         </p>
       </div>
 
-      <ul className="flex-1 overflow-y-auto scrollbar-hide divide-y divide-paper/5">
+      <ul className="flex-1 overflow-y-auto scrollbar-hide divide-y divide-white/5">
         {sorted.map((person) => {
           const isPresent = present.has(person.uid);
           const isHost = person.role === "HOST";
@@ -55,23 +55,23 @@ export default function LiveRoomParticipantsPanel({
                 <span
                   className={`w-9 h-9 rounded-full border flex items-center justify-center font-mono text-xs ${
                     isHost
-                      ? "bg-gold/15 border-gold/40 text-gold"
-                      : "bg-paper/10 border-paper/15 text-paper"
+                      ? "bg-cn-p-accent/15 border-cn-p-accent/40 text-cn-p-accent-soft"
+                      : "bg-white/10 border-white/15 text-white"
                   }`}
                 >
                   {getInitials(person.name)}
                 </span>
                 {person.uid === activeSpeakerUid && (
-                  <Circle className="absolute -bottom-0.5 -right-0.5 w-3 h-3 fill-gold text-gold" />
+                  <Circle className="absolute -bottom-0.5 -right-0.5 w-3 h-3 fill-cn-p-accent text-cn-p-accent-soft" />
                 )}
               </span>
 
               <span className="min-w-0 flex-1">
-                <span className="block text-sm text-paper truncate">
+                <span className="block text-sm text-white truncate">
                   {person.name}
                   {person.uid === localUid && " (You)"}
                 </span>
-                <span className="flex items-center gap-1 text-[11px] text-paper/50 font-light">
+                <span className="flex items-center gap-1 text-[11px] text-white/50 font-light">
                   {isHost ? (
                     <Mic className="w-3 h-3" />
                   ) : (
@@ -83,7 +83,7 @@ export default function LiveRoomParticipantsPanel({
 
               <span
                 className={`text-[10px] font-mono uppercase tracking-widest shrink-0 ${
-                  isPresent ? "text-gold" : "text-paper/40"
+                  isPresent ? "text-cn-p-accent-soft" : "text-white/40"
                 }`}
               >
                 {isPresent ? "Here" : "Away"}
@@ -93,7 +93,7 @@ export default function LiveRoomParticipantsPanel({
         })}
 
         {roster.length === 0 && (
-          <li className="px-4 py-6 text-sm text-paper/50 font-light">
+          <li className="px-4 py-6 text-sm text-white/50 font-light">
             Nobody has reserved a spot for this session yet.
           </li>
         )}

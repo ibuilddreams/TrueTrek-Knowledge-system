@@ -1,0 +1,162 @@
+import uuid
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+
+from common.models import BaseModel
+
+
+def generate_channel_name():
+    """The Agora channel one advisor meeting runs in.
+
+    Prefixed `adv-` the way `class_sessions` prefixes `cls-`, so a channel
+    seen in an Agora console or a log line says which product opened it. It
+    is random rather than derived from the row's ids: a channel is joinable
+    by anybody holding a token for it, and a predictable name invites someone
+    to ask for a token on a meeting that is not theirs.
+    """
+    return f"adv-{uuid.uuid4().hex}"
+
+
+class AdvisorAvailability(BaseModel):
+    """One recurring weekly window in which an advisor takes meetings.
+
+    Stored as a weekday plus a local start/end time rather than as explicit
+    dated slots, because an advisor states "Tuesday afternoons", not two
+    hundred individual appointments. `services.available_slots` is what turns
+    these windows into bookable slots for a given date range, subtracting
+    whatever is already taken.
+
+    The times are naive wall-clock times read in the server's timezone. That
+    is a real limitation and it is written down rather than hidden: an
+    advisor in another timezone states windows in the platform's clock, and
+    moving to per-advisor timezones means adding a field here and converting
+    in `available_slots`, not rewriting the booking flow.
+    """
+
+    class Weekday(models.IntegerChoices):
+        MONDAY = 0, "Monday"
+        TUESDAY = 1, "Tuesday"
+        WEDNESDAY = 2, "Wednesday"
+        THURSDAY = 3, "Thursday"
+        FRIDAY = 4, "Friday"
+        SATURDAY = 5, "Saturday"
+        SUNDAY = 6, "Sunday"
+
+    advisor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="advisor_availability",
+        limit_choices_to={"role": "TEACHER"},
+    )
+    weekday = models.PositiveSmallIntegerField(choices=Weekday.choices)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["weekday", "start_time"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["advisor", "weekday", "start_time"],
+                name="advisor_availability_unique_window_start",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.advisor} {self.get_weekday_display()} {self.start_time}-{self.end_time}"
+
+    def clean(self):
+        if self.start_time and self.end_time and self.end_time <= self.start_time:
+            raise ValidationError({"end_time": "The window must end after it starts."})
+
+
+class AdvisorMeeting(BaseModel):
+    """One 1:1 video meeting between a student and a human advisor.
+
+    The lifecycle is deliberately a *request*, not a booking that takes
+    itself: a student asks for a slot, and the advisor confirms, declines or
+    cancels. An advisor's calendar is their own, and a student who could take
+    a slot unilaterally would be scheduling a colleague's day.
+
+    `status` stores only a decision somebody made. UPCOMING / LIVE / ENDED is
+    derived from the clock by `services.live_state`, exactly as
+    `class_sessions` and `live_sessions` derive theirs and for the same
+    reason — there is no scheduler in this codebase to flip a stored flag.
+
+    `channel_name` exists from creation but is never serialized into a
+    listing. A channel is joinable by anybody holding a token for it, so it
+    travels only inside the token minted for one person at one moment, the
+    rule `live_sessions` and `class_sessions` both follow.
+    """
+
+    class Status(models.TextChoices):
+        REQUESTED = "REQUESTED", "Requested"
+        CONFIRMED = "CONFIRMED", "Confirmed"
+        DECLINED = "DECLINED", "Declined"
+        CANCELLED = "CANCELLED", "Cancelled"
+
+    #: Statuses that still hold a slot in the advisor's calendar. A declined
+    #: or cancelled meeting releases its slot back to the picker.
+    BLOCKING_STATUSES = (Status.REQUESTED, Status.CONFIRMED)
+
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="advisor_meetings_as_student",
+    )
+    advisor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="advisor_meetings_as_advisor",
+        limit_choices_to={"role": "TEACHER"},
+    )
+
+    topic = models.CharField(max_length=200)
+    details = models.TextField(blank=True, default="")
+
+    scheduled_at = models.DateTimeField()
+    duration_minutes = models.PositiveIntegerField(default=30)
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.REQUESTED)
+
+    #: The advisor's words when they confirm, decline or cancel. Required for
+    #: a decline (`services.respond_to_meeting`), because a refusal with no
+    #: reason reads to a student as being ignored.
+    response_note = models.TextField(blank=True, default="")
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cancelled_advisor_meetings",
+    )
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    channel_name = models.CharField(max_length=64, unique=True, default=generate_channel_name)
+
+    #: Arrival evidence, not duration — a browser that crashes never reports
+    #: leaving. Named the way `class_sessions.ClassSessionAttendance` and
+    #: `live_sessions.SessionRSVP.attended` are, for the same honesty.
+    student_joined_at = models.DateTimeField(null=True, blank=True)
+    advisor_joined_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-scheduled_at"]
+        constraints = [
+            # One advisor cannot hold two live bookings at the same instant.
+            # Enforced in the database rather than only in `request_meeting`,
+            # because two students can submit the same slot at the same
+            # moment and a check-then-insert would let both through.
+            models.UniqueConstraint(
+                fields=["advisor", "scheduled_at"],
+                condition=models.Q(status__in=("REQUESTED", "CONFIRMED")),
+                name="advisor_meeting_one_live_booking_per_slot",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.student} with {self.advisor} at {self.scheduled_at:%Y-%m-%d %H:%M}"
