@@ -28,7 +28,7 @@ export default function ModuleIntroPanel({ module, stats, onContinue }) {
                 {module.code}
               </span>
             )}
-            <h2 className="text-2xl font-light text-cn-p-ink leading-tight">
+            <h2 className="text-2xl font-bold tracking-[-0.015em] text-cn-p-ink leading-tight">
               {module?.title || 'Tactical Wargamer: The "No" Muscle'}
             </h2>
           </div>
@@ -74,7 +74,7 @@ export default function ModuleIntroPanel({ module, stats, onContinue }) {
           <button
             type="button"
             onClick={onContinue}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs  rounded-xl shadow-sm transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs rounded-xl shadow-sm transition cursor-pointer"
           >
             Learn the A.B.P. Method
             <ArrowRight className="w-4 h-4" />

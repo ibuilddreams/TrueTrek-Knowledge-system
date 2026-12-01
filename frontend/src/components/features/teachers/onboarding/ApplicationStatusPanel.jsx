@@ -48,7 +48,7 @@ export default function ApplicationStatusPanel({ application }) {
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-3 mb-1.5">
-              <h2 className="text-xl sm:text-2xl font-light text-cn-p-ink">{panel.title}</h2>
+              <h2 className="text-xl sm:text-2xl font-bold tracking-[-0.015em] text-cn-p-ink">{panel.title}</h2>
               <StatusBadge tone="cobalt" size="lg" status={application.status} />
             </div>
             <p className="text-sm text-cn-p-ink-2 font-light leading-relaxed max-w-2xl">{panel.body}</p>

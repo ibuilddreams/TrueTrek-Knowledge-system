@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { Briefcase } from "lucide-react";
+import { Briefcase, Check, X } from "lucide-react";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   getAdminTeacherApplicationSummary,
@@ -97,6 +97,42 @@ function summaryLine(row) {
   const applied = row.submitted_at || row.created_at;
   if (applied) parts.push(`applied ${formatDate(applied)}`);
   return parts.join(" · ");
+}
+
+/**
+ * The evidence an application carries, as four chips on its row.
+ *
+ * The queue is triaged on these: an application with no video, or nothing
+ * listed under where they teach, is one a reviewer can set aside without
+ * opening it. It says `documents` rather than `degree or resume` because the
+ * list endpoint carries a count and not the breakdown — the modal, which has
+ * read the documents themselves, is where that distinction is drawn.
+ */
+function EvidenceChips({ row }) {
+  const chips = [
+    { label: `${row.teaching_platforms_count ?? 0} teaching`, ok: (row.teaching_platforms_count ?? 0) > 0 },
+    { label: `${row.credentials_count ?? 0} documents`, ok: (row.credentials_count ?? 0) > 0 },
+    { label: "Video", ok: Boolean(row.has_verification_video) },
+    { label: "Declaration", ok: Boolean(row.identity_declaration_accepted) },
+  ];
+
+  return (
+    <span className="flex flex-wrap items-center gap-1.5 pt-1">
+      {chips.map((chip) => (
+        <span
+          key={chip.label}
+          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
+            chip.ok
+              ? "bg-cn-p-ok-bg border-cn-p-accent-soft text-cn-p-accent"
+              : "bg-cn-p-page border-cn-p-line text-cn-p-muted"
+          }`}
+        >
+          {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+          {chip.label}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /**
@@ -243,6 +279,7 @@ export default function TeacherOnboardingTab() {
                           {summary}
                         </span>
                       )}
+                      <EvidenceChips row={row} />
                     </span>
                     <PortalButton
                       variant="sec"

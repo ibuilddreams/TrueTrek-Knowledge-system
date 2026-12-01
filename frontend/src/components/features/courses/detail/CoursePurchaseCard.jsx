@@ -7,6 +7,7 @@ import { useCourseEnrollment } from "@/hooks/useCourseEnrollment";
 import { useEnrollAction } from "@/hooks/useEnrollAction";
 import { getPortalRouteForRole, ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
+import { deliveryModeIcon, deliveryModeSummary } from "@/lib/courseDeliveryMode";
 
 // The design's `.cdcard`/`.cdcb`, measured against it: a 50px full-width
 // control at 16px/600, not the 14px the shared cobalt button uses.
@@ -65,7 +66,22 @@ export default function CoursePurchaseCard({ course, hasContent = true }) {
     );
   }
 
-  const includes = INCLUDES.filter((item) => hasContent || !item.needsContent);
+  // The course type leads the list: it is the one line that says how the
+  // course is actually taught, and the three generic lines below it are true
+  // of every course in the catalog.
+  const deliveryLine = deliveryModeSummary(course.delivery_mode);
+  const includes = [
+    ...(deliveryLine
+      ? [
+          {
+            key: "delivery",
+            icon: deliveryModeIcon(course.delivery_mode),
+            text: deliveryLine,
+          },
+        ]
+      : []),
+    ...INCLUDES.filter((item) => hasContent || !item.needsContent),
+  ];
 
   return (
     <div className="overflow-hidden rounded-cn-lg border border-cn-rule bg-cn-paper shadow-cn-3">

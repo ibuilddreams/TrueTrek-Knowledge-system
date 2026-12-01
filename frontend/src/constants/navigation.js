@@ -29,9 +29,9 @@ export const NAV_LINKS = [
     id: "nav-link-store",
     key: ROUTE_KEYS.STORE,
     href: ROUTES.STORE,
-    label: "Store",
-    mobileLabel: "Strategic Store",
-    title: "Purchase strategic merchandise and program materials",
+    label: "Shop",
+    mobileLabel: "The Shop",
+    title: "Cool Nerdz tees, mugs, tumblers and bags",
   },
   {
     id: "nav-link-partnerships",
@@ -55,7 +55,7 @@ export const FOOTER_LINKS = [
   { href: ROUTES.CURRICULUM, label: `The ${CURRICULUM_TIER_COUNT} Tiers Portfolio` },
   { href: ROUTES.PARTNERSHIPS, label: "School Licensing cost" },
   { href: ROUTES.STUDENT_PORTAL, label: "Daily Drill Sandbox" },
-  { href: ROUTES.STORE, label: "Strategic Merchant Store" },
+  { href: ROUTES.STORE, label: "The Cool Nerdz Shop" },
   { href: ROUTES.FAQ, label: "Frequently Asked Questions" },
 ];
 

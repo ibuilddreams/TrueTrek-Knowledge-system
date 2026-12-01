@@ -31,7 +31,7 @@ const TONES = {
     close:
       "absolute top-4 right-4 text-muted hover:text-ink bg-paper/90 p-2 rounded-full shadow-md z-10 border border-line transition",
     badge: "rounded-xl bg-pine text-paper",
-    title: "font-serif font-light text-ink",
+    title: "font-light text-ink",
     eyebrow: "font-sans font-medium uppercase tracking-widest text-muted",
     summary: "rounded-xl border border-line bg-porcelain/80",
     lineLabel: "text-muted truncate",
@@ -41,7 +41,7 @@ const TONES = {
     totalPrice: "font-sans font-semibold text-ink",
     fieldLabel: "font-sans font-medium uppercase tracking-widest text-muted block mb-1.5",
     field:
-      "w-full px-3.5 py-2.5 bg-porcelain border border-line focus:border-pine rounded-xl font-mono text-ink placeholder:text-muted focus:outline-none focus:bg-paper transition",
+      "w-full px-3.5 py-2.5 bg-porcelain border border-line focus:border-pine rounded-xl text-ink placeholder:text-muted focus:outline-none focus:bg-paper transition",
     note: "text-muted",
     submit:
       "w-full flex items-center justify-center gap-2 bg-pine hover:bg-moss text-paper font-sans font-medium uppercase tracking-widest py-3.5 rounded-full shadow-soft transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed",

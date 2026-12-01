@@ -12,16 +12,18 @@
      one while <body> rendered the real thing.
 
      `--font-serif` and `--font-mono` deliberately resolve to the same stack.
-     They are the porcelain design system's display and label faces, and the
+     They were the porcelain design system's display and label faces, and the
      cobalt rollout left roughly a hundred `font-serif` / `font-mono` classes
      behind across the portals — a serif dialog heading over a sans portal,
-     monospace buttons under a sans body. Re-pointing the two tokens fixes
-     every one of those at once, which deleting the classes one file at a
-     time could not do without missing some. Nothing in this app sets code in
+     monospace buttons under a sans body. Re-pointing the two tokens fixed
+     every one of those at once; the classes themselves have since been
+     deleted, so the app now names one family as well as rendering one.
+     The two aliases stay as a safety net: a `font-serif` written by habit,
+     or by a component copied in from elsewhere, renders as the product's
+     face rather than as a different product. Nothing here sets code in
      monospace (there is no <pre>/<code> styling anywhere), so no real
-     monospace need is lost. Removing the leftover classes is still worth
-     doing; until then they render as Inter instead of as a different
-     product.
+     monospace need is lost. Set type with `font-sans`, or with nothing at
+     all — <body> already carries it.
      ====================================================================== */
   --font-sans: var(--font-inter, "Inter"), ui-sans-serif, system-ui,
     -apple-system, sans-serif;
@@ -349,7 +351,7 @@ select:disabled {
 /* ==========================================================================
    Rich text (HTML-format) lesson content — Student Portal.
    Hand-matched to the visual language of TextLessonViewer.jsx's Markdown
-   `buildComponents` map (font-serif headings, stone/amber palette) so
+   `buildComponents` map (bold sans headings, stone/amber palette) so
    Markdown-format and HTML-format lessons read as one consistent system.
    Update both together when tweaking lesson content typography.
    ========================================================================== */
@@ -364,7 +366,7 @@ select:disabled {
 .lesson-rich-text h1,
 .lesson-rich-text h2,
 .lesson-rich-text h3 {
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
   font-weight: 700;
   color: #1c1917;
 }

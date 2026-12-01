@@ -25,26 +25,66 @@ export async function updateMyTeacherApplication(payload) {
 }
 
 /**
- * Saves the intro-video step, which may carry a file and therefore has to go
- * as multipart.
+ * Saves the identity step, which may carry a video file and therefore has to
+ * go as multipart.
  *
  * `fields` takes scalars only — a multipart part is a string, so a list field
  * such as `expertise` would arrive at DRF as one, which is why every other
- * step saves as JSON through `updateMyTeacherApplication` above.
+ * step saves as JSON through `updateMyTeacherApplication` above. A boolean
+ * goes as "true"/"false", which DRF's BooleanField reads back correctly.
  */
-export async function updateMyTeacherApplicationVideo({ file, remove, fields = {} } = {}) {
+export async function updateMyTeacherApplicationVerification({
+  file,
+  remove,
+  fields = {},
+} = {}) {
   const formData = new FormData();
   Object.entries(fields).forEach(([key, value]) => {
-    formData.append(key, value ?? "");
+    formData.append(key, typeof value === "boolean" ? String(value) : (value ?? ""));
   });
-  if (file) formData.append("intro_video", file);
-  if (remove) formData.append("remove_intro_video", "true");
+  if (file) formData.append("verification_video", file);
+  if (remove) formData.append("remove_verification_video", "true");
   return backendClient.patch("/teacher-onboarding/me/", formData);
+}
+
+// --- Where they teach now ---
+
+/**
+ * One place the applicant teaches. Its own endpoints rather than a field on
+ * the application, for the same reason the documents have their own: each
+ * entry is a row with its own validation, added one at a time.
+ */
+export async function addTeachingPlatform({
+  platform,
+  organization,
+  profileUrl,
+  role,
+  learnersTaught,
+  isCurrent = true,
+}) {
+  return backendClient.post("/teacher-onboarding/me/teaching/", {
+    platform,
+    organization: organization || "",
+    profile_url: profileUrl || "",
+    role: role || "",
+    learners_taught: learnersTaught === "" || learnersTaught == null ? null : Number(learnersTaught),
+    is_current: isCurrent,
+  });
+}
+
+export async function updateTeachingPlatform(id, payload) {
+  return backendClient.patch(`/teacher-onboarding/me/teaching/${id}/`, payload);
+}
+
+export async function deleteTeachingPlatform(id) {
+  return backendClient.delete(`/teacher-onboarding/me/teaching/${id}/`);
 }
 
 export async function submitMyTeacherApplication() {
   return backendClient.post("/teacher-onboarding/me/submit/", {});
 }
+
+// --- Documents ---
 
 export async function uploadTeacherCredential({
   file,

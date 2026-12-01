@@ -43,7 +43,7 @@ export default function AdminVideoDrillCard({ data, onNotify }) {
 
       if (result.passed) {
         onNotify?.({
-          title: `🔥 DRILL COMPLETED (+${result.progress.points_awarded} pts)`,
+          title: `🔥 DRILL COMPLETED (+${result.progress.points_awarded} reward points)`,
           desc: `You scored ${result.progress.score_percent}%. Your scorecard has been updated.`,
           type: "points",
         });
@@ -51,7 +51,7 @@ export default function AdminVideoDrillCard({ data, onNotify }) {
       } else {
         onNotify?.({
           title: "Daily Drill completed",
-          desc: `You scored ${result.progress.score_percent}% — no points awarded this time. A new drill arrives tomorrow.`,
+          desc: `You scored ${result.progress.score_percent}% — no reward points this time. A new drill arrives tomorrow.`,
           type: "points",
         });
       }
@@ -112,12 +112,16 @@ export default function AdminVideoDrillCard({ data, onNotify }) {
             {passed ? (
               <>
                 You passed with a score of {data.progress.score_percent}% and earned{" "}
-                <span className="font-bold">{data.progress.points_awarded} points</span>.
+                <span className="font-bold">
+                  {data.progress.points_awarded} reward points
+                </span>
+                .
               </>
             ) : (
               <>
                 You scored {data.progress.score_percent}% — the passing score was{" "}
-                {data.passing_score_percent}%, so no points were awarded. You've completed today's
+                {data.passing_score_percent}%, so no reward points were awarded. You've completed
+                today's
                 Daily Drill; a new one arrives tomorrow.
               </>
             )}

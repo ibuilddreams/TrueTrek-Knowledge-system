@@ -31,7 +31,7 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
   const refreshQuests = () => {
     queryClient.invalidateQueries({ queryKey: TODAYS_QUESTS_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: ["quests"] });
-    // Completing a quest moves the points balance, which the rewards strip,
+    // Completing a quest moves the reward-points balance, which the strip,
     // the Rewards tab and the portal header all read from these caches.
     queryClient.invalidateQueries({ queryKey: ["points"] });
     queryClient.invalidateQueries({ queryKey: ["rewards"] });
@@ -50,11 +50,11 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
         payload,
       });
       const awarded = response?.data?.quest?.points_awarded ?? 0;
-      toastSuccess(`Quest complete — +${awarded} points.`);
+      toastSuccess(`Quest complete — +${awarded} reward points.`);
       // PortalToast renders { title, desc, type } — same shape DrillTab sends.
       onNotify?.({
-        title: `✅ QUEST COMPLETE (+${awarded} pts)`,
-        desc: `"${completingAssignment.quest.title}" is logged. Your points balance has been updated.`,
+        title: `✅ QUEST COMPLETE (+${awarded} reward points)`,
+        desc: `"${completingAssignment.quest.title}" is logged. Your reward points balance has been updated.`,
         type: "points",
       });
       setCompletingAssignment(null);
@@ -94,7 +94,7 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
         <button
           type="button"
           onClick={() => refetch()}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold text-xs  rounded-lg transition cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold text-xs rounded-lg transition cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           Retry
@@ -130,9 +130,10 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-light text-cn-p-ink">Today&apos;s Quests</h2>
+            <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink">Today&apos;s Quests</h2>
             <p className="text-xs text-cn-p-ink-2 font-light mt-1 leading-relaxed">
-              Small actions that build your brand in the real world. Do one, log it, earn points.
+              Small actions that build your brand in the real world. Do one, log it, earn
+              reward points.
             </p>
           </div>
 

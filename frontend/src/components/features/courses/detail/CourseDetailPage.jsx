@@ -26,7 +26,7 @@ import CourseWhoItsFor from "./CourseWhoItsFor";
 const COLUMNS =
   "grid grid-cols-[minmax(0,8fr)_minmax(0,4fr)] gap-6 max-[60rem]:grid-cols-1";
 
-export default function StoreCourseDetailPage({ slug }) {
+export default function CourseDetailPage({ slug }) {
   const query = useQuery({
     queryKey: ["public-course-detail", slug],
     queryFn: async () => (await getPublicCourseBySlug(slug)).data,
@@ -52,11 +52,11 @@ export default function StoreCourseDetailPage({ slug }) {
       <div className="bg-cn-paper py-16 text-cn-ink">
         <div className="cn-container">
           <Link
-            href={ROUTES.STORE}
+            href={ROUTES.CURRICULUM}
             className="inline-flex items-center gap-2 text-cn-sm font-semibold text-cn-accent no-underline hover:underline"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to store
+            Back to the curriculum
           </Link>
           <div
             role="alert"
@@ -67,7 +67,7 @@ export default function StoreCourseDetailPage({ slug }) {
             </h1>
             <p className="mt-3 max-w-[60ch] text-cn-ink-2">
               {isNotFound
-                ? "This course may no longer be available. Head back to the store to browse other courses."
+                ? "This course may no longer be available. Head back to the curriculum to browse other courses."
                 : getApiErrorMessage(query.error, "Please try again.")}
             </p>
             {!isNotFound && (

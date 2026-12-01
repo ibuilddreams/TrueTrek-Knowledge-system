@@ -4,6 +4,12 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Edit3, Mic, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import DateTimePicker from "@/components/ui/DateTimePicker";
+import {
+  APP_TIME_ZONE_LABEL,
+  dateTimeInputValueToIso,
+  toDateTimeInputValue,
+} from "@/lib/datetime";
 import MultiSelect from "@/components/ui/MultiSelect";
 import { createSession, getSpeakers, updateSession } from "@/services/liveSessionsService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
@@ -68,22 +74,20 @@ function sanitizeIntegerInput(rawValue) {
 }
 
 /**
- * <input type="datetime-local"> speaks local wall-clock time with no zone,
- * while the API speaks ISO instants. These two helpers are the only place
- * that conversion happens, so a session can't be saved an hour off.
+ * The picker speaks a wall-clock time on the **programme's** timezone while
+ * the API speaks ISO instants, and these two helpers are the only place that
+ * conversion happens, so a session can't be saved an hour off.
+ *
+ * They used to read the browser's own clock, which meant an admin abroad
+ * scheduled a drop-in session for an hour nobody in the audience expected —
+ * and a War Room session is the one surface whose audience is every student.
  */
 function isoToLocalInput(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  const offsetMs = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
+  return toDateTimeInputValue(isoString);
 }
 
 function localInputToIso(localValue) {
-  if (!localValue) return null;
-  const date = new Date(localValue);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  return dateTimeInputValueToIso(localValue);
 }
 
 export default function LiveSessionFormModal({ isOpen, onClose, onSaved, session }) {
@@ -307,13 +311,17 @@ export default function LiveSessionFormModal({ isOpen, onClose, onSaved, session
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className={LABEL_CLASS}>Date &amp; Time</label>
-            <input
-              type="datetime-local"
+            <DateTimePicker
+              tone="cobalt"
+              label="Date & Time"
               value={form.scheduled_at}
-              onChange={updateField("scheduled_at")}
+              onChange={(value) => {
+                setForm((prev) => ({ ...prev, scheduled_at: value }));
+                setFieldErrors((prev) => ({ ...prev, scheduled_at: null }));
+              }}
               disabled={isSubmitting}
-              className={FIELD_CLASS}
+              min={isEditMode ? undefined : "today"}
+              hint={`${APP_TIME_ZONE_LABEL} — the same time for every student`}
             />
             {fieldErrors.scheduled_at && <p className={ERROR_CLASS}>{fieldErrors.scheduled_at}</p>}
           </div>

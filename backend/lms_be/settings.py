@@ -73,6 +73,7 @@ INSTALLED_APPS = [
     'wargamer',
     'class_sessions',
     'teacher_onboarding',
+    'products',
 ]
 
 MIDDLEWARE = [
@@ -139,7 +140,16 @@ AUTH_USER_MODEL = 'users.CustomUser'
 
 LANGUAGE_CODE = 'en-us'
 
+# Storage stays UTC and `USE_TZ` stays on: that is what keeps every comparison
+# and every interval honest across a daylight-saving change.
 TIME_ZONE = 'UTC'
+
+# What every human-readable date and time on this platform is *shown* in, and
+# what the live-class scheduler reads a wall-clock time as. One clock for
+# everybody rather than each viewer's own, because a US programme advertises
+# one "5:00 PM ET" to a roster spread across timezones — see `common/dates.py`
+# and its browser half, `frontend/src/lib/datetime.js`.
+APP_DISPLAY_TIME_ZONE = os.getenv('APP_DISPLAY_TIME_ZONE', 'America/New_York')
 
 USE_I18N = True
 

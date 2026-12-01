@@ -47,15 +47,15 @@ export default function TeacherPortalRoute({ slug }) {
   }, [isUnknownSlug, router]);
 
   if (isResolving) {
-    return <Loader tone="cobalt" label="Loading teacher portal..." />;
+    return <Loader tone="portal" label="Loading teacher portal..." />;
   }
 
   if (!isAuthenticated) {
-    return <Loader tone="cobalt" label="Redirecting to sign in..." />;
+    return <Loader tone="portal" label="Redirecting to sign in..." />;
   }
 
   if (role !== AUTH_ROLES.FACULTY) {
-    return <Loader tone="cobalt" label="Redirecting..." />;
+    return <Loader tone="portal" label="Redirecting..." />;
   }
 
   // A teacher who signed themselves up completes an application here first;

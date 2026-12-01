@@ -107,7 +107,7 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
             onChange={(event) => onChange("years_of_experience", event.target.value)}
             disabled={disabled}
             placeholder="0"
-            className={`${FIELD_CLASS} cn-p-select`}
+            className={FIELD_CLASS}
           />
           {errors.years_of_experience && (
             <p className={ERROR_CLASS}>{errors.years_of_experience}</p>
@@ -127,7 +127,7 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
             onChange={(event) => onChange("linkedin_url", event.target.value)}
             disabled={disabled}
             placeholder="https://linkedin.com/in/you"
-            className={`${FIELD_CLASS} cn-p-select`}
+            className={FIELD_CLASS}
           />
           {errors.linkedin_url && <p className={ERROR_CLASS}>{errors.linkedin_url}</p>}
         </div>
@@ -143,10 +143,33 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
             onChange={(event) => onChange("portfolio_url", event.target.value)}
             disabled={disabled}
             placeholder="https://yoursite.com"
-            className={`${FIELD_CLASS} cn-p-select`}
+            className={FIELD_CLASS}
           />
           {errors.portfolio_url && <p className={ERROR_CLASS}>{errors.portfolio_url}</p>}
         </div>
+      </div>
+
+      <div>
+        <label htmlFor="onboarding-public-video" className={LABEL_CLASS}>
+          A video of you teaching
+        </label>
+        <input
+          id="onboarding-public-video"
+          type="url"
+          value={form.public_video_url}
+          onChange={(event) => onChange("public_video_url", event.target.value)}
+          disabled={disabled}
+          placeholder="https://youtu.be/a-lesson-you-taught"
+          className={FIELD_CLASS}
+        />
+        {errors.public_video_url ? (
+          <p className={ERROR_CLASS}>{errors.public_video_url}</p>
+        ) : (
+          <p className={HINT_CLASS}>
+            Optional, and this one is public — it goes on your instructor profile once you
+            are approved. The identity video you record later is for the review team only.
+          </p>
+        )}
       </div>
     </div>
   );

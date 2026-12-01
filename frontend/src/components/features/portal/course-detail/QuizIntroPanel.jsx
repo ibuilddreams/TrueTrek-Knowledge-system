@@ -8,16 +8,10 @@ import {
   PortalKvItem,
   PortalPill,
 } from "../shell/PortalUI";
+import { formatDateLong } from "@/lib/datetime";
 
 function formatDeadline(value) {
-  if (!value) return "No deadline";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "No deadline";
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDateLong(value) || "No deadline";
 }
 
 export default function QuizIntroPanel({

@@ -18,7 +18,7 @@ export default function NotAMediaKitPanel({ review, onStartOver }) {
         <FileQuestion className="w-6 h-6" />
       </div>
 
-      <h3 className="text-lg font-light text-cn-p-ink">
+      <h3 className="text-lg font-bold text-cn-p-ink">
         That doesn&apos;t look like a media kit
       </h3>
 
@@ -54,7 +54,7 @@ export default function NotAMediaKitPanel({ review, onStartOver }) {
       <button
         type="button"
         onClick={onStartOver}
-        className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs  rounded-lg transition cursor-pointer"
+        className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs rounded-lg transition cursor-pointer"
       >
         <RotateCcw className="w-3.5 h-3.5" />
         Upload your media kit

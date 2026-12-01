@@ -40,15 +40,15 @@ export default function AdminPortalRoute({ slug }) {
   }, [isUnknownSlug, router]);
 
   if (isResolving) {
-    return <Loader tone="cobalt" label="Loading admin portal..." />;
+    return <Loader tone="portal" label="Loading admin portal..." />;
   }
 
   if (!isAuthenticated) {
-    return <Loader tone="cobalt" label="Redirecting to sign in..." />;
+    return <Loader tone="portal" label="Redirecting to sign in..." />;
   }
 
   if (role !== AUTH_ROLES.ADMIN) {
-    return <Loader tone="cobalt" label="Redirecting..." />;
+    return <Loader tone="portal" label="Redirecting..." />;
   }
 
   return <AdminDashboard slug={isUnknownSlug ? DEFAULT_PORTAL_SLUG : resolvedSlug} />;

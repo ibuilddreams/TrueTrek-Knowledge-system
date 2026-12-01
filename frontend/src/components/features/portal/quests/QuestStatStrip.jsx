@@ -4,13 +4,21 @@
  * The four-up stat readout at the top of the quest dashboard — the brief's
  * "progress tracking, completed quests, points, streaks" in one row.
  *
+ * Everything a student earns is called **reward points** in full, here and
+ * everywhere else they are mentioned. A bare "points" reads as a score on
+ * the quest just finished rather than as the balance that buys something
+ * out of the rewards catalog, which is the one thing they are for.
+ *
  * Mono/uppercase with large numerals rather than the portal's `StatCard`
  * (one card per stat) so the whole set reads as a single progress panel
  * above the task cards.
  */
 export default function QuestStatStrip({ stats }) {
   const items = [
-    { label: "Points today", value: (stats?.points_today ?? 0).toLocaleString() },
+    {
+      label: "Reward points today",
+      value: (stats?.points_today ?? 0).toLocaleString(),
+    },
     {
       label: "Day streak",
       value: stats?.current_streak ?? 0,

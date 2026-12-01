@@ -212,20 +212,20 @@ export default function IntroVideo() {
         <div className="lg:col-span-8 flex-1 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-cn-ink-line pb-4">
             <div className="space-y-1">
-              <span className="text-cn-accent-soft font-mono text-[11px] font-bold tracking-widest uppercase flex items-center gap-1.5 leading-none">
+              <span className="text-cn-accent-soft text-[11px] font-bold tracking-widest uppercase flex items-center gap-1.5 leading-none">
                 <Clock className="w-3.5 h-3.5 animate-pulse" />
                 Active Orientation Broadcast
               </span>
               <h3 className="text-lg md:text-xl font-bold tracking-[-0.015em] text-white">
                 {activeChannel.title}
               </h3>
-              <p className="text-xs text-cn-on-ink-2 font-mono">
+              <p className="text-xs text-cn-on-ink-2">
                 Mastermind Narrator: <strong className="text-white">{activeChannel.speaker}</strong>
               </p>
             </div>
             
             {/* Playback Chapter Pill */}
-            <div className="bg-white/[0.06] border border-cn-ink-line px-3.5 py-1.5 rounded-xl font-mono text-[11.5px] text-cn-on-ink-2 self-start sm:self-center flex items-center gap-1.5 shrink-0">
+            <div className="bg-white/[0.06] border border-cn-ink-line px-3.5 py-1.5 rounded-xl text-[11.5px] text-cn-on-ink-2 self-start sm:self-center flex items-center gap-1.5 shrink-0">
               <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-ping"></span>
               CHAPTER: <span className="text-white font-bold uppercase tracking-wider truncate max-w-[170px]">{currentChapter?.title || 'Intro'}</span>
             </div>
@@ -247,7 +247,7 @@ export default function IntroVideo() {
             />
 
             {/* Inner Video Telemetry Hud */}
-            <div className="absolute inset-x-0 top-0 p-4 bg-gradient-to-b from-black/80 to-transparent pointer-events-none flex justify-between text-[10px] font-mono opacity-80 select-none">
+            <div className="absolute inset-x-0 top-0 p-4 bg-gradient-to-b from-black/80 to-transparent pointer-events-none flex justify-between text-[10px] opacity-80 select-none">
               <div className="flex gap-4">
                 <span>CHANNEL STATUS: SECURED FEED</span>
                 <span className="text-cn-accent-soft">FPS: 60.00 // 1080P CLOUD</span>
@@ -275,7 +275,7 @@ export default function IntroVideo() {
             )}
 
             {/* Floating Sound State Pill */}
-            <div className="absolute bottom-16 right-4 pointer-events-none bg-cn-ink/80 backdrop-blur-xs px-2.5 py-1 rounded-md text-[10px] font-mono text-cn-on-ink-2 border border-cn-ink-line flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <div className="absolute bottom-16 right-4 pointer-events-none bg-cn-ink/80 backdrop-blur-xs px-2.5 py-1 rounded-md text-[10px] text-cn-on-ink-2 border border-cn-ink-line flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
               {isMuted ? 'UNMUTE FOR ADVISOR AUDIO BROADCAST' : 'SYSTEM BALANCED AUDIO'}
             </div>
 
@@ -284,7 +284,7 @@ export default function IntroVideo() {
               
               {/* Scrub line track */}
               <div className="flex items-center gap-3">
-                <span className="text-[11px] font-mono font-bold text-cn-on-ink-2 w-10 shrink-0 select-none">{formatTime(currentTime)}</span>
+                <span className="text-[11px] font-bold text-cn-on-ink-2 w-10 shrink-0 select-none">{formatTime(currentTime)}</span>
                 <input
                   type="range"
                   min="0"
@@ -294,7 +294,7 @@ export default function IntroVideo() {
                   onChange={handleSeek}
                   className="w-full h-1 bg-white/10 rounded-lg appearance-auto cursor-pointer focus:outline-none accent-cn-accent"
                 />
-                <span className="text-[11px] font-mono text-cn-on-ink-2 w-10 shrink-0 text-right select-none">
+                <span className="text-[11px] text-cn-on-ink-2 w-10 shrink-0 text-right select-none">
                   {duration ? formatTime(duration) : activeChannel.durationString}
                 </span>
               </div>
@@ -318,7 +318,7 @@ export default function IntroVideo() {
                     {isMuted ? <VolumeX className="w-5 h-5 text-cn-accent-soft" /> : <Volume2 className="w-5 h-5 text-white" />}
                   </button>
 
-                  <div className="hidden sm:flex items-center gap-2 border-l border-cn-ink-line pl-3.5 text-[10.5px] font-mono text-cn-on-ink-2">
+                  <div className="hidden sm:flex items-center gap-2 border-l border-cn-ink-line pl-3.5 text-[10.5px] text-cn-on-ink-2">
                     <span className="text-cn-accent-soft">DYNAMIC DECODER ACTIVE:</span>
                     <span>H.264 CODES MATRIFIED</span>
                   </div>
@@ -326,12 +326,12 @@ export default function IntroVideo() {
 
                 {/* Chapter Ticks quick shortcuts shortcuts */}
                 <div className="flex items-center gap-1 bg-black/25 px-2 py-1 rounded border border-cn-ink-line">
-                  <span className="text-[9px] font-mono tracking-widest text-cn-on-ink-2 mr-2 uppercase">Jump Chapter</span>
+                  <span className="text-[9px] tracking-widest text-cn-on-ink-2 mr-2 uppercase">Jump Chapter</span>
                   {activeChannel.chapters.map((ch, idx) => (
                     <button
                       key={idx}
                       onClick={() => handleChapterClick(ch.time)}
-                      className={`w-5 h-5 rounded flex items-center justify-center font-mono text-[10px] font-bold border transition ${
+                      className={`w-5 h-5 rounded flex items-center justify-center text-[10px] font-bold border transition ${
                         currentTime >= ch.time 
                           ? 'bg-cn-accent/25 border-cn-accent-soft text-white' 
                           : 'bg-white/[0.06] hover:bg-white/10 border-cn-ink-line text-cn-on-ink-2'
@@ -359,7 +359,7 @@ export default function IntroVideo() {
           
           {/* channels card list */}
           <div className="space-y-3">
-            <div className="flex items-center gap-1.5 text-sm font-mono font-bold uppercase tracking-wider text-cn-on-ink-2">
+            <div className="flex items-center gap-1.5 text-sm font-bold uppercase tracking-wider text-cn-on-ink-2">
               <Tv className="w-4 h-4 text-cn-accent-soft" />
               ORIENTATION FEED CHANNELS
             </div>
@@ -385,7 +385,7 @@ export default function IntroVideo() {
 
                   <div className="min-w-0 flex-1 space-y-1">
                     <p className="text-sm font-bold leading-snug line-clamp-2">{ch.title}</p>
-                    <div className="flex justify-between items-center text-[11px] font-mono text-cn-on-ink-2">
+                    <div className="flex justify-between items-center text-[11px] text-cn-on-ink-2">
                       <span>{ch.id === 'ch-philosophy' ? 'CH-01' : ch.id === 'ch-curriculum' ? 'CH-02' : 'CH-03'}</span>
                       <span className="bg-cn-ink px-1.5 py-0.5 rounded text-[10px] text-cn-on-ink-2">{ch.durationString}</span>
                     </div>
@@ -397,7 +397,7 @@ export default function IntroVideo() {
 
           {/* live scrolling transcripts box */}
           <div className="border border-cn-ink-line bg-black/20 rounded-2xl p-4 flex flex-col h-[280px]">
-            <span className="text-[10px] font-mono tracking-widest text-cn-on-ink-2 uppercase block mb-3 border-b border-cn-ink-line pb-2">
+            <span className="text-[10px] tracking-widest text-cn-on-ink-2 uppercase block mb-3 border-b border-cn-ink-line pb-2">
               AUTO-TRACK TRANSCRIPT DECODER
             </span>
 
@@ -419,7 +419,7 @@ export default function IntroVideo() {
                         : 'border-transparent text-cn-on-ink-2 hover:bg-white/[0.04] hover:text-white'
                     }`}
                   >
-                    <span className={`font-mono text-[10px] block mb-0.5 ${isActive ? 'text-cn-accent-soft' : 'text-cn-on-ink-2'}`}>
+                    <span className={`text-[10px] block mb-0.5 ${isActive ? 'text-cn-accent-soft' : 'text-cn-on-ink-2'}`}>
                       [{formatTime(tr.time)}]
                     </span>
                     {tr.text}

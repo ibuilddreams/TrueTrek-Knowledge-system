@@ -3,6 +3,8 @@ from django.db import models
 
 from common.models import BaseModel
 
+from .verification import generate_verification_code
+
 
 class TeacherOnboarding(BaseModel):
     """One teacher's application to teach on the platform, reviewed by an admin.
@@ -14,6 +16,28 @@ class TeacherOnboarding(BaseModel):
     already teaching out of their own courses. `users.SignupSerializer` creates
     the row for a teacher who signed themselves up, so the public form can
     never be a way round the review.
+
+    **What an applicant has to produce is the point of the application**, and
+    it is deliberately four separate kinds of evidence rather than one:
+
+    * where they teach *now* (`TeachingPlatform` — a Udemy profile, a school, a
+      tutoring page), which is the only part a reviewer can check against the
+      open internet;
+    * a degree certificate *or* a resume (`TeacherCredential`, see
+      `QUALIFYING_TYPES`), because a qualification and a track record are
+      different claims and either one is evidence while neither is optional;
+    * a video of their own face reading out `verification_code`, which is what
+      ties one recording to this application — a clip lifted from somebody
+      else's public profile shows a face perfectly well but cannot contain a
+      code generated after it was filmed;
+    * a signed declaration (`identity_declaration_accepted`) that the person in
+      the video is them and the documents are theirs.
+
+    None of those four is facial recognition and none of them is meant to be:
+    the check is a human reviewer holding four pieces of evidence that have to
+    agree with each other. Dropping any one of them leaves a hole the other
+    three do not cover, which is why `services.missing_requirements` refuses a
+    submit that is short of any of them.
 
     The submitted details are stored here rather than written straight onto
     `instructors.InstructorProfile` / `users.UserProfile`, even though several
@@ -35,8 +59,9 @@ class TeacherOnboarding(BaseModel):
     class Step(models.TextChoices):
         PROFILE = "PROFILE", "Profile"
         EXPERTISE = "EXPERTISE", "Expertise"
+        TEACHING = "TEACHING", "Where You Teach"
         CREDENTIALS = "CREDENTIALS", "Credentials"
-        VIDEO = "VIDEO", "Intro Video"
+        VERIFICATION = "VERIFICATION", "Identity Check"
         REVIEW = "REVIEW", "Review & Submit"
 
     class Qualification(models.TextChoices):
@@ -76,6 +101,12 @@ class TeacherOnboarding(BaseModel):
     years_of_experience = models.PositiveSmallIntegerField(null=True, blank=True)
     linkedin_url = models.URLField(blank=True)
     portfolio_url = models.URLField(blank=True)
+    # An optional link to a video of them already teaching somewhere public —
+    # editorial, not evidence, and the one video field that travels to
+    # `InstructorProfile.intro_video_url` at approval. Deliberately *not* the
+    # verification video below: a link is to something hosted elsewhere, and
+    # the identity check is about a recording made for this application.
+    public_video_url = models.URLField(blank=True)
 
     # --- Step 2: expertise ---
     # ["Algebra", "Public speaking", ...] — a plain list for the same reason
@@ -83,16 +114,22 @@ class TeacherOnboarding(BaseModel):
     expertise = models.JSONField(default=list, blank=True)
     teaching_statement = models.TextField(blank=True)
 
-    # --- Step 4: intro video (step 3 is the credentials below) ---
-    # Either an upload or a link to one already hosted somewhere. Both are kept
-    # so a teacher who pastes a YouTube link isn't made to re-upload the file,
-    # and `services.intro_video_display_url` picks whichever is set.
-    intro_video = models.FileField(
-        upload_to="teacher_onboarding/videos/%Y/%m/", blank=True, null=True
+    # --- Step 5: the identity check (steps 3 and 4 are the related models) ---
+    # The code the applicant reads aloud on camera. Generated when the row is
+    # created and never rewritten, so the recording and the application are
+    # tied together — see `verification.py` for why that is the check rather
+    # than the face on its own.
+    verification_code = models.CharField(max_length=32, default=generate_verification_code)
+    verification_video = models.FileField(
+        upload_to="teacher_onboarding/verification/%Y/%m/", blank=True, null=True
     )
-    intro_video_name = models.CharField(max_length=255, blank=True)
-    intro_video_size = models.PositiveIntegerField(null=True, blank=True)
-    intro_video_url = models.URLField(blank=True)
+    verification_video_name = models.CharField(max_length=255, blank=True)
+    verification_video_size = models.PositiveIntegerField(null=True, blank=True)
+    # The applicant's own statement that the face is theirs and the documents
+    # are theirs. Stored with its moment, because what it is for is being
+    # produced later if an account turns out not to belong to who it claimed.
+    identity_declaration_accepted = models.BooleanField(default=False)
+    identity_declaration_accepted_at = models.DateTimeField(null=True, blank=True)
 
     # --- Review ---
     submitted_at = models.DateTimeField(null=True, blank=True)
@@ -129,21 +166,112 @@ class TeacherOnboarding(BaseModel):
         return self.status in self.QUEUED_STATUSES
 
 
+class TeachingPlatform(BaseModel):
+    """One place this applicant teaches — a Udemy profile, a school, a
+    tutoring page, a YouTube channel.
+
+    This is the only part of an application a reviewer can check **against
+    something outside it**: a bio and a certificate are both things the
+    applicant produced, while a public instructor profile is a third party's
+    record of them teaching, with its own reviews and course list. That is why
+    at least one is required and why an online platform must carry a URL — an
+    entry a reviewer cannot open is worth no more than the bio.
+
+    Somewhere offline (a school, a college, private tutoring) usually has no
+    profile page to link, so for those the *organisation* is what is required
+    instead and the link is optional. `ONLINE_PLATFORMS` is which rule a row
+    falls under, and `serializers.TeachingPlatformWriteSerializer` enforces it.
+
+    `is_current` is asked because the question is where they teach *now*: a
+    course taught five years ago says something, but it does not say the same
+    thing, and a reviewer should not have to guess which an entry is.
+    """
+
+    class Platform(models.TextChoices):
+        UDEMY = "UDEMY", "Udemy"
+        COURSERA = "COURSERA", "Coursera"
+        SKILLSHARE = "SKILLSHARE", "Skillshare"
+        TEACHABLE = "TEACHABLE", "Teachable / Kajabi"
+        OUTSCHOOL = "OUTSCHOOL", "Outschool"
+        TUTORING_SITE = "TUTORING_SITE", "Preply / italki / Wyzant"
+        YOUTUBE = "YOUTUBE", "YouTube"
+        ONLINE_OTHER = "ONLINE_OTHER", "Another online platform"
+        SCHOOL = "SCHOOL", "School"
+        COLLEGE = "COLLEGE", "College or university"
+        PRIVATE_TUTORING = "PRIVATE_TUTORING", "Private tutoring"
+        OTHER = "OTHER", "Somewhere else"
+
+    #: Platforms whose teachers have a public profile page, so a link is what
+    #: makes the entry checkable and is therefore required.
+    ONLINE_PLATFORMS = (
+        Platform.UDEMY,
+        Platform.COURSERA,
+        Platform.SKILLSHARE,
+        Platform.TEACHABLE,
+        Platform.OUTSCHOOL,
+        Platform.TUTORING_SITE,
+        Platform.YOUTUBE,
+        Platform.ONLINE_OTHER,
+    )
+
+    onboarding = models.ForeignKey(
+        TeacherOnboarding, on_delete=models.CASCADE, related_name="teaching_platforms"
+    )
+    platform = models.CharField(
+        max_length=20, choices=Platform.choices, default=Platform.UDEMY
+    )
+    # The school, college or platform account name. Required for an offline
+    # entry, optional for an online one where the platform choice already
+    # names it and the link proves it.
+    organization = models.CharField(max_length=200, blank=True)
+    profile_url = models.URLField(blank=True)
+    role = models.CharField(max_length=120, blank=True)
+    learners_taught = models.PositiveIntegerField(null=True, blank=True)
+    is_current = models.BooleanField(default=True)
+
+    class Meta:
+        # Where they teach now first, since that is the question being asked.
+        ordering = ["-is_current", "-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.display_name} ({'current' if self.is_current else 'past'})"
+
+    @property
+    def is_online(self):
+        return self.platform in self.ONLINE_PLATFORMS
+
+    @property
+    def display_name(self):
+        """What to call this entry: the organisation when it was given,
+        otherwise the platform's own name."""
+        return self.organization.strip() or self.get_platform_display()
+
+
 class TeacherCredential(BaseModel):
-    """One qualification document attached to an application — a degree
-    certificate, a teaching licence, a CPD certificate.
+    """One document attached to an application — a degree certificate, a
+    resume, a teaching licence, a CPD certificate.
 
     The file is the point, so there is no "credential with no document": the
     row and the upload are created together and deleting the row is how a
     teacher removes the document.
+
+    `QUALIFYING_TYPES` is the pair that actually satisfies the application. A
+    certification or an award is worth attaching and neither is evidence of
+    the same thing: a degree says somebody was taught, a resume says where
+    they have worked, and an application carrying neither is one a reviewer
+    cannot place at all.
     """
 
     class CredentialType(models.TextChoices):
         DEGREE = "DEGREE", "Degree"
+        RESUME = "RESUME", "Resume / CV"
         CERTIFICATION = "CERTIFICATION", "Certification"
         LICENSE = "LICENSE", "Teaching Licence"
         AWARD = "AWARD", "Award"
         OTHER = "OTHER", "Other"
+
+    #: Either of these satisfies the application; the rest are supporting.
+    QUALIFYING_TYPES = (CredentialType.DEGREE, CredentialType.RESUME)
 
     onboarding = models.ForeignKey(
         TeacherOnboarding, on_delete=models.CASCADE, related_name="credentials"

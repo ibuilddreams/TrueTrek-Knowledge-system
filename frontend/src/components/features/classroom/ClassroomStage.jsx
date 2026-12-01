@@ -287,7 +287,7 @@ export default function ClassroomStage({ session, onClose }) {
               <Radio className="w-5 h-5 animate-pulse" />
             </span>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-serif font-bold leading-tight truncate">
+              <h1 className="text-base sm:text-lg font-bold leading-tight truncate">
                 {session.title}
               </h1>
               <p className="text-[11px] text-white/60 font-light truncate">
@@ -306,7 +306,7 @@ export default function ClassroomStage({ session, onClose }) {
           <div className="ml-auto shrink-0 flex items-center gap-2">
             {(isRecording || isRecordingProcessing) && (
               <span
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-mono uppercase tracking-wider ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] uppercase tracking-wider ${
                   isRecording
                     ? "bg-cn-p-bad/25 border-cn-p-bad/40 text-red-200"
                     : "bg-white/10 border-white/20 text-white/70"
@@ -330,7 +330,7 @@ export default function ClassroomStage({ session, onClose }) {
                 switch either off. */}
             {(isTakingNotes || isWritingNotes) && (
               <span
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-mono uppercase tracking-wider ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] uppercase tracking-wider ${
                   isTakingNotes
                     ? "bg-cn-p-accent/20 border-cn-p-accent/40 text-cn-p-accent-soft"
                     : "bg-white/10 border-white/20 text-white/70"
@@ -367,7 +367,7 @@ export default function ClassroomStage({ session, onClose }) {
                   <span className="w-12 h-12 mx-auto mb-4 rounded-xl bg-cn-p-bad/20 border border-cn-p-bad/40 text-red-200 flex items-center justify-center">
                     <AlertTriangle className="w-6 h-6" />
                   </span>
-                  <h2 className="text-lg font-serif font-bold mb-2">
+                  <h2 className="text-lg font-bold mb-2">
                     Couldn&apos;t open the classroom
                   </h2>
                   <p className="text-sm text-white/70 font-light leading-relaxed mb-6">
@@ -380,14 +380,14 @@ export default function ClassroomStage({ session, onClose }) {
                         call.clearError();
                         join();
                       }}
-                      className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
+                      className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
                     >
                       Try again
                     </button>
                     <button
                       type="button"
                       onClick={handleLeave}
-                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
                     >
                       Close
                     </button>

@@ -1,19 +1,30 @@
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import transaction
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from teacher_onboarding.models import TeacherCredential, TeacherOnboarding
+from teacher_onboarding.models import (
+    TeacherCredential,
+    TeacherOnboarding,
+    TeachingPlatform,
+)
 from teacher_onboarding.services import (
     MAX_CREDENTIALS,
+    MAX_TEACHING_PLATFORMS,
     start_onboarding_for_signup,
 )
 from teacher_onboarding.validators import MAX_DOCUMENT_SIZE_MB
 
 from .factories import (
     BIO,
+    VIDEO_BYTES,
     TempMediaMixin,
-    fill_profile,
+    a_document,
+    a_video,
+    add_credential,
+    add_teaching_platform,
+    complete_application,
     make_admin,
     make_student,
     make_teacher,
@@ -25,16 +36,9 @@ ME_URL = "/api/teacher-onboarding/me/"
 SUBMIT_URL = "/api/teacher-onboarding/me/submit/"
 CREDENTIALS_URL = "/api/teacher-onboarding/me/credentials/"
 STATUS_URL = "/api/teacher-onboarding/status/"
+TEACHING_URL = "/api/teacher-onboarding/me/teaching/"
 ADMIN_URL = "/api/teacher-onboarding/admin/"
 SUMMARY_URL = "/api/teacher-onboarding/admin/summary/"
-
-
-def a_document(name="degree.pdf"):
-    return SimpleUploadedFile(name, b"%PDF-1.4 fake", content_type="application/pdf")
-
-
-def a_video(name="intro.mp4"):
-    return SimpleUploadedFile(name, b"\x00\x00\x00\x18ftypmp42", content_type="video/mp4")
 
 
 class SignupCreatesApplicationTests(TempMediaMixin, APITestCase):
@@ -71,12 +75,7 @@ class SignupCreatesApplicationTests(TempMediaMixin, APITestCase):
 class AccessStatusViewTests(TempMediaMixin, APITestCase):
     def test_a_submitted_teacher_is_let_into_the_portal_unapproved(self):
         teacher = make_teacher("submitted@example.com")
-        onboarding = fill_profile(
-            start_onboarding_for_signup(teacher), intro_video_url="https://youtu.be/abc123"
-        )
-        TeacherCredential.objects.create(
-            onboarding=onboarding, title="BSc", document=a_document()
-        )
+        complete_application(start_onboarding_for_signup(teacher))
         self.client.force_authenticate(teacher)
         self.client.post(SUBMIT_URL)
 
@@ -125,7 +124,7 @@ class MyApplicationViewTests(TempMediaMixin, APITestCase):
         data = response.data["data"]
         self.assertFalse(data["is_complete"])
         self.assertTrue(data["can_edit"])
-        self.assertEqual(len(data["missing_requirements"]), 8)
+        self.assertEqual(len(data["missing_requirements"]), 10)
 
     def test_saving_a_step_persists_it(self):
         response = self.client.patch(
@@ -170,47 +169,97 @@ class MyApplicationViewTests(TempMediaMixin, APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
-    def test_uploading_an_intro_video_records_its_name_and_size(self):
+    def test_uploading_a_verification_video_records_its_name_and_size(self):
         response = self.client.patch(
-            ME_URL, {"intro_video": a_video()}, format="multipart"
+            ME_URL, {"verification_video": a_video()}, format="multipart"
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.onboarding.refresh_from_db()
-        self.assertTrue(self.onboarding.intro_video)
-        self.assertEqual(self.onboarding.intro_video_name, "intro.mp4")
-        self.assertEqual(self.onboarding.intro_video_size, len(b"\x00\x00\x00\x18ftypmp42"))
-        self.assertIsNotNone(response.data["data"]["intro_video_display_url"])
+        self.assertTrue(self.onboarding.verification_video)
+        self.assertEqual(self.onboarding.verification_video_name, "verification.mp4")
+        self.assertEqual(self.onboarding.verification_video_size, len(VIDEO_BYTES))
+        self.assertIsNotNone(response.data["data"]["verification_video_url"])
+
+    def test_the_application_carries_the_code_to_read_out(self):
+        data = self.client.get(ME_URL).data["data"]
+
+        self.assertEqual(data["verification_code"], self.onboarding.verification_code)
+        self.assertFalse(data["identity_declaration_accepted"])
+
+    def test_accepting_the_declaration_records_when_it_happened(self):
+        response = self.client.patch(
+            ME_URL, {"identity_declaration_accepted": True}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.onboarding.refresh_from_db()
+        self.assertTrue(self.onboarding.identity_declaration_accepted)
+        self.assertIsNotNone(self.onboarding.identity_declaration_accepted_at)
+
+    def test_re_saving_the_step_does_not_move_when_they_signed(self):
+        self.client.patch(ME_URL, {"identity_declaration_accepted": True}, format="json")
+        self.onboarding.refresh_from_db()
+        signed_at = self.onboarding.identity_declaration_accepted_at
+
+        self.client.patch(
+            ME_URL,
+            {"identity_declaration_accepted": True, "step": TeacherOnboarding.Step.REVIEW},
+            format="json",
+        )
+
+        self.onboarding.refresh_from_db()
+        self.assertEqual(self.onboarding.identity_declaration_accepted_at, signed_at)
+
+    def test_withdrawing_the_declaration_clears_its_moment(self):
+        self.client.patch(ME_URL, {"identity_declaration_accepted": True}, format="json")
+
+        self.client.patch(ME_URL, {"identity_declaration_accepted": False}, format="json")
+
+        self.onboarding.refresh_from_db()
+        self.assertFalse(self.onboarding.identity_declaration_accepted)
+        self.assertIsNone(self.onboarding.identity_declaration_accepted_at)
 
     def test_an_unplayable_video_format_is_refused(self):
         response = self.client.patch(
             ME_URL,
-            {"intro_video": SimpleUploadedFile("intro.avi", b"junk", content_type="video/avi")},
+            {
+                "verification_video": SimpleUploadedFile(
+                    "intro.avi", b"junk", content_type="video/avi"
+                )
+            },
             format="multipart",
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.onboarding.refresh_from_db()
-        self.assertFalse(self.onboarding.intro_video)
+        self.assertFalse(self.onboarding.verification_video)
 
     def test_removing_an_uploaded_video_clears_the_row(self):
-        self.client.patch(ME_URL, {"intro_video": a_video()}, format="multipart")
+        self.client.patch(ME_URL, {"verification_video": a_video()}, format="multipart")
 
-        response = self.client.patch(ME_URL, {"remove_intro_video": True}, format="multipart")
+        response = self.client.patch(
+            ME_URL, {"remove_verification_video": True}, format="multipart"
+        )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.onboarding.refresh_from_db()
-        self.assertFalse(self.onboarding.intro_video)
-        self.assertEqual(self.onboarding.intro_video_name, "")
-        self.assertIsNone(self.onboarding.intro_video_size)
+        self.assertFalse(self.onboarding.verification_video)
+        self.assertEqual(self.onboarding.verification_video_name, "")
+        self.assertIsNone(self.onboarding.verification_video_size)
+
+    def test_the_code_cannot_be_written_by_the_applicant(self):
+        # It is the one field on the application the applicant must not own:
+        # a code they chose proves nothing about when the video was made.
+        original = self.onboarding.verification_code
+
+        self.client.patch(ME_URL, {"verification_code": "MINE-0000"}, format="json")
+
+        self.onboarding.refresh_from_db()
+        self.assertEqual(self.onboarding.verification_code, original)
 
     def test_a_submitted_application_cannot_be_edited(self):
-        fill_profile(self.onboarding)
-        TeacherCredential.objects.create(
-            onboarding=self.onboarding, title="BSc", document=a_document()
-        )
-        self.onboarding.intro_video_url = "https://youtu.be/abc123"
-        self.onboarding.save()
+        complete_application(self.onboarding)
         self.client.post(SUBMIT_URL)
 
         response = self.client.patch(ME_URL, {"headline": "Changed"}, format="json")
@@ -233,10 +282,7 @@ class SubmitViewTests(TempMediaMixin, APITestCase):
         self.client.force_authenticate(self.teacher)
 
     def _complete(self):
-        fill_profile(self.onboarding, intro_video_url="https://youtu.be/abc123")
-        TeacherCredential.objects.create(
-            onboarding=self.onboarding, title="BSc Mathematics", document=a_document()
-        )
+        complete_application(self.onboarding)
 
     def test_an_incomplete_application_is_refused_and_says_why(self):
         response = self.client.post(SUBMIT_URL)
@@ -245,6 +291,33 @@ class SubmitViewTests(TempMediaMixin, APITestCase):
         self.assertIn("headline", response.data["message"])
         self.onboarding.refresh_from_db()
         self.assertEqual(self.onboarding.status, TeacherOnboarding.ApplicationStatus.DRAFT)
+
+    def test_every_piece_of_evidence_is_required_on_its_own(self):
+        """Each of the four can be the only thing missing, and each one on its
+        own is enough to hold the application back."""
+        self._complete()
+        cases = {
+            "place you teach": lambda: self.onboarding.teaching_platforms.all().delete(),
+            "degree certificate or your resume": (
+                lambda: self.onboarding.credentials.all().delete()
+            ),
+            "verification video": lambda: TeacherOnboarding.objects.filter(
+                pk=self.onboarding.pk
+            ).update(verification_video=""),
+            "declaration": lambda: TeacherOnboarding.objects.filter(
+                pk=self.onboarding.pk
+            ).update(identity_declaration_accepted=False),
+        }
+
+        for phrase, remove in cases.items():
+            with self.subTest(missing=phrase):
+                with transaction.atomic():
+                    remove()
+                    response = self.client.post(SUBMIT_URL)
+
+                    self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                    self.assertIn(phrase, response.data["message"])
+                    transaction.set_rollback(True)
 
     def test_a_complete_application_is_queued(self):
         self._complete()
@@ -346,17 +419,137 @@ class CredentialViewTests(TempMediaMixin, APITestCase):
         self.assertTrue(TeacherCredential.objects.filter(pk=other_credential.pk).exists())
 
 
+class TeachingPlatformViewTests(TempMediaMixin, APITestCase):
+    """Where the applicant teaches now — the only part of an application a
+    reviewer can check against something outside it."""
+
+    def setUp(self):
+        super().setUp()
+        self.teacher = make_teacher()
+        self.onboarding = start_onboarding_for_signup(self.teacher)
+        self.client.force_authenticate(self.teacher)
+
+    def _add(self, **overrides):
+        payload = {
+            "platform": TeachingPlatform.Platform.UDEMY,
+            "profile_url": "https://www.udemy.com/user/test-teacher/",
+            "role": "Instructor",
+            "learners_taught": 1200,
+            "is_current": True,
+        }
+        payload.update(overrides)
+        return self.client.post(TEACHING_URL, payload, format="json")
+
+    def test_adding_an_online_profile_attaches_it(self):
+        response = self._add()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        platform = TeachingPlatform.objects.get()
+        self.assertEqual(platform.onboarding, self.onboarding)
+        self.assertEqual(response.data["data"]["platform_display"], "Udemy")
+        self.assertTrue(response.data["data"]["is_online"])
+
+    def test_an_online_platform_without_a_link_is_refused(self):
+        # The link is the whole point of an online entry: it is what a
+        # reviewer opens.
+        response = self._add(profile_url="")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(TeachingPlatform.objects.count(), 0)
+
+    def test_a_school_needs_a_name_rather_than_a_link(self):
+        response = self._add(
+            platform=TeachingPlatform.Platform.SCHOOL,
+            profile_url="",
+            organization="Lincoln High School",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(TeachingPlatform.objects.get().display_name, "Lincoln High School")
+
+    def test_a_school_with_neither_is_refused(self):
+        response = self._add(platform=TeachingPlatform.Platform.SCHOOL, profile_url="")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_another_online_platform_has_to_be_named(self):
+        response = self._add(platform=TeachingPlatform.Platform.ONLINE_OTHER)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_the_same_profile_cannot_be_added_twice(self):
+        self._add()
+
+        response = self._add()
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(TeachingPlatform.objects.count(), 1)
+
+    def test_the_limit_is_enforced(self):
+        for index in range(MAX_TEACHING_PLATFORMS):
+            add_teaching_platform(
+                self.onboarding, profile_url=f"https://www.udemy.com/user/t{index}/"
+            )
+
+        response = self._add(profile_url="https://www.udemy.com/user/one-more/")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_editing_one_keeps_the_rule_that_made_it_valid(self):
+        created = self._add().data["data"]
+
+        response = self.client.patch(
+            f"{TEACHING_URL}{created['id']}/", {"profile_url": ""}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_marking_one_as_past_is_a_patch(self):
+        created = self._add().data["data"]
+
+        response = self.client.patch(
+            f"{TEACHING_URL}{created['id']}/", {"is_current": False}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(TeachingPlatform.objects.get().is_current)
+
+    def test_deleting_removes_the_row(self):
+        created = self._add().data["data"]
+
+        response = self.client.delete(f"{TEACHING_URL}{created['id']}/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(TeachingPlatform.objects.count(), 0)
+
+    def test_another_teachers_entry_is_a_404_not_a_403(self):
+        other = add_teaching_platform(
+            start_onboarding_for_signup(make_teacher("other@example.com"))
+        )
+
+        response = self.client.delete(f"{TEACHING_URL}{other.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(TeachingPlatform.objects.filter(pk=other.pk).exists())
+
+    def test_a_submitted_application_is_closed_to_edits(self):
+        created = self._add().data["data"]
+        complete_application(self.onboarding)
+        self.client.post(SUBMIT_URL)
+
+        self.assertEqual(self._add(profile_url="https://x.com/t").status_code, 400)
+        self.assertEqual(
+            self.client.delete(f"{TEACHING_URL}{created['id']}/").status_code, 400
+        )
+
+
 class AdminQueueViewTests(TempMediaMixin, APITestCase):
     def setUp(self):
         super().setUp()
         self.admin = make_admin()
         self.pending_teacher = make_teacher("pending@example.com", first_name="Pat")
-        self.pending = fill_profile(
-            start_onboarding_for_signup(self.pending_teacher),
-            intro_video_url="https://youtu.be/abc123",
-        )
-        TeacherCredential.objects.create(
-            onboarding=self.pending, title="BSc", document=a_document()
+        self.pending = complete_application(
+            start_onboarding_for_signup(self.pending_teacher)
         )
         self.pending.status = TeacherOnboarding.ApplicationStatus.SUBMITTED
         self.pending.save()
@@ -374,8 +567,22 @@ class AdminQueueViewTests(TempMediaMixin, APITestCase):
         self.assertEqual(len(results), 2)
         submitted = next(row for row in results if row["status"] == "SUBMITTED")
         self.assertEqual(submitted["credentials_count"], 1)
-        self.assertTrue(submitted["has_intro_video"])
+        self.assertEqual(submitted["teaching_platforms_count"], 1)
+        self.assertTrue(submitted["has_verification_video"])
+        self.assertTrue(submitted["identity_declaration_accepted"])
         self.assertEqual(submitted["teacher_email"], "pending@example.com")
+
+    def test_the_two_evidence_counts_do_not_multiply_each_other(self):
+        """Two counts over two joins inflate each other without `distinct`:
+        three documents and two platforms would read as six of each."""
+        add_credential(self.pending, title="Resume", credential_type="RESUME")
+        add_credential(self.pending, title="Licence", credential_type="LICENSE")
+        add_teaching_platform(self.pending, profile_url="https://www.skillshare.com/u/pat")
+
+        results = self.client.get(ADMIN_URL, {"status": "SUBMITTED"}).data["data"]["results"]
+
+        self.assertEqual(results[0]["credentials_count"], 3)
+        self.assertEqual(results[0]["teaching_platforms_count"], 2)
 
     def test_the_queue_filters_by_status(self):
         response = self.client.get(ADMIN_URL, {"status": "submitted"})
@@ -431,25 +638,23 @@ class AdminReviewViewTests(TempMediaMixin, APITestCase):
         super().setUp()
         self.admin = make_admin()
         self.teacher = make_teacher()
-        self.onboarding = fill_profile(
-            start_onboarding_for_signup(self.teacher),
-            intro_video_url="https://youtu.be/abc123",
-        )
-        TeacherCredential.objects.create(
-            onboarding=self.onboarding, title="BSc", document=a_document()
-        )
+        self.onboarding = complete_application(start_onboarding_for_signup(self.teacher))
         self.onboarding.status = TeacherOnboarding.ApplicationStatus.SUBMITTED
         self.onboarding.save()
         self.url = f"{ADMIN_URL}{self.onboarding.id}/"
         self.client.force_authenticate(self.admin)
 
-    def test_the_detail_carries_the_documents_and_the_video(self):
+    def test_the_detail_carries_everything_the_reviewer_judges(self):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         data = response.data["data"]
         self.assertEqual(len(data["credentials"]), 1)
-        self.assertEqual(data["intro_video_display_url"], "https://youtu.be/abc123")
+        self.assertTrue(data["has_qualifying_document"])
+        self.assertEqual(len(data["teaching_platforms"]), 1)
+        self.assertIsNotNone(data["verification_video_url"])
+        self.assertEqual(data["verification_code"], self.onboarding.verification_code)
+        self.assertTrue(data["identity_declaration_accepted"])
         self.assertEqual(data["teacher"]["email"], self.teacher.email)
 
     def test_a_missing_application_is_a_404(self):

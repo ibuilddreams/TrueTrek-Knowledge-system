@@ -23,10 +23,10 @@ export default function FeedPostCard({ post, canDelete = false, onDelete, isDele
             {initialsFor(post.teacher?.name)}
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-serif font-bold text-stone-900 truncate">
+            <p className="text-sm font-bold text-stone-900 truncate">
               {post.teacher?.name || "Instructor"}
             </p>
-            <p className="text-[11px] font-mono text-stone-400">{formatDateTime(post.created_at)}</p>
+            <p className="text-[11px] text-stone-400">{formatDateTime(post.created_at)}</p>
           </div>
         </div>
         {canDelete && (
@@ -44,7 +44,7 @@ export default function FeedPostCard({ post, canDelete = false, onDelete, isDele
       </div>
 
       {post.title && (
-        <h4 className="font-serif font-bold text-stone-900 text-base">{post.title}</h4>
+        <h4 className="font-bold text-stone-900 text-base">{post.title}</h4>
       )}
       {post.caption && (
         <p className="text-sm text-stone-600 font-light leading-relaxed whitespace-pre-line">

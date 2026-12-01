@@ -1,3 +1,5 @@
+import { formatDateFull } from "@/lib/datetime";
+
 /**
  * Dates as a certificate should carry them.
  *
@@ -8,21 +10,14 @@
  * keep the compact form they were designed around.
  *
  * `completed_at` is `CourseProgress.updated_at`, a real datetime instant
- * rather than a bare "YYYY-MM-DD" calendar day, so parsing it with `Date` and
- * reading it back in local time is correct here — the day-shift trap that
- * `adminFormatters` warns about applies only to date-only strings.
+ * rather than a bare "YYYY-MM-DD" calendar day.
  *
- * The locale is pinned to "en-US" rather than left to the browser so the
- * printed wording cannot change between two people opening the same
- * certificate.
+ * Both the wording and the *day* are pinned (`lib/datetime.js`): the locale
+ * was already fixed so two people opening the same certificate could not read
+ * two different spellings, and the timezone is now fixed for the stronger
+ * version of the same reason — a certificate earned late in the evening must
+ * not be dated differently depending on where it is printed.
  */
 export function formatCertificateDate(isoString) {
-  if (!isoString) return "—";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDateFull(isoString) || "—";
 }

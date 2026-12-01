@@ -1,28 +1,26 @@
+import {
+  formatTime,
+  formatWeekdayDate,
+  toZonedParts,
+} from "@/lib/datetime";
+
 /**
  * Formatting and labels shared by both sides of an advisor meeting.
  *
- * Every time here is rendered in the **viewer's own** timezone, from the ISO
- * instant the server sends. The server knows only UTC, so it deliberately
- * quotes no timestamp in its own refusals (see
- * `advisor/meetings.py::_assert_room_open`) — the same mistake
- * `live_sessions` already made and documented. Formatting belongs here.
+ * Every time here is rendered on the **programme's** clock (`lib/datetime.js`
+ * — US Eastern, labelled), from the ISO instant the server sends. It used to
+ * be the viewer's own, which meant an advisor and the student they were
+ * meeting could read two different times for the same slot. The server knows
+ * only UTC, so it deliberately quotes no timestamp in its own refusals (see
+ * `advisor/meetings.py::_assert_room_open`) — formatting belongs here.
  */
 
-const DAY_FORMAT = { weekday: "short", day: "numeric", month: "short" };
-const TIME_FORMAT = { hour: "numeric", minute: "2-digit" };
-
 export function formatMeetingDay(iso) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, DAY_FORMAT);
+  return formatWeekdayDate(iso);
 }
 
 export function formatMeetingTime(iso) {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString(undefined, TIME_FORMAT);
+  return formatTime(iso);
 }
 
 export function formatMeetingWhen(iso) {
@@ -32,13 +30,16 @@ export function formatMeetingWhen(iso) {
   return day && time ? `${day} · ${time}` : day || time;
 }
 
-/** Slots grouped into the days they fall on, in the viewer's timezone. */
+/** Slots grouped into the days they fall on, on the programme's clock. */
 export function groupSlotsByDay(slots = []) {
   const days = new Map();
   slots.forEach((iso) => {
-    const date = new Date(iso);
-    if (Number.isNaN(date.getTime())) return;
-    const key = date.toDateString();
+    // Keyed on the Eastern-time calendar day rather than `toDateString()`,
+    // which is the browser's: a 9 PM ET slot and a 10 PM ET one belong to the
+    // same heading for everybody, not only for viewers west of the Atlantic.
+    const parts = toZonedParts(iso);
+    if (!parts) return;
+    const key = `${parts.year}-${parts.month}-${parts.day}`;
     if (!days.has(key)) days.set(key, { key, label: formatMeetingDay(iso), slots: [] });
     days.get(key).slots.push(iso);
   });

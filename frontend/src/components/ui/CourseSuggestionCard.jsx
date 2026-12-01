@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Flame, Users } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
+import { deliveryModeLabel } from "@/lib/courseDeliveryMode";
 import { formatCoursePrice } from "@/lib/store";
 
 // Compact course card used by the cart suggestions carousel and the wishlist
@@ -17,7 +18,7 @@ export default function CourseSuggestionCard({
   className = "",
 }) {
   const purchaseCount = course.purchase_count || 0;
-  const detailHref = `${ROUTES.STORE}/${course.slug}`;
+  const detailHref = `${ROUTES.COURSES}/${course.slug}`;
 
   return (
     <li
@@ -61,7 +62,7 @@ export default function CourseSuggestionCard({
           href={detailHref}
           className="text-left focus:outline-none focus-visible:underline"
         >
-          <h3 className="text-[15px] font-serif tracking-tight text-ink group-hover:text-pine transition-colors line-clamp-2 min-h-[2.6rem] leading-snug">
+          <h3 className="text-[15px] tracking-tight text-ink group-hover:text-pine transition-colors line-clamp-2 min-h-[2.6rem] leading-snug">
             {course.title}
           </h3>
         </Link>
@@ -70,6 +71,14 @@ export default function CourseSuggestionCard({
           <span className="capitalize">
             {(course.difficulty || "beginner").toLowerCase()}
           </span>
+          {deliveryModeLabel(course.delivery_mode) && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">
+                {deliveryModeLabel(course.delivery_mode)}
+              </span>
+            </>
+          )}
           {showPopularity && purchaseCount > 0 ? (
             <>
               <span aria-hidden="true">·</span>

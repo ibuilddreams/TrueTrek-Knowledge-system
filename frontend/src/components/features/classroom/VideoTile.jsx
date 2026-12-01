@@ -57,7 +57,7 @@ export default function VideoTile({
 
       {!track && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-cn-p-ink/90">
-          <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center font-mono text-lg">
+          <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center text-lg">
             {getInitials(name)}
           </div>
         </div>
@@ -72,7 +72,7 @@ export default function VideoTile({
           {isScreenShare && <MonitorUp className="w-3.5 h-3.5 text-cn-p-accent-soft" />}
           {isMuted && <MicOff className="w-3.5 h-3.5 text-red-300" />}
           {label && (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-widest bg-cn-p-accent/20 text-cn-p-accent-soft border border-cn-p-accent/30">
+            <span className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-cn-p-accent/20 text-cn-p-accent-soft border border-cn-p-accent/30">
               {label}
             </span>
           )}

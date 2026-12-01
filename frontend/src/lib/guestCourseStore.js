@@ -15,6 +15,7 @@ function toSnapshot(course) {
     image: course.image || null,
     amount: course.amount,
     difficulty: course.difficulty,
+    delivery_mode: course.delivery_mode || null,
     grade_label: course.grade_label || null,
     duration_minutes: course.duration_minutes || 0,
     category: course.category

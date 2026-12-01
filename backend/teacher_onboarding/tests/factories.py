@@ -2,9 +2,15 @@ import shutil
 import tempfile
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
+from django.utils import timezone
 
-from teacher_onboarding.models import TeacherOnboarding
+from teacher_onboarding.models import (
+    TeacherCredential,
+    TeacherOnboarding,
+    TeachingPlatform,
+)
 from teacher_onboarding.services import (
     MIN_BIO_LENGTH,
     MIN_TEACHING_STATEMENT_LENGTH,
@@ -45,8 +51,23 @@ def make_student(email="student@example.com", **extra):
     return make_user(UserModel.Roles.STUDENT, email=email, **extra)
 
 
+# --- Uploads -------------------------------------------------------------
+
+def a_document(name="degree.pdf"):
+    return SimpleUploadedFile(name, b"%PDF-1.4 fake", content_type="application/pdf")
+
+
+VIDEO_BYTES = b"\x00\x00\x00\x18ftypmp42"
+
+
+def a_video(name="verification.mp4"):
+    return SimpleUploadedFile(name, VIDEO_BYTES, content_type="video/mp4")
+
+
+# --- Pieces of an application -------------------------------------------
+
 def fill_profile(onboarding, **overrides):
-    """Everything an application needs except the uploads."""
+    """Everything an application needs except the four pieces of evidence."""
     fields = {
         "headline": "Secondary mathematics teacher",
         "bio": BIO,
@@ -59,6 +80,52 @@ def fill_profile(onboarding, **overrides):
     for field, value in fields.items():
         setattr(onboarding, field, value)
     onboarding.save()
+    return onboarding
+
+
+def add_teaching_platform(onboarding, **overrides):
+    """Somewhere they teach now — a Udemy profile unless told otherwise."""
+    fields = {
+        "platform": TeachingPlatform.Platform.UDEMY,
+        "profile_url": "https://www.udemy.com/user/test-teacher/",
+        "is_current": True,
+    }
+    fields.update(overrides)
+    return TeachingPlatform.objects.create(onboarding=onboarding, **fields)
+
+
+def add_credential(onboarding, **overrides):
+    fields = {
+        "credential_type": TeacherCredential.CredentialType.DEGREE,
+        "title": "BSc Mathematics",
+        "document": a_document(),
+    }
+    fields.update(overrides)
+    return TeacherCredential.objects.create(onboarding=onboarding, **fields)
+
+
+def add_verification_video(onboarding):
+    onboarding.verification_video = a_video()
+    onboarding.verification_video_name = "verification.mp4"
+    onboarding.verification_video_size = len(VIDEO_BYTES)
+    onboarding.identity_declaration_accepted = True
+    onboarding.identity_declaration_accepted_at = timezone.now()
+    onboarding.save()
+    return onboarding
+
+
+def complete_application(onboarding, **profile_overrides):
+    """An application with nothing left on its checklist.
+
+    All four kinds of evidence, because that is what the application asks
+    for — somewhere they teach now, a qualifying document, the video and the
+    declaration — so a test that only wanted "a complete application" cannot
+    quietly stop covering one of them.
+    """
+    fill_profile(onboarding, **profile_overrides)
+    add_teaching_platform(onboarding)
+    add_credential(onboarding)
+    add_verification_video(onboarding)
     return onboarding
 
 

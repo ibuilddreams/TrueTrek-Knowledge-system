@@ -59,14 +59,25 @@ export async function createClassSession(payload) {
   return backendClient.post("/class-sessions/teacher/", payload);
 }
 
-export async function updateClassSession(id, payload) {
-  return backendClient.patch(`/class-sessions/teacher/${id}/`, payload);
+// `scope: "series"` applies the edit to this class *and every later one in
+// the same repeat* — the only scope a series can honestly offer, since the
+// classes already taught are a record. The shared fields (title, agenda,
+// duration, the two capture switches) are copied across; a new start time
+// moves this class to exactly what was picked and every later one to the same
+// time of day on its own date, which is what "move the class from 5 to 6"
+// means. Anything else edits this class alone.
+export async function updateClassSession(id, payload, { scope } = {}) {
+  const query = scope === "series" ? "?scope=series" : "";
+  return backendClient.patch(`/class-sessions/teacher/${id}/${query}`, payload);
 }
 
 // Cancels instead of deleting once a class has been taught or joined — the
-// response message says which happened.
-export async function deleteClassSession(id, { cancellationReason } = {}) {
-  return backendClient.delete(`/class-sessions/teacher/${id}/`, {
+// response message says which happened. `scope: "series"` does the same for
+// this class and every later one in the repeat, deciding per class which of
+// the two it gets, and tells the students once.
+export async function deleteClassSession(id, { cancellationReason, scope } = {}) {
+  const query = scope === "series" ? "?scope=series" : "";
+  return backendClient.delete(`/class-sessions/teacher/${id}/${query}`, {
     body: { cancellation_reason: cancellationReason || "" },
   });
 }

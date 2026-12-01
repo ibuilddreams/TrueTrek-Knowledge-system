@@ -13,6 +13,7 @@ import {
   getSectionFromPathname,
 } from "@/constants/routes";
 import { useAuth } from "@/hooks/useAuth";
+import StoreCartButton from "@/components/features/store/StoreCartButton";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -109,6 +110,11 @@ export default function Navbar() {
           id="nav-cta-segment"
           className="ml-auto flex items-center gap-1 lg:ml-2"
         >
+          {/* The store's bag. It sits before the account action at every
+              width — a shopper who has put something in it needs it from
+              whatever page they wandered onto, not only from /store. */}
+          <StoreCartButton />
+
           {/* The design's `.navapply`: a quiet text link beside the one filled
               action, and hidden at the width where the bar collapses — the
               mobile menu carries it instead. Guests only: there is nothing to

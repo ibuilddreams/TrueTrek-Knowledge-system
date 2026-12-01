@@ -6,7 +6,7 @@ import { getRewardsCatalog } from "@/services/rewardsService";
 
 /**
  * The "rewards" element the brief lists alongside task cards and progress:
- * what the points a student just earned are actually for.
+ * what the reward points a student just earned are actually for.
  *
  * Shows the live balance and the next reward within reach, so the daily
  * tasks ladder up to something concrete rather than an abstract score.
@@ -45,18 +45,22 @@ export default function QuestRewardsStrip({ onOpenRewards }) {
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <p className="text-[11px] font-semibold text-cn-p-ink-2">
-              Your balance
+              Your reward points
             </p>
             <p className="text-lg font-bold text-cn-p-ink tabular-nums">
               {balance.toLocaleString()}
-              <span className="text-[11px] font-sans font-normal text-cn-p-ink-2 ml-1">pts</span>
+              <span className="text-[11px] font-sans font-normal text-cn-p-ink-2 ml-1">
+                reward pts
+              </span>
             </p>
           </div>
 
           {nextReward ? (
             <>
               <p className="text-xs text-cn-p-ink-2 font-light mt-1.5 leading-relaxed">
-                <span className="font-semibold text-cn-p-ink">{pointsAway.toLocaleString()} pts</span>{" "}
+                <span className="font-semibold text-cn-p-ink">
+                  {pointsAway.toLocaleString()} reward points
+                </span>{" "}
                 away from <span className="font-semibold text-cn-p-ink">{nextReward.name}</span>
               </p>
               <div
@@ -77,7 +81,7 @@ export default function QuestRewardsStrip({ onOpenRewards }) {
             <p className="text-xs text-cn-p-ink-2 font-light mt-1.5 leading-relaxed">
               {rewards.length > 0
                 ? "You can afford every reward in the catalog — go spend them."
-                : "Earn points by completing your daily quests."}
+                : "Earn reward points by completing your daily quests."}
             </p>
           )}
         </div>

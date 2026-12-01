@@ -5,6 +5,8 @@ from rest_framework import serializers
 
 from courses.models import Course
 
+from . import recurrence as recurrence_rules
+
 from .models import (
     ClassSession,
     ClassSessionAttendance,
@@ -60,6 +62,7 @@ class ClassSessionSerializer(serializers.ModelSerializer):
     notes_available = serializers.SerializerMethodField()
     notes_in_progress = serializers.SerializerMethodField()
     notes_configured = serializers.SerializerMethodField()
+    series_size = serializers.SerializerMethodField()
 
     class Meta:
         model = ClassSession
@@ -79,6 +82,9 @@ class ClassSessionSerializer(serializers.ModelSerializer):
             "duration_minutes",
             "status",
             "cancellation_reason",
+            "series_id",
+            "recurrence_summary",
+            "series_size",
             "live_state",
             "can_join",
             "is_host",
@@ -97,7 +103,13 @@ class ClassSessionSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["whiteboard_access", "is_recorded", "takes_notes"]
+        read_only_fields = [
+            "whiteboard_access",
+            "is_recorded",
+            "takes_notes",
+            "series_id",
+            "recurrence_summary",
+        ]
 
     def _request_user(self):
         request = self.context.get("request")
@@ -216,6 +228,30 @@ class ClassSessionSerializer(serializers.ModelSerializer):
         """
         return is_notes_configured()
 
+    def get_series_size(self, obj):
+        """How many classes in this repeat are still ahead, this one included.
+
+        Counted from here onwards rather than across the whole series,
+        because that is the only number either button means: "cancel the rest
+        of the series" and "change the following classes" both stop at the
+        classes already taught. 0 for a class that does not repeat, which is
+        what the card checks before saying anything about a series at all.
+        """
+        if not obj.series_id:
+            return 0
+        # Read off the annotation every listing carries
+        # (`services._annotated`); the fallback is for the few places that
+        # serialize a plain instance — a class just created, or refreshed
+        # after an edit — where one extra query is the honest price.
+        annotated = getattr(obj, "series_remaining", None)
+        if annotated is not None:
+            return int(annotated)
+        return ClassSession.objects.filter(
+            series_id=obj.series_id,
+            scheduled_at__gte=obj.scheduled_at,
+            status=ClassSession.SessionStatus.SCHEDULED,
+        ).count()
+
     def get_join_opens_at(self, obj):
         """The door this particular viewer is standing at.
 
@@ -244,6 +280,19 @@ class ClassSessionWriteSerializer(serializers.ModelSerializer):
     tape of itself.
     """
 
+    # How this class repeats, if it does. Write-only and never stored: the
+    # rule is spent the moment it has produced its dates, and what is kept is
+    # one real `ClassSession` per occurrence sharing a `series_id`
+    # (`class_sessions/recurrence.py` says why).
+    #
+    # A free-form dict validated by hand rather than a nested serializer,
+    # because the shape is conditional — `weekdays` only means anything
+    # weekly, `count` and `until` are alternatives — and a flat serializer
+    # would have to allow every field always and then re-check the
+    # combinations anyway. `recurrence.parse` is the one place that reads it,
+    # and it needs the start time to resolve "the day this class falls on".
+    recurrence = serializers.DictField(required=False, allow_null=True, write_only=True)
+
     class Meta:
         model = ClassSession
         fields = [
@@ -255,6 +304,7 @@ class ClassSessionWriteSerializer(serializers.ModelSerializer):
             "duration_minutes",
             "is_recorded",
             "takes_notes",
+            "recurrence",
         ]
 
     def __init__(self, *args, **kwargs):
@@ -268,8 +318,14 @@ class ClassSessionWriteSerializer(serializers.ModelSerializer):
         # A class can be edited after it was scheduled (title, agenda, time),
         # but never moved onto a different course — the roster would change
         # under the students who were already told to attend.
+        #
+        # A repeat is likewise only ever set when the classes are created.
+        # Editing an existing class into a repeat would have to invent rows
+        # beside it, and the honest way to add more classes is to schedule
+        # them, so the field simply is not offered on an edit.
         if self.instance is not None:
             self.fields.pop("course")
+            self.fields.pop("recurrence")
 
     def validate_scheduled_at(self, value):
         # An edit posts the whole form back, so a class whose start has
@@ -299,6 +355,33 @@ class ClassSessionWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("The agenda must be a list of short lines.")
         cleaned = [str(line).strip()[:200] for line in value if str(line).strip()]
         return cleaned[:10]
+
+    def validate(self, attrs):
+        """Turns the browser's repeat rule into a validated `Recurrence`.
+
+        Done here rather than in `validate_recurrence` because a rule cannot
+        be judged on its own: an empty weekday list means "the day this class
+        already falls on" and an end date is checked against the first class,
+        so both need `scheduled_at`, which only the object-level hook has.
+        """
+        attrs = super().validate(attrs)
+        payload = attrs.pop("recurrence", None)
+        if not payload:
+            return attrs
+
+        start = attrs.get("scheduled_at")
+        if start is None:
+            raise serializers.ValidationError(
+                {"scheduled_at": "Pick a start date and time before setting a repeat."}
+            )
+        try:
+            rule = recurrence_rules.parse(payload, first_start=start)
+        except recurrence_rules.RecurrenceError as exc:
+            raise serializers.ValidationError({"recurrence": str(exc)}) from exc
+
+        if rule.repeats:
+            attrs["recurrence"] = rule
+        return attrs
 
 
 class ClassSessionAttendanceSerializer(serializers.ModelSerializer):

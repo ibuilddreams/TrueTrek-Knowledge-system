@@ -71,7 +71,7 @@ export const PORTAL_NAV = [
         id: "warroom",
         label: "War room",
         icon: Scale,
-        title: "Course group chat with your instructor and classmates",
+        title: "Pathway and course group chats with your instructors and classmates",
       },
     ],
   },

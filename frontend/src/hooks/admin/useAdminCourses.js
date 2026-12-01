@@ -18,14 +18,14 @@ export function useAdminCourses() {
   statusRef.current = courses.status;
 
   const loadCourses = useCallback(
-    async ({ force = false, search, status, category, tags } = {}) => {
+    async ({ force = false, search, status, category, tags, deliveryMode } = {}) => {
       if (!force && statusRef.current !== "idle") {
         return;
       }
 
       dispatch(coursesFetchStart());
       try {
-        const response = await getCourses({ search, status, category, tags });
+        const response = await getCourses({ search, status, category, tags, deliveryMode });
         const data = response?.data || {};
         dispatch(
           coursesFetchSucceeded({

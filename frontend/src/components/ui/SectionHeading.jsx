@@ -7,7 +7,7 @@ export default function SectionHeading({
   align = "center",
   className = "",
   eyebrowClassName = "text-gold",
-  headingClassName = "text-3xl md:text-4xl font-serif font-light leading-[0.95] tracking-tight text-ink",
+  headingClassName = "text-3xl md:text-4xl font-light leading-[0.95] tracking-tight text-ink",
   subtitleClassName = "text-muted text-sm max-w-xl mx-auto font-light leading-relaxed",
   size = "base",
 }) {

@@ -62,7 +62,7 @@ export default function RolePlayStage({
             <span className="text-[10px] font-semibold text-cn-p-ink-2">
               {scenario.code} &middot; {scenario.relationship_display}
             </span>
-            <h2 className="text-lg font-light text-cn-p-ink leading-tight mt-0.5">
+            <h2 className="text-lg font-bold text-cn-p-ink leading-tight mt-0.5">
               {scenario.title}
             </h2>
             <p className="text-xs text-cn-p-ink-2 font-light mt-2 leading-relaxed">{scenario.setup}</p>
@@ -163,7 +163,7 @@ export default function RolePlayStage({
           type="button"
           onClick={onFinish}
           disabled={!session.can_evaluate || isFinishing || isSending}
-          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold tabular-nums text-xs  rounded-xl shadow-sm transition cursor-pointer shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold tabular-nums text-xs rounded-xl shadow-sm transition cursor-pointer shrink-0"
         >
           {isFinishing ? (
             <>

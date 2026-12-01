@@ -12,7 +12,7 @@ export default function CourseSectionHeading({ id, children, subtitle, tone = "p
         className={
           isCobalt
             ? "text-cn-2xl leading-[1.04] font-extrabold tracking-[-0.02em] text-cn-ink"
-            : "text-2xl font-serif tracking-tight text-ink"
+            : "text-2xl tracking-tight text-ink"
         }
       >
         {children}

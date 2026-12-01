@@ -46,18 +46,31 @@ from django.db.models import (
     Exists,
     ExpressionWrapper,
     F,
+    IntegerField,
     Max,
     OuterRef,
     Q,
+    Subquery,
     Value,
 )
+from django.db.models.functions import Coalesce
 from django.utils import timezone
+
+import uuid
 
 from ai_courses.providers import get_provider
 from ai_courses.providers.base import ProviderError, ProviderTransportError
+from common.dates import (
+    combine_in_display_tz,
+    format_datetime,
+    format_time,
+    to_display,
+)
 from courses.services import is_course_instructor
 from enrollments.models import Enrollment
 from notifications.services import create_notifications_for_users
+
+from . import recurrence as recurrence_rules
 
 from . import (
     notes_audio,
@@ -330,6 +343,28 @@ def _annotated(queryset):
                 status__in=list(ClassSessionNotes.WORKING_STATUSES),
             )
         ),
+        # How many classes of this repeat are still standing, from this one
+        # onwards — what "cancel the following 11 classes" counts. A
+        # correlated subquery for the same reason the four flags above are
+        # one: a timetable renders twenty cards and each would otherwise ask
+        # for itself. A one-off class has a NULL `series_id`, which matches
+        # nothing in SQL, so `Coalesce` turns "no series" into 0 rather than
+        # into a null the card has to guard.
+        series_remaining=Coalesce(
+            Subquery(
+                ClassSession.objects.filter(
+                    series_id=OuterRef("series_id"),
+                    scheduled_at__gte=OuterRef("scheduled_at"),
+                    status=ClassSession.SessionStatus.SCHEDULED,
+                )
+                .values("series_id")
+                .annotate(total=Count("pk"))
+                .values("total")[:1],
+                output_field=IntegerField(),
+            ),
+            Value(0),
+            output_field=IntegerField(),
+        ),
     ).select_related("course", "teacher")
 
 
@@ -481,34 +516,135 @@ def _notify_students(session, *, verb, title, message):
     )
 
 
-def schedule_class(*, teacher, course, **fields):
-    """Creates the class and tells the course's students it exists.
+def _assert_series_does_not_clash_with_itself(starts, duration_minutes):
+    """Two occurrences of the same series overlapping each other.
 
-    The caller (the serializer) has already checked the shape of the fields;
-    what is enforced here is the part that needs the database — that the
-    teacher actually instructs this course, and isn't already hosting
-    something else at that hour.
+    The database check cannot see this one: none of the occurrences exists
+    yet when the first is tested, so `assert_no_clash` has nothing to find.
+
+    Nothing the form can currently build reaches it — the smallest gap a rule
+    produces is a day and `MAX_DURATION_MINUTES` is eight hours — and it is
+    kept as the floor under that arithmetic rather than as a live refusal. It
+    is what catches a longer maximum duration, or an interval measured in
+    hours, on the day one of those is wanted, instead of letting a teacher
+    discover it as twenty rows they have to unpick one at a time.
+    """
+    ordered = sorted(starts)
+    gap = timedelta(minutes=duration_minutes)
+    for earlier, later in zip(ordered, ordered[1:]):
+        if later < earlier + gap:
+            raise SessionScheduleError(
+                "These classes are longer than the gap between them, so they "
+                "would overlap each other. Shorten them or repeat less often."
+            )
+
+
+def schedule_class(*, teacher, course, **fields):
+    """Schedules one class. The single-occurrence case of `schedule_classes`.
+
+    Kept as its own name because most of the codebase (and every caller that
+    predates repeating classes) wants exactly one class back, not a list.
+    """
+    return schedule_classes(teacher=teacher, course=course, **fields)[0]
+
+
+@transaction.atomic
+def schedule_classes(*, teacher, course, recurrence=None, **fields):
+    """Creates the class — or the whole repeat — and tells the students once.
+
+    The caller (the serializer) has already checked the shape of the fields
+    and validated the repeat rule; what is enforced here is the part that
+    needs the database — that the teacher actually instructs this course, and
+    isn't already hosting something else at any of those hours.
+
+    Every occurrence is a real `ClassSession` sharing a `series_id`; see
+    `class_sessions/recurrence.py` for why a rule is not stored instead.
+
+    Atomic on purpose: a repeat that clashes on its eleventh week must leave
+    no classes behind at all, or the teacher is handed ten rows they did not
+    ask for and a message saying nothing was scheduled.
+
+    Students are notified **once for the whole series**, not once per class.
+    Twenty notifications for one decision is how a bell gets ignored, and the
+    one notice says how often it runs and links to the first one.
     """
     if not is_course_instructor(teacher, course) and not teacher.is_admin:
         raise SessionScheduleError("You can only schedule classes for courses you teach.")
 
-    assert_no_clash(
-        teacher=teacher,
-        scheduled_at=fields["scheduled_at"],
-        duration_minutes=fields.get("duration_minutes") or 60,
-    )
+    duration_minutes = fields.get("duration_minutes") or 60
+    rule = recurrence or recurrence_rules.Recurrence()
+    starts = recurrence_rules.build_occurrences(fields["scheduled_at"], rule)
 
-    session = ClassSession.objects.create(course=course, teacher=teacher, **fields)
+    if len(starts) > 1:
+        _assert_series_does_not_clash_with_itself(starts, duration_minutes)
+
+    for start in starts:
+        assert_no_clash(
+            teacher=teacher,
+            scheduled_at=start,
+            duration_minutes=duration_minutes,
+        )
+
+    summary = recurrence_rules.describe(rule, starts)
+    # A series id only where there is a series: a one-off class carries NULL,
+    # so "the rest of this series" can never accidentally match every class a
+    # teacher ever scheduled on its own.
+    series_id = uuid.uuid4() if len(starts) > 1 else None
+
+    created = []
+    for start in starts:
+        occurrence_fields = {**fields, "scheduled_at": start}
+        created.append(
+            ClassSession.objects.create(
+                course=course,
+                teacher=teacher,
+                series_id=series_id,
+                recurrence_summary=summary,
+                **occurrence_fields,
+            )
+        )
+
+    first = created[0]
+    if len(created) == 1:
+        message = f"{first.course.title} — starts {format_datetime(first.scheduled_at)}."
+    else:
+        message = (
+            f"{first.course.title} — {len(created)} classes, the first on "
+            f"{format_datetime(first.scheduled_at)}. {summary}."
+        )
     _notify_students(
-        session,
+        first,
         verb="class_scheduled",
-        title=f"New live class: {session.title}",
-        message=f"{session.course.title} — starts {session.scheduled_at:%d %b %Y at %H:%M} UTC.",
+        title=(
+            f"New live class: {first.title}"
+            if len(created) == 1
+            else f"New live classes: {first.title}"
+        ),
+        message=message,
     )
-    return session
+    return created
 
 
-def update_class(session, **fields):
+def series_from(session, *, including_self=True):
+    """This class and the ones after it in the same repeat, in order.
+
+    "From here onwards" rather than the whole series, because that is the
+    only scope an edit or a cancellation can honestly offer: the classes
+    already taught are a record, and rewriting the title of a class thirty
+    students sat in last week helps nobody.
+    """
+    if not session.series_id:
+        return ClassSession.objects.filter(pk=session.pk) if including_self else ClassSession.objects.none()
+
+    queryset = ClassSession.objects.filter(
+        series_id=session.series_id, scheduled_at__gte=session.scheduled_at
+    ).order_by("scheduled_at")
+    if not including_self:
+        queryset = queryset.exclude(pk=session.pk)
+    return queryset
+
+
+def update_class(session, *, notify=True, **fields):
     """Applies an edit, re-checking the timetable only when the slot moved.
 
     Students are told about a change of time (they have to be somewhere), and
@@ -537,17 +673,103 @@ def update_class(session, **fields):
         setattr(session, field, value)
     session.save()
 
-    if slot_moved and session.status == ClassSession.SessionStatus.SCHEDULED:
+    # `notify=False` is `update_series` moving twelve classes and telling the
+    # course about it once, rather than ringing the bell twelve times.
+    if notify and slot_moved and session.status == ClassSession.SessionStatus.SCHEDULED:
         _notify_students(
             session,
             verb="class_rescheduled",
             title=f"Class rescheduled: {session.title}",
-            message=f"{session.course.title} — now starts {session.scheduled_at:%d %b %Y at %H:%M} UTC.",
+            message=f"{session.course.title} — now starts {format_datetime(session.scheduled_at)}.",
         )
     return session
 
 
-def cancel_class(session, reason=""):
+# Fields that mean the same thing for every class in a repeat, and so are the
+# ones "and the classes after it" may carry across. `scheduled_at` is not one
+# of them and is handled separately in `update_series` — a date belongs to one
+# occurrence, while the *time of day* is the thing a whole series shares.
+SERIES_SHARED_FIELDS = (
+    "title",
+    "description",
+    "agenda",
+    "duration_minutes",
+    "is_recorded",
+    "takes_notes",
+)
+
+
+@transaction.atomic
+def update_series(session, **fields):
+    """Applies an edit to this class and every later one in the same repeat.
+
+    Two rules, and the second is the subtle one:
+
+    * The shared fields above are copied straight across.
+    * A **new start time** moves this class to exactly what was picked, and
+      moves every later class to the same *time of day* on its own date. That
+      is what "move the class from 5 PM to 6 PM" means, and reading it as a
+      fixed offset instead would drag every Monday a day sideways the moment
+      the teacher also corrected this week's date. The wall clock is what a
+      timetable promises, so the shift is applied on the display clock
+      (`common/dates.py`) and stays right across a daylight-saving change.
+
+    Returns the edited class; the rest of the series is saved underneath it.
+    """
+    later = list(series_from(session, including_self=False))
+    if not later:
+        return update_class(session, **fields)
+
+    was_at = session.scheduled_at
+    had_duration = session.duration_minutes
+    updated = update_class(session, notify=False, **fields)
+    slot_moved = not slot_is_unchanged(updated.scheduled_at, was_at) or (
+        updated.duration_minutes != had_duration
+    )
+
+    shared = {key: value for key, value in fields.items() if key in SERIES_SHARED_FIELDS}
+    new_start = fields.get("scheduled_at")
+    wall_time = to_display(updated.scheduled_at).timetz().replace(tzinfo=None) if new_start else None
+
+    for occurrence in later:
+        # A class that has been cancelled, taught or joined is a record, not a
+        # plan: it keeps what it was. Only classes still ahead of everybody
+        # move with the series.
+        if occurrence.status != ClassSession.SessionStatus.CANCELLED and live_state(
+            occurrence
+        ) == UPCOMING:
+            occurrence_fields = dict(shared)
+            if wall_time is not None:
+                occurrence_fields["scheduled_at"] = combine_in_display_tz(
+                    to_display(occurrence.scheduled_at).date(), wall_time
+                )
+            if occurrence_fields:
+                try:
+                    update_class(occurrence, notify=False, **occurrence_fields)
+                except SessionScheduleError:
+                    # One later class now clashing with something else must
+                    # not undo an edit the teacher asked for across the rest.
+                    # It keeps its old slot and is left for them to move.
+                    logger.warning(
+                        "class_sessions: class %s kept its slot — the series edit clashed",
+                        occurrence.pk,
+                    )
+
+    if slot_moved and updated.status == ClassSession.SessionStatus.SCHEDULED:
+        _notify_students(
+            updated,
+            verb="class_rescheduled",
+            title=f"Classes rescheduled: {updated.title}",
+            message=(
+                f"{updated.course.title} — this class and the ones after it now start "
+                f"at {format_time(updated.scheduled_at)}, from "
+                f"{format_datetime(updated.scheduled_at)}."
+            ),
+        )
+    return updated
+
+
+def cancel_class(session, reason="", *, notify=True):
     """Cancels rather than deletes, so the students who were told to show up
     see why nobody is there. Deleting is reserved for a class nobody has
     joined and nobody was told about (see the view)."""
@@ -563,13 +785,59 @@ def cancel_class(session, reason=""):
     except Exception:  # noqa: BLE001 - cancelling must always succeed
         logger.exception("class_sessions: could not stop the recording of cancelled class %s", session.pk)
 
-    _notify_students(
-        session,
-        verb="class_cancelled",
-        title=f"Class cancelled: {session.title}",
-        message=session.cancellation_reason,
-    )
+    # `notify=False` is `cancel_series` cancelling twelve classes and telling
+    # the course about it once, rather than ringing the bell twelve times.
+    if notify:
+        _notify_students(
+            session,
+            verb="class_cancelled",
+            title=f"Class cancelled: {session.title}",
+            message=session.cancellation_reason,
+        )
     return session
+
+
+@transaction.atomic
+def cancel_series(session, reason=""):
+    """Calls off this class and every later one in the same repeat.
+
+    Returns the classes that were cancelled, first one first. The classes
+    already taught keep their place: a register is evidence somebody was
+    there, and cancelling it afterwards would say they were not.
+
+    Each one is cancelled through `cancel_class`, so each stops its own
+    recorder — but the students are told **once**, about the series, for the
+    same reason they were told once when it was scheduled.
+    """
+    occurrences = [
+        occurrence
+        for occurrence in series_from(session)
+        if occurrence.status != ClassSession.SessionStatus.CANCELLED
+    ]
+    if not occurrences:
+        return []
+
+    for occurrence in occurrences:
+        cancel_class(occurrence, reason or "", notify=False)
+
+    first = occurrences[0]
+    count = len(occurrences)
+    _notify_students(
+        first,
+        verb="class_cancelled",
+        title=(
+            f"Class cancelled: {first.title}"
+            if count == 1
+            else f"Classes cancelled: {first.title}"
+        ),
+        message=(
+            first.cancellation_reason
+            if count == 1
+            else f"{count} classes from {format_datetime(first.scheduled_at)} onwards. "
+            f"{first.cancellation_reason}"
+        ),
+    )
+    return occurrences
 
 
 # ---------------------------------------------------------------------------

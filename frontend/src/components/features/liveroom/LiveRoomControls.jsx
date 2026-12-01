@@ -129,7 +129,7 @@ export default function LiveRoomControls({
         <span className="relative">
           <Users className="w-5 h-5" />
           {participantCount > 0 && (
-            <span className="absolute -top-2 -right-2.5 min-w-[1.1rem] px-1 h-[1.1rem] rounded-full bg-cn-p-accent text-white text-[10px] font-mono font-bold flex items-center justify-center">
+            <span className="absolute -top-2 -right-2.5 min-w-[1.1rem] px-1 h-[1.1rem] rounded-full bg-cn-p-accent text-white text-[10px] font-bold flex items-center justify-center">
               {participantCount}
             </span>
           )}

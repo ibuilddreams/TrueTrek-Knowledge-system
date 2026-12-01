@@ -1186,7 +1186,7 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                       ></div>
 
                       <div className="relative flex items-center justify-between gap-3">
-                        <span className="font-serif text-3xl font-light leading-none text-ink/25 tabular-nums">
+                        <span className="text-3xl font-light leading-none text-ink/25 tabular-nums">
                           {String(pathwayIdx + 1).padStart(2, "0")}
                         </span>
                         <span className="rounded-full border border-line bg-paper/80 px-2.5 py-1 text-[9px] font-sans font-bold uppercase tracking-widest text-pine backdrop-blur-sm">
@@ -1194,7 +1194,7 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                         </span>
                       </div>
 
-                      <h3 className="relative mt-6 font-serif text-xl font-light leading-[1.15] tracking-tight text-ink line-clamp-2 transition-colors duration-300 group-hover:text-moss">
+                      <h3 className="relative mt-6 text-xl font-bold leading-[1.15] tracking-tight text-ink line-clamp-2 transition-colors duration-300 group-hover:text-moss">
                         {pathway.name}
                       </h3>
                       <p className="relative mt-2.5 text-cn-sm font-light leading-relaxed text-muted line-clamp-3">

@@ -330,6 +330,11 @@ def get_student_enrolled_course_detail(student, course_id, request=None):
                 "id": module.id,
                 "title": module.title,
                 "description": module.description,
+                # The READ_AND_WATCH "what's inside this module" video — see
+                # courses.Course.DeliveryMode. The portal's module accordion
+                # reads it from here rather than from the course serializer
+                # beside it, which carries no per-module rows.
+                "overview_video_url": module.overview_video_url,
                 "order": module.order,
                 "is_locked": module.id in module_lock_map,
                 "lock_info": module_lock_map.get(module.id),

@@ -15,6 +15,7 @@ import {
   Loader2,
   Pencil,
   Radio,
+  Repeat,
   Users,
   Video,
 } from "lucide-react";
@@ -288,6 +289,22 @@ export default function ClassSessionCard({
           <Clock className="w-3 h-3" />
           {session.duration_minutes} min
         </span>
+        {/* A class scheduled as part of a repeat says so, because the teacher
+            about to edit or cancel it needs to know there are others — the
+            cadence alone on the line, with the whole sentence (and the date
+            the series runs to) on hover, since it is longer than this row. */}
+        {session.recurrence_summary && (
+          <span
+            className="inline-flex items-center gap-1.5"
+            title={session.recurrence_summary}
+          >
+            <Repeat className="w-3 h-3" />
+            {session.recurrence_summary.split(" · ")[0]}
+            {session.is_host && session.series_size > 1
+              ? ` · ${session.series_size} to come`
+              : ""}
+          </span>
+        )}
         {!session.is_host && session.teacher_name && (
           <span className="inline-flex items-center gap-1.5">
             <GraduationCap className="w-3 h-3" />

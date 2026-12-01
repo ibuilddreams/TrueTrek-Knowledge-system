@@ -69,7 +69,7 @@ function SidebarRow({
       )}
       <span className="min-w-0 flex-1">
         <span
-          className={`block truncate ${size === "lg" ? "text-sm" : "text-xs"} font-mono font-semibold tracking-wide uppercase`}
+          className={`block truncate ${size === "lg" ? "text-sm" : "text-xs"} font-semibold tracking-wide uppercase`}
         >
           {tab.label}
         </span>
@@ -126,7 +126,7 @@ function SidebarSubItem({ tab, isActive, onClick }) {
           }`}
         />
       )}
-      <span className="min-w-0 truncate font-mono text-sm font-semibold tracking-wide uppercase">
+      <span className="min-w-0 truncate text-sm font-semibold tracking-wide uppercase">
         {tab.label}
       </span>
     </button>
@@ -300,7 +300,7 @@ export default function TabNav({
       className={
         isCobalt
           ? "flex gap-1 overflow-x-auto border-b border-cn-p-line whitespace-nowrap"
-          : `flex border-b border-line overflow-x-auto whitespace-nowrap scrollbar-none gap-2 sm:gap-4 font-mono ${size === "lg" ? "text-xs sm:text-sm" : "text-[11px] sm:text-xs"} font-semibold tracking-wider uppercase text-muted`
+          : `flex border-b border-line overflow-x-auto whitespace-nowrap scrollbar-none gap-2 sm:gap-4 ${size === "lg" ? "text-xs sm:text-sm" : "text-[11px] sm:text-xs"} font-semibold tracking-wider uppercase text-muted`
       }
     >
       {tabs.map((tab) => {

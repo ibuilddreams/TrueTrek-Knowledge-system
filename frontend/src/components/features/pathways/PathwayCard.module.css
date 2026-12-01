@@ -68,7 +68,7 @@
 .eyebrow { color: var(--pc-muted, var(--color-muted)); font-size: 9px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; }
 .title {
   margin-top: 10px;
-  font-family: var(--pc-display-font, var(--font-serif));
+  font-family: var(--pc-display-font, var(--font-sans));
   font-size: 25px;
   font-weight: 300;
   line-height: 1.2;

@@ -6,6 +6,8 @@ import { ROUTES } from "@/constants/routes";
 import { parseCourseDescription } from "@/lib/courseDescription";
 import { formatGradeLabel, pluralize } from "@/lib/courseOutline";
 import { levelLabel, LEVEL_TONES } from "@/lib/courseLevel";
+import { deliveryModeLabel } from "@/lib/courseDeliveryMode";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 
 // The design's `.cdhl`: the left column of the ink band at the top of a course
 // page — breadcrumb, title, lead and one row of facts.
@@ -15,13 +17,16 @@ import { levelLabel, LEVEL_TONES } from "@/lib/courseLevel";
 // fill that column.
 //
 // The design's meta row carries exactly four things: the level pill, the grade
-// stage, the course code and the module count. Anything else the API knows —
+// stage, the course code and the module count — plus, since the client's three
+// course types landed, the type chip, because how a course is taught is the
+// first thing a buyer is choosing between. Anything else the API knows —
 // instructors, last updated, how many have bought it — the design does not show
 // here, so neither do we.
 export default function CourseDetailHero({ course, moduleCount = 0 }) {
   const { summary } = parseCourseDescription(course.description);
   const grade = formatGradeLabel(course.grade_label);
   const level = levelLabel(course.difficulty);
+  const deliveryMode = deliveryModeLabel(course.delivery_mode);
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -30,10 +35,10 @@ export default function CourseDetailHero({ course, moduleCount = 0 }) {
         className="flex flex-wrap items-center gap-2 text-cn-sm font-semibold text-cn-on-ink-2"
       >
         <Link
-          href={ROUTES.STORE}
+          href={ROUTES.CURRICULUM}
           className="text-cn-accent-soft no-underline hover:underline"
         >
-          Store
+          Curriculum
         </Link>
         {course.category?.name && (
           <>
@@ -63,6 +68,11 @@ export default function CourseDetailHero({ course, moduleCount = 0 }) {
             >
               {level}
             </span>
+          </li>
+        )}
+        {deliveryMode && (
+          <li>
+            <DeliveryModeBadge tone="ink" mode={course.delivery_mode} />
           </li>
         )}
         {grade && (

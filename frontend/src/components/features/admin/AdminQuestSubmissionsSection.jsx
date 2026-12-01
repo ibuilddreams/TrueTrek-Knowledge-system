@@ -23,7 +23,7 @@ const STATUS_FILTERS = [
 ];
 
 const FILTER_CLASS =
-  "px-3.5 py-2.5 bg-cn-p-page border border-cn-p-line focus:border-cn-p-accent focus:bg-cn-p-card focus:outline-none rounded-xl text-xs  text-cn-p-ink transition cursor-pointer";
+  "px-3.5 py-2.5 bg-cn-p-page border border-cn-p-line focus:border-cn-p-accent focus:bg-cn-p-card focus:outline-none rounded-xl text-xs text-cn-p-ink transition cursor-pointer";
 
 /**
  * "Who completed which quest" — every student's quest activity, filterable.

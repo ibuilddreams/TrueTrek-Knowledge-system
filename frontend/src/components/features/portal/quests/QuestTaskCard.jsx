@@ -54,7 +54,7 @@ export default function QuestTaskCard({ assignment, onComplete, onSkip, isBusy =
       <div className="flex items-center gap-3 text-[11px]">
         <span className="font-bold text-cn-p-ink tabular-nums">
           {isCompleted ? `+${assignment.points_awarded}` : `+${quest.points_reward}`}
-          <span className="font-sans font-normal text-cn-p-ink-2 ml-1">pts</span>
+          <span className="font-sans font-normal text-cn-p-ink-2 ml-1">reward pts</span>
         </span>
         <span className="inline-flex items-center gap-1 text-cn-p-ink-2 font-light">
           <Clock className="w-3 h-3" />

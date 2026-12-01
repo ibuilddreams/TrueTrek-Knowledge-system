@@ -147,7 +147,7 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
 
 export default function TeacherPortal({ slug }) {
   return (
-    <Suspense fallback={<Loader tone="cobalt" label="Loading teacher portal..." />}>
+    <Suspense fallback={<Loader tone="portal" label="Loading teacher portal..." />}>
       <TeacherPortalContent slug={slug} />
     </Suspense>
   );

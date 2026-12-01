@@ -208,6 +208,13 @@ class PublicCourseListView(generics.ListAPIView):
         if difficulty_param:
             queryset = queryset.filter(difficulty=difficulty_param.upper())
 
+        # `?delivery_mode=` — the store's Format rail. An unrecognised value
+        # matches nothing rather than being ignored, so a stale link can never
+        # read as "no filter" and quietly show the whole catalog.
+        delivery_mode_param = params.get("delivery_mode")
+        if delivery_mode_param:
+            queryset = queryset.filter(delivery_mode=delivery_mode_param.upper())
+
         # `?audience=<slug>` backs the per-audience pages (/audiences/<slug>),
         # which list every course a visitor can reach through that audience's
         # pathways. Reached via pathways.Pathway.audiences; a course in a draft
@@ -381,6 +388,15 @@ class PublicCourseFiltersView(generics.GenericAPIView):
             if value in present_difficulties
         ]
 
+        # Same rule as the levels above: only modes the catalog actually
+        # carries, so a rail with one option in it never appears.
+        present_modes = set(courses.values_list("delivery_mode", flat=True).distinct())
+        delivery_modes = [
+            {"value": value, "label": label}
+            for value, label in Course.DeliveryMode.choices
+            if value in present_modes
+        ]
+
         return success_response({
             "subjects": list(Category.objects.filter(courses__in=courses).distinct().order_by("name").values("id", "name")),
             "tiers": list(Tier.objects.filter(status=Status.PUBLISHED).annotate(
@@ -398,6 +414,7 @@ class PublicCourseFiltersView(generics.GenericAPIView):
             )),
             "grades": [{"value": grade, "label": grade_name(grade)} for grade in FILTER_GRADES],
             "difficulties": difficulties,
+            "delivery_modes": delivery_modes,
         }, message="Curriculum filters fetched successfully")
 
 
@@ -453,6 +470,10 @@ class CourseListCreateView(generics.ListCreateAPIView):
         tags_param = params.get("tags")
         if tags_param:
             queryset = queryset.filter(tags__id=tags_param)
+
+        delivery_mode_param = params.get("delivery_mode")
+        if delivery_mode_param:
+            queryset = queryset.filter(delivery_mode=delivery_mode_param.upper())
 
         return queryset.distinct()
 

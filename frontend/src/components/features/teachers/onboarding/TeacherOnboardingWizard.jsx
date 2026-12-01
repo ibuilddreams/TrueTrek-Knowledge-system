@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
 import {
   submitMyTeacherApplication,
   updateMyTeacherApplication,
-  updateMyTeacherApplicationVideo,
+  updateMyTeacherApplicationVerification,
 } from "@/services/teacherOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -15,16 +15,18 @@ import {
   MIN_BIO_LENGTH,
   MIN_TEACHING_STATEMENT_LENGTH,
   ONBOARDING_STEPS,
+  QUALIFYING_CREDENTIAL_TYPES,
 } from "@/constants/teacherOnboarding";
 import {
   TEACHER_APPLICATION_QUERY_KEY,
   TEACHER_ONBOARDING_STATUS_QUERY_KEY,
 } from "./queryKeys";
-import OnboardingStepper from "./OnboardingStepper";
+import OnboardingSidebar from "./OnboardingSidebar";
 import ProfileStep from "./ProfileStep";
 import ExpertiseStep from "./ExpertiseStep";
+import TeachingStep from "./TeachingStep";
 import CredentialsStep from "./CredentialsStep";
-import IntroVideoStep from "./IntroVideoStep";
+import VerificationStep from "./VerificationStep";
 import ReviewSubmitStep from "./ReviewSubmitStep";
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from "./fieldStyles";
 
@@ -37,13 +39,17 @@ const STEP_COPY = {
     title: "What you teach",
     subtitle: "The subjects you can take, and how you teach them.",
   },
-  CREDENTIALS: {
-    title: "Your qualifications",
-    subtitle: "Proof of what you have listed, so a reviewer can verify it.",
+  TEACHING: {
+    title: "Where you teach now",
+    subtitle: "Udemy, a school, your own tutoring — anywhere we can see you teaching.",
   },
-  VIDEO: {
-    title: "Introduce yourself",
-    subtitle: "A short video does more than a paragraph ever will.",
+  CREDENTIALS: {
+    title: "Your degree or resume",
+    subtitle: "One of the two is required; attach anything else that backs you up.",
+  },
+  VERIFICATION: {
+    title: "Check it's really you",
+    subtitle: "A short video, your code read out loud, and your declaration.",
   },
   REVIEW: {
     title: "Review and submit",
@@ -64,9 +70,10 @@ function toForm(application) {
         : String(application.years_of_experience),
     linkedin_url: application.linkedin_url || "",
     portfolio_url: application.portfolio_url || "",
+    public_video_url: application.public_video_url || "",
     expertise: application.expertise || [],
     teaching_statement: application.teaching_statement || "",
-    intro_video_url: application.intro_video_url || "",
+    identity_declaration_accepted: Boolean(application.identity_declaration_accepted),
   };
 }
 
@@ -76,7 +83,13 @@ function stepIndexOf(stepKey) {
 }
 
 /**
-  * The five-step application a teacher fills in before an admin reviews it.
+  * The six-step application a teacher fills in before an admin reviews it.
+   *
+   * Laid out as the design's application flow (`new-design.html`): the rail on
+   * the left says what the six steps are and what happens after they are sent,
+   * and the card on the right carries one step at a time under a "Step n of
+   * six" bar and its progress meter. On a narrow screen the two stack, rail
+   * first, so the contents page is still read before the first question.
    *
    * Each step saves as it is left rather than everything at the end, and the
    * step itself is saved with it — so closing the browser and signing in again
@@ -93,17 +106,49 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
   const [errors, setErrors] = useState({});
   const [pendingVideo, setPendingVideo] = useState(null);
   const [removeVideo, setRemoveVideo] = useState(false);
+  // Continue sits at the bottom of a long step, so a refusal rendered at the
+  // top of the card is a refusal nobody sees. Every step change and every
+  // refused one brings the card back into view, which is what the design's
+  // own `apf.scrollIntoView` does on both.
+  const cardRef = useRef(null);
 
   const saveMutation = useMutation({
     mutationFn: ({ multipart, ...payload }) =>
       multipart
-        ? updateMyTeacherApplicationVideo(payload)
+        ? updateMyTeacherApplicationVerification(payload)
         : updateMyTeacherApplication(payload),
   });
   const submitMutation = useMutation({ mutationFn: submitMyTeacherApplication });
 
   const isBusy = saveMutation.isPending || submitMutation.isPending;
   const activeStep = ONBOARDING_STEPS[activeIndex];
+
+  // The two list-backed steps save as they go, so what they are judged on is
+  // the server's own copy of the application rather than anything in `form`.
+  const evidence = useMemo(() => {
+    const platforms = application.teaching_platforms || [];
+    const credentials = application.credentials || [];
+    return {
+      platformCount: platforms.length,
+      currentPlatformCount: platforms.filter((entry) => entry.is_current).length,
+      documentCount: credentials.length,
+      qualifyingCount: credentials.filter((entry) =>
+        QUALIFYING_CREDENTIAL_TYPES.includes(entry.credential_type),
+      ).length,
+    };
+  }, [application.teaching_platforms, application.credentials]);
+
+  // A step-level refusal has no field to hang off, so it is cleared by the
+  // thing that caused it changing rather than by a keystroke — adding the
+  // missing place or document takes the message away immediately.
+  useEffect(() => {
+    setErrors((previous) => (previous.step ? { ...previous, step: undefined } : previous));
+  }, [
+    evidence.platformCount,
+    evidence.currentPlatformCount,
+    evidence.documentCount,
+    evidence.qualifyingCount,
+  ]);
 
   const updateField = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -115,11 +160,11 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     if (file.size > MAX_VIDEO_SIZE_MB * 1024 * 1024) {
       setErrors((previous) => ({
         ...previous,
-        intro_video: `That video is larger than ${MAX_VIDEO_SIZE_MB}MB. Trim it or upload it elsewhere and paste the link.`,
+        verification_video: `That video is larger than ${MAX_VIDEO_SIZE_MB}MB. A short clip of you saying your code is all that is needed — try recording it again at a lower quality.`,
       }));
       return;
     }
-    setErrors((previous) => ({ ...previous, intro_video: undefined }));
+    setErrors((previous) => ({ ...previous, verification_video: undefined }));
     setPendingVideo(file);
     setRemoveVideo(false);
   };
@@ -129,8 +174,22 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     setRemoveVideo(true);
   };
 
-  // Only the fields the current step owns are sent, so saving one step can
-  // never overwrite another with stale state the teacher has since changed.
+  /**
+   * Whether the step being left is finished.
+   *
+   * **Each step is judged where it is filled in, not at the end.** The
+   * server's `missing_requirements` is still the authority and the review
+   * step still prints it, but a list of six things to go back and fix is a
+   * worse way to learn that a document is missing than being told on the step
+   * that asked for it — so these rules mirror
+   * `teacher_onboarding.services.missing_requirements` one for one, and the
+   * review step becomes the safety net it was meant to be rather than the
+   * first time anybody mentions it.
+   *
+   * Only the fields the current step owns are checked, and saving one step
+   * can never overwrite another with stale state the teacher has since
+   * changed.
+   */
   const validateStep = () => {
     const nextErrors = {};
 
@@ -152,6 +211,9 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
       if (form.portfolio_url.trim() && !isHttpUrl(form.portfolio_url.trim())) {
         nextErrors.portfolio_url = "Enter a full URL starting with http:// or https://";
       }
+      if (form.public_video_url.trim() && !isHttpUrl(form.public_video_url.trim())) {
+        nextErrors.public_video_url = "Enter a full URL starting with http:// or https://";
+      }
     }
 
     if (activeStep.key === "EXPERTISE") {
@@ -163,10 +225,35 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
       }
     }
 
-    if (activeStep.key === "VIDEO") {
-      const url = form.intro_video_url.trim();
-      if (url && !isHttpUrl(url)) {
-        nextErrors.intro_video_url = "Enter a full URL starting with http:// or https://";
+    if (activeStep.key === "TEACHING") {
+      if (evidence.platformCount === 0) {
+        nextErrors.step =
+          "Add at least one place you teach before you continue — your Udemy profile, a school, or wherever you are teaching now.";
+      } else if (evidence.currentPlatformCount === 0) {
+        nextErrors.step =
+          "Everything here is somewhere you used to teach. Mark at least one as somewhere you teach right now, or add it.";
+      }
+    }
+
+    if (activeStep.key === "CREDENTIALS") {
+      if (evidence.qualifyingCount === 0) {
+        nextErrors.step =
+          evidence.documentCount > 0
+            ? "Add your degree certificate or your resume. What you have uploaded so far supports your application without standing in for either."
+            : "Upload your degree certificate or your resume before you continue. Either one is enough.";
+      }
+    }
+
+    if (activeStep.key === "VERIFICATION") {
+      const hasVideo =
+        Boolean(pendingVideo) || (Boolean(application.verification_video_url) && !removeVideo);
+      if (!hasVideo) {
+        nextErrors.verification_video =
+          "Record your video and choose it here before you continue.";
+      }
+      if (!form.identity_declaration_accepted) {
+        nextErrors.identity_declaration_accepted =
+          "Tick the declaration to confirm the video and documents are yours.";
       }
     }
 
@@ -184,6 +271,7 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
         years_of_experience: Number(form.years_of_experience),
         linkedin_url: form.linkedin_url.trim(),
         portfolio_url: form.portfolio_url.trim(),
+        public_video_url: form.public_video_url.trim(),
       };
     }
     if (activeStep.key === "EXPERTISE") {
@@ -193,17 +281,24 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
         teaching_statement: form.teaching_statement.trim(),
       };
     }
-    if (activeStep.key === "VIDEO") {
+    if (activeStep.key === "VERIFICATION") {
       return {
         multipart: true,
         file: pendingVideo,
         remove: removeVideo,
-        fields: { step: nextStepKey, intro_video_url: form.intro_video_url.trim() },
+        fields: {
+          step: nextStepKey,
+          identity_declaration_accepted: form.identity_declaration_accepted,
+        },
       };
     }
-    // Credentials save themselves as they are uploaded; only the resume point
-    // is left to record.
+    // The teaching places and the documents save themselves as they are
+    // added, so for those steps there is only the resume point to record.
     return { step: nextStepKey };
+  };
+
+  const scrollToCard = () => {
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const goToStep = async (index) => {
@@ -214,9 +309,13 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     if (index < activeIndex) {
       setErrors({});
       setActiveIndex(index);
+      scrollToCard();
       return;
     }
-    if (!validateStep()) return;
+    if (!validateStep()) {
+      scrollToCard();
+      return;
+    }
 
     const nextStepKey = ONBOARDING_STEPS[index].key;
     try {
@@ -225,6 +324,7 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
       setPendingVideo(null);
       setRemoveVideo(false);
       setActiveIndex(index);
+      scrollToCard();
     } catch (error) {
       toastError(getApiErrorMessage(error, "Unable to save your application."));
     }
@@ -248,59 +348,108 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
   };
 
   const copy = STEP_COPY[activeStep.key];
+  const stepNumber = activeIndex + 1;
+  const progress = (stepNumber / ONBOARDING_STEPS.length) * 100;
 
   return (
-    <div className="space-y-6">
-      <div className="p-5 sm:p-6 bg-cn-p-card border border-cn-p-line rounded-cn-p">
-        <OnboardingStepper
-          steps={ONBOARDING_STEPS}
-          activeIndex={activeIndex}
-          onStepSelect={goToStep}
-          disabled={isBusy}
-        />
-      </div>
+    <div className="grid items-start gap-6 min-[60rem]:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+      <OnboardingSidebar
+        steps={ONBOARDING_STEPS}
+        activeIndex={activeIndex}
+        onStepSelect={goToStep}
+        disabled={isBusy}
+      />
 
-      <div className="p-5 sm:p-7 bg-cn-p-card border border-cn-p-line rounded-cn-p">
-        <div className="mb-6">
-          <h2 className="text-xl sm:text-2xl font-light text-cn-p-ink">{copy.title}</h2>
-          <p className="text-sm text-cn-p-ink-2 font-light mt-1">{copy.subtitle}</p>
+      <div
+        ref={cardRef}
+        className="grid min-w-0 scroll-mt-6 gap-6 rounded-cn-p border border-cn-p-line bg-cn-p-card p-5 shadow-cn-p sm:p-8"
+      >
+        <div className="grid min-w-0 gap-2">
+          <span className="text-sm font-semibold text-cn-p-accent">
+            Step {stepNumber} of {ONBOARDING_STEPS.length}
+          </span>
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-cn-p-track"
+            role="progressbar"
+            aria-valuenow={stepNumber}
+            aria-valuemin={1}
+            aria-valuemax={ONBOARDING_STEPS.length}
+            aria-label="Application progress"
+          >
+            <i
+              className="block h-full rounded-full bg-cn-p-accent transition-[width] duration-[400ms] ease-cn-out"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
         </div>
 
-        {activeStep.key === "PROFILE" && (
-          <ProfileStep form={form} errors={errors} onChange={updateField} disabled={isBusy} />
-        )}
-        {activeStep.key === "EXPERTISE" && (
-          <ExpertiseStep form={form} errors={errors} onChange={updateField} disabled={isBusy} />
-        )}
-        {activeStep.key === "CREDENTIALS" && (
-          <CredentialsStep
-            credentials={application.credentials}
-            queryKey={queryKey}
-            disabled={isBusy}
-          />
-        )}
-        {activeStep.key === "VIDEO" && (
-          <IntroVideoStep
-            form={form}
-            errors={errors}
-            onChange={updateField}
-            onFileSelected={handleVideoSelected}
-            onRemoveFile={handleRemoveVideo}
-            uploadedVideoUrl={removeVideo ? null : application.intro_video_file_url}
-            uploadedVideoName={application.intro_video_name}
-            pendingFile={pendingVideo}
-            disabled={isBusy}
-          />
-        )}
-        {activeStep.key === "REVIEW" && (
-          <ReviewSubmitStep
-            application={application}
-            onSubmit={handleSubmit}
-            isSubmitting={submitMutation.isPending}
-          />
-        )}
+        <div className="min-w-0">
+          <div className="mb-6">
+            <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink sm:text-2xl">
+              {copy.title}
+            </h2>
+            <p className="mt-1 text-sm font-light text-cn-p-ink-2">{copy.subtitle}</p>
+          </div>
 
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-7 mt-7 border-t border-cn-p-line">
+          {/* The refusal for a step whose requirement belongs to no single
+              field — somewhere you teach, a qualifying document. Announced
+              politely rather than assertively: it appears because the teacher
+              pressed Continue, so they are already looking for it. */}
+          {errors.step && (
+            <div
+              role="alert"
+              className="mb-6 flex items-start gap-3 rounded-xl border border-cn-p-bad-bg bg-cn-p-bad-bg p-4"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-bad" />
+              <p className="text-sm font-light leading-relaxed text-cn-p-ink">{errors.step}</p>
+            </div>
+          )}
+
+          {activeStep.key === "PROFILE" && (
+            <ProfileStep form={form} errors={errors} onChange={updateField} disabled={isBusy} />
+          )}
+          {activeStep.key === "EXPERTISE" && (
+            <ExpertiseStep form={form} errors={errors} onChange={updateField} disabled={isBusy} />
+          )}
+          {activeStep.key === "TEACHING" && (
+            <TeachingStep
+              platforms={application.teaching_platforms}
+              queryKey={queryKey}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "CREDENTIALS" && (
+            <CredentialsStep
+              credentials={application.credentials}
+              queryKey={queryKey}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "VERIFICATION" && (
+            <VerificationStep
+              form={form}
+              errors={errors}
+              onChange={updateField}
+              onFileSelected={handleVideoSelected}
+              onRemoveFile={handleRemoveVideo}
+              uploadedVideoUrl={removeVideo ? null : application.verification_video_url}
+              uploadedVideoName={application.verification_video_name}
+              pendingFile={pendingVideo}
+              verificationCode={application.verification_code}
+              teacherName={application.teacher?.name}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "REVIEW" && (
+            <ReviewSubmitStep
+              application={application}
+              onSubmit={handleSubmit}
+              isSubmitting={submitMutation.isPending}
+            />
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col-reverse gap-3 border-t border-cn-p-line pt-6 sm:flex-row sm:justify-between">
           <button
             type="button"
             onClick={() => goToStep(activeIndex - 1)}

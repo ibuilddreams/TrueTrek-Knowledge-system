@@ -14,6 +14,14 @@ import { getCategories } from "@/services/categoriesService";
 import { getTags } from "@/services/tagsService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { sanitizeAmountInput, formatAmountOnBlur } from "@/lib/amountInput";
+import {
+  DELIVERY_MODES,
+  DELIVERY_MODE_OPTIONS,
+  deliveryModeDescription,
+  introVideoCopy,
+  usesIntroVideo,
+} from "@/lib/courseDeliveryMode";
+import { isIframeEmbedCode, normalizePastedVideoInput } from "@/lib/videoEmbed";
 import { toastError, toastSuccess } from "@/lib/toast";
 
 const DIFFICULTY_OPTIONS = [
@@ -29,6 +37,8 @@ const INITIAL_FORM = {
   category: "",
   status: "DRAFT",
   difficulty: "BEGINNER",
+  delivery_mode: DELIVERY_MODES.SELF_PACED,
+  intro_video_url: "",
   duration_minutes: "0",
   amount: "0",
 };
@@ -132,6 +142,29 @@ export default function TeacherCourseFormModal({ isOpen, onClose, onSaved }) {
     setForm((prev) => ({ ...prev, amount: formatAmountOnBlur(event.target.value) }));
   };
 
+  // A self-paced course has no introductory video, and the server clears one
+  // left behind by an earlier type — so the field empties here too rather than
+  // showing a value that would silently be dropped on save.
+  const handleDeliveryModeChange = (event) => {
+    const delivery_mode = event.target.value;
+    setForm((prev) => ({
+      ...prev,
+      delivery_mode,
+      intro_video_url: usesIntroVideo(delivery_mode) ? prev.intro_video_url : "",
+    }));
+    setFieldErrors((prev) => ({ ...prev, delivery_mode: null, intro_video_url: null }));
+  };
+
+  // Paste a whole <iframe> and we keep the link out of it, exactly as the
+  // lesson form does.
+  const handleIntroVideoChange = (event) => {
+    const value = normalizePastedVideoInput(event.target.value);
+    setForm((prev) => ({ ...prev, intro_video_url: value }));
+    setFieldErrors((prev) => ({ ...prev, intro_video_url: null }));
+  };
+
+  const introVideo = introVideoCopy(form.delivery_mode);
+
   const categoryOptions = categories.map((category) => ({ value: category.id, label: category.name }));
   const tagOptions = tags.map((tag) => ({ value: tag.id, label: tag.name }));
 
@@ -156,6 +189,24 @@ export default function TeacherCourseFormModal({ isOpen, onClose, onSaved }) {
       errors.amount = "Amount must be a positive number.";
     }
 
+    // Mirrors CourseWriteSerializer.validate so the form never offers a save
+    // the server will refuse: a teacher-led course *is* its teacher video, but
+    // a draft may be written before that video exists.
+    const introVideoUrl = form.intro_video_url.trim();
+    if (usesIntroVideo(form.delivery_mode)) {
+      if (isIframeEmbedCode(introVideoUrl)) {
+        errors.intro_video_url =
+          "Couldn't read a video link from that embed code. Please check it and try again.";
+      } else if (
+        form.delivery_mode === DELIVERY_MODES.TEACHER_LED &&
+        form.status === "PUBLISHED" &&
+        !introVideoUrl
+      ) {
+        errors.intro_video_url =
+          "A teacher-led course needs its teacher video before it can be published. Add the video, or save the course as a draft.";
+      }
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
@@ -169,6 +220,11 @@ export default function TeacherCourseFormModal({ isOpen, onClose, onSaved }) {
     formData.append("category", form.category);
     formData.append("status", form.status);
     formData.append("difficulty", form.difficulty);
+    formData.append("delivery_mode", form.delivery_mode);
+    formData.append(
+      "intro_video_url",
+      usesIntroVideo(form.delivery_mode) ? introVideoUrl : "",
+    );
     formData.append("duration_minutes", String(durationMinutes));
     formData.append("amount", String(amount));
     selectedTagIds.forEach((tagId) => formData.append("tags", tagId));
@@ -299,6 +355,47 @@ export default function TeacherCourseFormModal({ isOpen, onClose, onSaved }) {
             {fieldErrors.tags && <p className={ERROR_CLASS}>{fieldErrors.tags}</p>}
           </div>
         </div>
+
+        <div>
+          <label className={LABEL_CLASS}>Course type</label>
+          <select
+            value={form.delivery_mode}
+            onChange={handleDeliveryModeChange}
+            disabled={isSubmitting}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            {DELIVERY_MODE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-[11px] text-cn-p-ink-2">
+            {deliveryModeDescription(form.delivery_mode)}
+          </p>
+          {fieldErrors.delivery_mode && (
+            <p className={ERROR_CLASS}>{fieldErrors.delivery_mode}</p>
+          )}
+        </div>
+
+        {introVideo && (
+          <div>
+            <label className={LABEL_CLASS}>{introVideo.label}</label>
+            <input
+              type="text"
+              value={form.intro_video_url}
+              onChange={handleIntroVideoChange}
+              disabled={isSubmitting}
+              placeholder={introVideo.placeholder}
+              className={FIELD_CLASS}
+              autoComplete="off"
+            />
+            <p className="mt-1.5 text-[11px] text-cn-p-ink-2">{introVideo.help}</p>
+            {fieldErrors.intro_video_url && (
+              <p className={ERROR_CLASS}>{fieldErrors.intro_video_url}</p>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           <div className="flex flex-col">

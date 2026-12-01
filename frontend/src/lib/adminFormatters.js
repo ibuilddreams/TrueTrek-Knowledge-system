@@ -1,3 +1,8 @@
+import {
+  formatDate as usDate,
+  formatDateTimeShort as usDateTimeShort,
+} from "@/lib/datetime";
+
 export function formatActivityType(activityType) {
   if (!activityType) return "Activity";
   return activityType
@@ -6,36 +11,23 @@ export function formatActivityType(activityType) {
     .join(" ");
 }
 
-function pad2(value) {
-  return String(value).padStart(2, "0");
-}
-
-function toUsDateParts(isoString) {
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return null;
-  return {
-    month: pad2(date.getMonth() + 1),
-    day: pad2(date.getDate()),
-    year: date.getFullYear(),
-    hours: date.getHours(),
-    minutes: pad2(date.getMinutes()),
-  };
-}
-
+// Both of these used to build their digits from `new Date(...)`'s local-time
+// getters, which read whatever timezone the *browser* is in: an admin in
+// Karachi and one in Atlanta saw two different days against the same
+// enrolment. They now go through the app's single clock (`lib/datetime.js`),
+// which is also where the US ordering they were written for now lives.
+//
+// They stay as named wrappers because the admin tables import them by these
+// names in dozens of places, and `—` for a missing value is this layer's
+// convention rather than the date module's.
 export function formatDate(isoString) {
   if (!isoString) return "—";
-  const parts = toUsDateParts(isoString);
-  if (!parts) return "—";
-  return `${parts.month}/${parts.day}/${parts.year}`;
+  return usDate(isoString) || "—";
 }
 
 export function formatDateTime(isoString) {
   if (!isoString) return "";
-  const parts = toUsDateParts(isoString);
-  if (!parts) return "";
-  const hour12 = parts.hours % 12 || 12;
-  const meridiem = parts.hours >= 12 ? "PM" : "AM";
-  return `${parts.month}/${parts.day}/${parts.year}, ${hour12}:${parts.minutes} ${meridiem}`;
+  return usDateTimeShort(isoString);
 }
 
 // For a plain "YYYY-MM-DD" date (no time/timezone component — e.g. a

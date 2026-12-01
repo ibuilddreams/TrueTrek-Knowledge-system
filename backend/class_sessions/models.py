@@ -3,6 +3,7 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from common.dates import format_datetime, to_display
 from common.models import BaseModel
 from courses.models import Course
 
@@ -138,6 +139,32 @@ class ClassSession(BaseModel):
     # least wants a tape, and a practical demonstration is the reverse.
     takes_notes = models.BooleanField(default=True)
 
+    # The repeat this class was created as part of, or NULL for a one-off.
+    #
+    # A repeating class is a *list of real classes sharing an id*, not a row
+    # with a rule on it (`class_sessions/recurrence.py` says why): everything
+    # a class carries is per-occasion — its own Agora channel, recording,
+    # write-up, register and cancellation — so a single row expanded on read
+    # would have each Friday overwrite the Wednesday before it.
+    #
+    # A plain indexed UUID rather than a foreign key to a series table,
+    # because nothing is true of a series that is not true of its classes:
+    # there is no owner, no state and no lifecycle of its own, only the
+    # question "which other classes were scheduled with this one", which is
+    # all "edit the following classes" and "cancel the rest of the series"
+    # ever ask. Leaving a series with one class in it is therefore harmless.
+    series_id = models.UUIDField(null=True, blank=True, db_index=True)
+
+    # What the teacher asked for, in words ("Weekly on Mon, Wed, Fri · 12
+    # classes through Feb 20, 2027"), written once when the series is created.
+    #
+    # Prose rather than the rule itself, because the rule has already been
+    # spent: the dates it produced are rows now, and re-deriving them later
+    # from a stored rule would give a different answer the moment one
+    # occurrence was moved or cancelled. This is a label for the card, and the
+    # classes are the record.
+    recurrence_summary = models.CharField(max_length=160, blank=True, default="")
+
     status = models.CharField(
         max_length=20, choices=SessionStatus.choices, default=SessionStatus.SCHEDULED
     )
@@ -148,6 +175,9 @@ class ClassSession(BaseModel):
         indexes = [
             models.Index(fields=["course", "scheduled_at"]),
             models.Index(fields=["status", "scheduled_at"]),
+            # "the rest of this series, in order" — the one query a series is
+            # ever asked, by both the edit-ahead and the cancel-ahead paths.
+            models.Index(fields=["series_id", "scheduled_at"]),
         ]
 
     def __str__(self):
@@ -179,7 +209,10 @@ class ClassSession(BaseModel):
             "agenda": list(self.agenda or []),
             "meta": [
                 f"{self.course.code} — {self.course.title}",
-                self.scheduled_at.strftime("%d %B %Y, %H:%M UTC"),
+                # The date on the platform's own clock, not the row's UTC
+                # storage: this line is printed under the title of a PDF a
+                # whole class reads (`common/dates.py`).
+                format_datetime(self.scheduled_at),
                 f"Taught by {taught_by}" if taught_by else "",
                 f"{self.duration_minutes} minutes",
             ],
@@ -195,7 +228,9 @@ class ClassSession(BaseModel):
                 "what you were taught."
             ),
             "document_name": (
-                f"{self.course.code}-{self.scheduled_at:%Y-%m-%d}-notes.pdf"
+                # A filename sorts, so it keeps ISO ordering while
+                # naming the *display* date — the one the class was told.
+                f"{self.course.code}-{to_display(self.scheduled_at):%Y-%m-%d}-notes.pdf"
             ),
         }
 

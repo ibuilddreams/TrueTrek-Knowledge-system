@@ -72,7 +72,7 @@ export default function WhiteboardPanel({ sessionId, onClose }) {
             <span className="w-12 h-12 mx-auto mb-4 rounded-xl bg-cn-p-bad/20 border border-cn-p-bad/40 text-red-200 flex items-center justify-center">
               <AlertTriangle className="w-6 h-6" />
             </span>
-            <h2 className="text-lg font-serif font-bold mb-2">
+            <h2 className="text-lg font-bold mb-2">
               Couldn&apos;t open the whiteboard
             </h2>
             <p className="text-sm text-white/70 font-light leading-relaxed mb-6">
@@ -87,14 +87,14 @@ export default function WhiteboardPanel({ sessionId, onClose }) {
                   board.clearError();
                   open();
                 }}
-                className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
+                className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
               >
                 Try again
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
               >
                 Back to the class
               </button>
@@ -137,7 +137,7 @@ export default function WhiteboardPanel({ sessionId, onClose }) {
               >
                 <ChevronLeft className="w-4 h-4" />
               </PageButton>
-              <span className="px-2 font-mono text-[11px] uppercase tracking-wider tabular-nums">
+              <span className="px-2 text-[11px] uppercase tracking-wider tabular-nums">
                 Page {board.pageIndex + 1} / {board.pageCount}
               </span>
               <PageButton
@@ -178,7 +178,7 @@ export default function WhiteboardPanel({ sessionId, onClose }) {
                 <button
                   type="button"
                   onClick={board.toggleFollowHost}
-                  className={`flex items-center gap-1.5 px-3 h-9 rounded-xl font-mono text-[11px] uppercase tracking-wider transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent ${
+                  className={`flex items-center gap-1.5 px-3 h-9 rounded-xl text-[11px] uppercase tracking-wider transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent ${
                     board.isFollowingHost
                       ? "bg-white/15 text-white"
                       : "text-white/60 hover:bg-white/10"
@@ -201,7 +201,7 @@ export default function WhiteboardPanel({ sessionId, onClose }) {
                     )
                   }
                   disabled={board.isAccessSaving}
-                  className={`flex items-center gap-1.5 px-3 h-9 rounded-xl font-mono text-[11px] uppercase tracking-wider transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex items-center gap-1.5 px-3 h-9 rounded-xl text-[11px] uppercase tracking-wider transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent disabled:opacity-50 disabled:cursor-not-allowed ${
                     isEveryone
                       ? "bg-cn-p-accent text-white hover:bg-cn-p-accent/85"
                       : "text-white/60 hover:bg-white/10"

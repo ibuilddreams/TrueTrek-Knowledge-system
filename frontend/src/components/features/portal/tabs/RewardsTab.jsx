@@ -32,14 +32,14 @@ export default function RewardsTab() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PortalPageHead
         title="Rewards"
-        subtitle="Earn points from quizzes, quests, drills and streaks. Spend them on mentorship, merch and access."
+        subtitle="Earn reward points from quizzes, quests, drills and streaks. Spend them on mentorship, merch and access."
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
         <PortalStat
-          label="Points balance"
+          label="Reward points balance"
           value={(summary?.balance ?? 0).toLocaleString()}
-          hint="Available to spend"
+          hint="Available to spend on rewards"
           icon={Coins}
         />
         <PortalStat
@@ -64,7 +64,7 @@ export default function RewardsTab() {
             ariaLabel="Rewards sections"
             options={[
               { value: "catalog", label: "Rewards catalog" },
-              { value: "transactions", label: "Points history" },
+              { value: "transactions", label: "Reward points history" },
               { value: "redemptions", label: "My redemptions" },
             ]}
             value={tab}

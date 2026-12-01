@@ -38,12 +38,12 @@ export default function InstructorProfilePage({ instructorId }) {
     return (
       <div className="min-h-screen cn-page-bg px-6 py-16">
         <div role="alert" className="max-w-3xl mx-auto rounded-card border border-line bg-paper p-8 shadow-soft">
-          <h1 className="text-2xl font-serif">
+          <h1 className="text-2xl">
             {isNotFound ? "Instructor not found" : "Unable to load this instructor"}
           </h1>
           <p className="mt-3 text-sm text-muted">
             {isNotFound
-              ? "This instructor page isn't available. Browse the store to find courses."
+              ? "This instructor page isn't available. Browse the curriculum to find courses."
               : getApiErrorMessage(query.error, "Please try again.")}
           </p>
           <div className="mt-5 flex items-center gap-4">
@@ -52,9 +52,9 @@ export default function InstructorProfilePage({ instructorId }) {
                 Retry
               </button>
             )}
-            <Link href={ROUTES.STORE} className={BACK_LINK}>
+            <Link href={ROUTES.INSTRUCTORS} className={BACK_LINK}>
               <ArrowLeft className="w-3.5 h-3.5" />
-              Back to store
+              Back to instructors
             </Link>
           </div>
         </div>

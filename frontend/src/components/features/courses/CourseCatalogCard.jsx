@@ -5,13 +5,14 @@ import { BookOpen, GraduationCap, Hash } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { levelLabel, LEVEL_TONES } from "@/lib/courseLevel";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 
-export default function StoreCourseCard({
+export default function CourseCatalogCard({
   course,
   onRequestEnroll,
   revealDelay = 0,
 }) {
-  const href = `${ROUTES.STORE}/${course.slug}`;
+  const href = `${ROUTES.COURSES}/${course.slug}`;
   const level = levelLabel(course.difficulty);
 
   return (
@@ -53,15 +54,20 @@ export default function StoreCourseCard({
           <span className="text-cn-sm font-semibold whitespace-nowrap text-cn-accent">
             {course.category?.name || "General"}
           </span>
-          {level && (
-            <span
-              className={`rounded-full px-2.5 py-[3px] text-cn-xs font-semibold whitespace-nowrap ${
-                LEVEL_TONES[course.difficulty] || "bg-cn-paper-2 text-cn-ink-2"
-              }`}
-            >
-              {level}
-            </span>
-          )}
+          {/* Course type first, then level: the type decides whether a buyer
+              wants the course at all, the level only how hard it is. */}
+          <span className="flex flex-wrap items-center gap-2">
+            <DeliveryModeBadge mode={course.delivery_mode} />
+            {level && (
+              <span
+                className={`rounded-full px-2.5 py-[3px] text-cn-xs font-semibold whitespace-nowrap ${
+                  LEVEL_TONES[course.difficulty] || "bg-cn-paper-2 text-cn-ink-2"
+                }`}
+              >
+                {level}
+              </span>
+            )}
+          </span>
         </div>
 
         <h3 className="text-cn-base leading-[1.3] font-bold tracking-[-0.015em] text-cn-ink">

@@ -11,13 +11,14 @@ import { getInvitations, createInvitation, approveInvitation, regenerateInvitati
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { PortalPageHead } from "@/components/features/portal/shell/PortalUI";
+import { formatDateTime } from "@/lib/datetime";
 
 const field = "w-full rounded-xl border border-cn-p-line bg-cn-p-card px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-cn-p-accent-soft";
 const button = "inline-flex items-center justify-center gap-2 rounded-xl bg-cn-p-accent px-4 py-2.5 text-sm font-medium text-white transition hover:bg-cn-p-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-p-accent disabled:opacity-50";
 const secondary = "inline-flex items-center justify-center gap-2 rounded-xl border border-cn-p-line bg-cn-p-card px-3 py-2 text-sm font-medium transition hover:border-cn-p-accent-soft hover:bg-cn-p-page disabled:opacity-40";
 const initial = { first_name: "", last_name: "", email: "", role: "STUDENT", nda_approved: false, course_ids: [] };
 const deliveryLabels = { NOT_SENT: "Email not sent", NOT_CONFIGURED: "Email not configured — share setup link manually", SENT: "Email accepted by mail server", FAILED: "Email failed — retry or share setup link" };
-const date = (value) => value ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+const date = (value) => formatDateTime(value) || "—";
 
 function InvitationActionButton({ loading, disabled, icon: Icon, label, loadingLabel, onClick }) {
   return (

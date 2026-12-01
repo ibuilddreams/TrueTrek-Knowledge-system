@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, HelpCircle, ListChecks, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import DateTimePicker from "@/components/ui/DateTimePicker";
+import {
+  APP_TIME_ZONE_LABEL,
+  dateTimeInputValueToIso,
+  fromDateTimeInputValue,
+  toDateTimeInputValue,
+} from "@/lib/datetime";
 import StatusBadge from "@/components/ui/StatusBadge";
 import AiSuggestionsPanel from "@/components/ui/AiSuggestionsPanel";
 import QuizQuestionsModal from "@/components/features/admin/QuizQuestionsModal";
@@ -51,20 +58,17 @@ const LABEL_CLASS = "text-xs font-sans text-cn-p-ink-2 block mb-1.5 font-medium"
 
 const ERROR_CLASS = "text-[11px] text-cn-p-bad mt-1";
 
+// The two converters these forms used to carry a copy of each are now one
+// pair in `lib/datetime.js`, and they no longer read the browser's clock: a
+// deadline is the same instant for everybody, so it is set and shown on the
+// programme's own timezone. `empty` is what each form's payload wants for an
+// unset value, which is the only thing that ever differed between the copies.
 function toDatetimeLocalValue(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`;
+  return toDateTimeInputValue(isoString);
 }
 
 function toIsoString(datetimeLocalValue) {
-  if (!datetimeLocalValue) return null;
-  const date = new Date(datetimeLocalValue);
-  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  return dateTimeInputValueToIso(datetimeLocalValue) ?? null;
 }
 
 function extractFieldErrors(error) {
@@ -207,6 +211,13 @@ export default function AddQuizModal({ isOpen, onClose, modules = [], defaultMod
     setFieldErrors((prev) => ({ ...prev, [field]: null }));
   };
 
+  // The same as `updateField`, for a control that hands back a value rather
+  // than a DOM event — `DateTimePicker` is the only one so far.
+  const setFieldValue = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    setFieldErrors((prev) => ({ ...prev, [field]: null }));
+  };
+
   const handleModuleChange = (event) => {
     const value = event.target.value;
     setForm((prev) => {
@@ -246,9 +257,14 @@ export default function AddQuizModal({ isOpen, onClose, modules = [], defaultMod
     }
 
     if (form.available_from && form.available_until) {
-      const from = new Date(form.available_from);
-      const until = new Date(form.available_until);
-      if (until <= from) {
+      // Both are wall clocks on the programme's timezone, so they are read
+      // with `fromDateTimeInputValue` rather than `new Date` — the comparison
+      // happens to survive either way, but the two values mean a fixed clock
+      // and reading them on the browser's is how the next edit here goes
+      // wrong.
+      const from = fromDateTimeInputValue(form.available_from);
+      const until = fromDateTimeInputValue(form.available_until);
+      if (from && until && until <= from) {
         errors.available_until = "Available until must be after available from.";
       }
     }
@@ -445,24 +461,24 @@ export default function AddQuizModal({ isOpen, onClose, modules = [], defaultMod
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className={LABEL_CLASS}>Available From</label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
+                tone="cobalt"
+                label="Available From"
                 value={form.available_from}
-                onChange={updateField("available_from")}
+                onChange={(value) => setFieldValue("available_from", value)}
                 disabled={isSubmitting}
-                className={FIELD_CLASS}
+                hint={`${APP_TIME_ZONE_LABEL} — the same window for every student`}
               />
               {fieldErrors.available_from && <p className={ERROR_CLASS}>{fieldErrors.available_from}</p>}
             </div>
             <div>
-              <label className={LABEL_CLASS}>Available Until</label>
-              <input
-                type="datetime-local"
+              <DateTimePicker
+                tone="cobalt"
+                label="Available Until"
                 value={form.available_until}
-                onChange={updateField("available_until")}
+                onChange={(value) => setFieldValue("available_until", value)}
                 disabled={isSubmitting}
-                className={FIELD_CLASS}
+                min={form.available_from ? form.available_from.slice(0, 10) : undefined}
               />
               {fieldErrors.available_until && <p className={ERROR_CLASS}>{fieldErrors.available_until}</p>}
             </div>

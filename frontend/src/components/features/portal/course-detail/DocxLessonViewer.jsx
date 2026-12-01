@@ -7,9 +7,9 @@ import { useFileDownload } from "@/hooks/useFileDownload";
 import { getFilenameFromUrl } from "@/lib/downloadFile";
 
 const PROSE_CLASSES =
-  "[&_h1]:[&_h1]:font-bold [&_h1]:text-xl [&_h1]:mt-6 [&_h1]:mb-3 first:[&_h1]:mt-0 " +
-  "[&_h2]:[&_h2]:font-bold [&_h2]:text-lg [&_h2]:mt-5 [&_h2]:mb-2.5 first:[&_h2]:mt-0 " +
-  "[&_h3]:[&_h3]:font-bold [&_h3]:text-base [&_h3]:mt-4 [&_h3]:mb-2 first:[&_h3]:mt-0 " +
+  "[&_h1]:font-bold [&_h1]:text-xl [&_h1]:mt-6 [&_h1]:mb-3 first:[&_h1]:mt-0 " +
+  "[&_h2]:font-bold [&_h2]:text-lg [&_h2]:mt-5 [&_h2]:mb-2.5 first:[&_h2]:mt-0 " +
+  "[&_h3]:font-bold [&_h3]:text-base [&_h3]:mt-4 [&_h3]:mb-2 first:[&_h3]:mt-0 " +
   "[&_p]:mb-3 [&_p]:leading-relaxed " +
   "[&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 " +
   "[&_strong]:font-semibold [&_em]:italic " +

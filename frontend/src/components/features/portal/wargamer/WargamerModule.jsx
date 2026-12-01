@@ -212,13 +212,13 @@ export default function WargamerModule({
           <div className="w-12 h-12 rounded-2xl bg-cn-p-bad-bg border border-cn-p-bad-bg text-cn-p-bad flex items-center justify-center">
             <AlertCircle className="w-5 h-5" />
           </div>
-          <h3 className="text-lg font-light text-cn-p-ink">
+          <h3 className="text-lg font-bold text-cn-p-ink">
             We couldn&apos;t open that conversation
           </h3>
           <button
             type="button"
             onClick={backToScenarios}
-            className="mt-1 inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs  rounded-lg transition cursor-pointer"
+            className="mt-1 inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs rounded-lg transition cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             Back to the situations
@@ -259,7 +259,7 @@ export default function WargamerModule({
           isConfirming={abandonMutation.isPending}
           tone="danger"
           title="Walk away from this conversation?"
-          message="It won't be scored and no points are awarded. You can start the situation again from the beginning whenever you want."
+          message="It won't be scored and no reward points are awarded. You can start the situation again from the beginning whenever you want."
           confirmLabel="Walk away"
         />
       </>

@@ -54,12 +54,12 @@ export default function DrillTab({ onNotify }) {
       onNotify?.({
         title:
           pointsEarned > 0
-            ? `🔥 DRILL COMPLETED (+${pointsEarned} pts)`
-            : "Drill completed — 0 points earned",
+            ? `🔥 DRILL COMPLETED (+${pointsEarned} reward points)`
+            : "Drill completed — 0 reward points earned",
         desc: isAiType
           ? isCorrect
             ? "Correct! Your scorecard has been updated."
-            : "Not quite — see the explanation below for the right answer. No points were earned this time."
+            : "Not quite — see the explanation below for the right answer. No reward points were earned this time."
           : `You scored ${result.score_awarded}/100. ${
               isCorrect ? "PERFECT SCORE BONUS! " : ""
             }Your scorecard has been updated.`,

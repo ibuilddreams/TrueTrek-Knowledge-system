@@ -19,7 +19,9 @@ import {
   MessageSquareQuote,
   Route,
   Mic,
+  Package,
   Shield,
+  ShoppingCart,
   ShieldAlert,
   Swords,
   Tag,
@@ -68,6 +70,8 @@ import WargamerTab from "@/components/features/admin/tabs/WargamerTab";
 import LiveSessionsTab from "@/components/features/admin/tabs/LiveSessionsTab";
 import InvitationsTab from "@/components/features/admin/tabs/InvitationsTab";
 import TestimonialsTab from "@/components/features/admin/tabs/TestimonialsTab";
+import ProductsTab from "@/components/features/admin/tabs/ProductsTab";
+import ProductOrdersTab from "@/components/features/admin/tabs/ProductOrdersTab";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
 import ProfileForm from "@/components/features/profile/ProfileForm";
 
@@ -92,6 +96,8 @@ const TABS = [
   { id: "quests", label: "Daily quests", icon: Swords },
   { id: "wargamer", label: "Tactical wargamer", icon: Theater },
   { id: "live-sessions", label: "War room live", icon: Mic },
+  { id: "products", label: "Store products", icon: Package },
+  { id: "store-orders", label: "Store orders", icon: ShoppingCart },
   { id: "rewards", label: "Rewards", icon: Gift },
   { id: "redemptions", label: "Redemptions", icon: ClipboardList },
   { id: "student-points", label: "Student points", icon: Coins },
@@ -119,6 +125,8 @@ const TAB_COMPONENTS = {
   quests: QuestsTab,
   wargamer: WargamerTab,
   "live-sessions": LiveSessionsTab,
+  products: ProductsTab,
+  "store-orders": ProductOrdersTab,
   rewards: RewardsTab,
   redemptions: RedemptionsTab,
   "student-points": StudentPointsTab,

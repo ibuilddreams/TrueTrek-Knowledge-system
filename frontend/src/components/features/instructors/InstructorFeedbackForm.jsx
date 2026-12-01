@@ -138,7 +138,7 @@ export default function InstructorFeedbackForm({ instructor }) {
       aria-labelledby="instructor-feedback-form-heading"
     >
       <div>
-        <h3 id="instructor-feedback-form-heading" className="text-xl font-serif text-ink">
+        <h3 id="instructor-feedback-form-heading" className="text-xl text-ink">
           {selected?.feedback ? "Update your feedback" : "Leave feedback"}
         </h3>
         <p className="mt-1 text-xs text-muted">

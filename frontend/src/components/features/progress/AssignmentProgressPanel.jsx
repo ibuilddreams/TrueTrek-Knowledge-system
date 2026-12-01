@@ -95,7 +95,7 @@ export default function AssignmentProgressPanel({ courseId, tone = "cobalt" }) {
       render: (row) => (
         <div className="min-w-0">
           <p className={skin("text-sm font-semibold text-stone-800 truncate")}>{row.student.name}</p>
-          <p className={skin("text-[11px] font-mono text-stone-400 truncate")}>{row.student.email}</p>
+          <p className={skin("text-[11px] text-stone-400 truncate")}>{row.student.email}</p>
         </div>
       ),
     },
@@ -106,7 +106,7 @@ export default function AssignmentProgressPanel({ courseId, tone = "cobalt" }) {
         <span className="inline-flex items-center gap-1.5">
           {row.assignment.title}
           {row.assignment.grading_mode === "AI" && (
-            <span className={skin("text-[10px] font-mono font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-amber-50 text-amber-700 border-amber-200")}>
+            <span className={skin("text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border bg-amber-50 text-amber-700 border-amber-200")}>
               AI
             </span>
           )}
@@ -128,12 +128,12 @@ export default function AssignmentProgressPanel({ courseId, tone = "cobalt" }) {
           <button
             type="button"
             onClick={() => setGradingRow(row)}
-            className={skin(`text-xs font-semibold transition cursor-pointer ${tone === "cobalt" ? "text-cn-p-accent hover:underline" : "font-mono text-amber-700 hover:text-amber-900"}`)}
+            className={skin(`text-xs font-semibold transition cursor-pointer ${tone === "cobalt" ? "text-cn-p-accent hover:underline" : "text-amber-700 hover:text-amber-900"}`)}
           >
             {row.status === "GRADED" ? "Edit Grade" : "Grade"}
           </button>
         ) : (
-          <span className={skin("text-xs font-mono text-stone-300")}>—</span>
+          <span className={skin("text-xs text-stone-300")}>—</span>
         ),
     },
   ];

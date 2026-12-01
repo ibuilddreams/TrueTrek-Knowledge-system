@@ -236,7 +236,7 @@ const STUDENT_GUIDE = {
         {
           title: "Talk in the War Room",
           body:
-            "Every course has a War Room — a group chat with your instructor and the classmates taking the same course. It is the fastest place to ask when something in a lesson has not landed.",
+            "Every pathway you buy and every course you take has a War Room. A pathway room holds everyone working through that pathway; a course room is your instructor and the classmates taking that one course. It is the fastest place to ask when something in a lesson has not landed.",
           where: "Student Portal → Daily Activity → War Room",
         },
       ],

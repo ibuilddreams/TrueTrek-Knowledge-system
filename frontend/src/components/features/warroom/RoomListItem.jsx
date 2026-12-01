@@ -1,16 +1,18 @@
 "use client";
 
-import { getInitials } from "@/lib/initials";
+import { formatDayMonth, formatTime, isSameZonedDay } from "@/lib/datetime";
+import RoomAvatar from "./RoomAvatar";
 
+// On the programme's clock, like every other time in the app
+// (`lib/datetime.js`). The zone is left off the face of a chat row — it is
+// the same three characters on every line of every conversation — and
+// "today" means today *there*, so a late-evening message does not read as
+// yesterday's to one person and today's to another.
 function formatTimestamp(isoString) {
   if (!isoString) return "";
-  const date = new Date(isoString);
-  const now = new Date();
-  const isToday = date.toDateString() === now.toDateString();
-  if (isToday) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
-  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+  return isSameZonedDay(isoString, new Date())
+    ? formatTime(isoString, { zone: false })
+    : formatDayMonth(isoString);
 }
 
 export default function RoomListItem({ room, isSelected, onSelect }) {
@@ -25,14 +27,7 @@ export default function RoomListItem({ room, isSelected, onSelect }) {
           isSelected ? "bg-cn-p-soft" : "hover:bg-cn-p-page"
         }`}
       >
-        <span className="w-10 h-10 rounded-full bg-cn-p-neutral-bg border border-cn-p-line-2 text-cn-p-ink-2 flex items-center justify-center shrink-0 text-sm font-bold overflow-hidden">
-          {room.thumbnail ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={room.thumbnail} alt="" className="w-full h-full object-cover" />
-          ) : (
-            getInitials(room.title)
-          )}
-        </span>
+        <RoomAvatar room={room} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">
             <span className="text-sm font-semibold text-cn-p-ink truncate">{room.title}</span>

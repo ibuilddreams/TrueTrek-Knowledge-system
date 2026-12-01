@@ -19,7 +19,7 @@ export default function AuthGateCard({ id, icon, title, subtitle, children, size
             className="tt-float mb-4 rounded-xl border bg-pine/10 text-pine border-pine/20"
             center
           />
-          <h2 className="text-2xl font-serif font-light mb-1.5 text-ink">
+          <h2 className="text-2xl font-bold mb-1.5 text-ink">
             {title}
           </h2>
           <p className={`${size === "lg" ? "text-sm" : "text-xs"} font-light leading-relaxed text-muted`}>

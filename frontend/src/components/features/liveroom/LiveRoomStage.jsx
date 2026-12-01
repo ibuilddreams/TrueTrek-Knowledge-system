@@ -273,7 +273,7 @@ export default function LiveRoomStage({ session, onClose }) {
               <Radio className="w-5 h-5 animate-pulse" />
             </span>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-serif font-bold leading-tight truncate">
+              <h1 className="text-base sm:text-lg font-bold leading-tight truncate">
                 {current.title}
               </h1>
               <p className="text-[11px] text-white/60 font-light truncate">
@@ -286,7 +286,7 @@ export default function LiveRoomStage({ session, onClose }) {
 
           <div className="ml-auto shrink-0 flex items-center gap-2">
             {isFloorOpen && (
-              <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border bg-white/10 border-white/20 text-white/80 text-[11px] font-mono uppercase tracking-wider">
+              <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border bg-white/10 border-white/20 text-white/80 text-[11px] uppercase tracking-wider">
                 <Hand className="w-3 h-3" />
                 <span className="hidden sm:inline">The floor is open</span>
                 <span className="sm:hidden">Floor open</span>
@@ -301,7 +301,7 @@ export default function LiveRoomStage({ session, onClose }) {
                 it off. */}
             {(isTakingNotes || isWritingNotes) && (
               <span
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-mono uppercase tracking-wider ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] uppercase tracking-wider ${
                   isTakingNotes
                     ? "bg-cn-p-accent/20 border-cn-p-accent/40 text-cn-p-accent-soft"
                     : "bg-white/10 border-white/20 text-white/70"
@@ -338,7 +338,7 @@ export default function LiveRoomStage({ session, onClose }) {
                   <span className="w-12 h-12 mx-auto mb-4 rounded-xl bg-cn-p-bad/20 border border-cn-p-bad/40 text-red-200 flex items-center justify-center">
                     <AlertTriangle className="w-6 h-6" />
                   </span>
-                  <h2 className="text-lg font-serif font-bold mb-2">
+                  <h2 className="text-lg font-bold mb-2">
                     Couldn&apos;t open the room
                   </h2>
                   <p className="text-sm text-white/70 font-light leading-relaxed mb-6">
@@ -351,14 +351,14 @@ export default function LiveRoomStage({ session, onClose }) {
                         call.clearError();
                         join();
                       }}
-                      className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
+                      className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
                     >
                       Try again
                     </button>
                     <button
                       type="button"
                       onClick={handleLeave}
-                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
+                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
                     >
                       Close
                     </button>
@@ -370,7 +370,7 @@ export default function LiveRoomStage({ session, onClose }) {
             {status === CALL_STATUS.CONNECTED && (
               <>
                 <section className="space-y-3">
-                  <h2 className="text-[11px] font-mono uppercase tracking-[0.2em] text-cn-p-accent-soft">
+                  <h2 className="text-[11px] uppercase tracking-[0.2em] text-cn-p-accent-soft">
                     On the mic
                   </h2>
                   {onTheMic.length > 0 ? (
@@ -386,7 +386,7 @@ export default function LiveRoomStage({ session, onClose }) {
                 </section>
 
                 <section className="space-y-3">
-                  <h2 className="text-[11px] font-mono uppercase tracking-[0.2em] text-white/50">
+                  <h2 className="text-[11px] uppercase tracking-[0.2em] text-white/50">
                     Listening ({listening.length})
                   </h2>
                   {listening.length > 0 ? (

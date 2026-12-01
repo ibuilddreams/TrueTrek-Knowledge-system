@@ -35,7 +35,7 @@ export default function SpeakerTile({
       }`}
     >
       <span
-        className={`relative rounded-full flex items-center justify-center font-mono border transition-all ${size} ${
+        className={`relative rounded-full flex items-center justify-center border transition-all ${size} ${
           isHost
             ? "bg-cn-p-accent/15 border-cn-p-accent/40 text-cn-p-accent-soft"
             : "bg-white/10 border-white/20 text-white"
@@ -63,7 +63,7 @@ export default function SpeakerTile({
           {isLocal && " (You)"}
         </span>
         {isHost && (
-          <span className="block text-[9px] font-mono uppercase tracking-widest text-cn-p-accent-soft mt-0.5">
+          <span className="block text-[9px] uppercase tracking-widest text-cn-p-accent-soft mt-0.5">
             Host
           </span>
         )}

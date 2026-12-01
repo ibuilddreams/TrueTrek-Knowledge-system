@@ -90,7 +90,7 @@ export default function LessonProgressPanel({ courseId, tone = "cobalt" }) {
       render: (row) => (
         <div className="min-w-0">
           <p className={skin("text-sm font-semibold text-stone-800 truncate")}>{row.name}</p>
-          <p className={skin("text-[11px] font-mono text-stone-400 truncate")}>{row.email}</p>
+          <p className={skin("text-[11px] text-stone-400 truncate")}>{row.email}</p>
         </div>
       ),
     },
@@ -100,7 +100,7 @@ export default function LessonProgressPanel({ courseId, tone = "cobalt" }) {
       render: (row) => (
         <div className="min-w-[7rem]">
           <span
-            className={skin(`text-sm font-mono font-bold ${
+            className={skin(`text-sm font-bold ${
               row.completion_percentage >= 75 ? "text-emerald-700" : "text-amber-700"
             }`)}
           >
@@ -135,7 +135,7 @@ export default function LessonProgressPanel({ courseId, tone = "cobalt" }) {
         <button
           type="button"
           onClick={() => setViewingStudent(row)}
-          className={skin(`text-xs font-semibold transition cursor-pointer ${tone === "cobalt" ? "text-cn-p-accent hover:underline" : "font-mono text-amber-700 hover:text-amber-900"}`)}
+          className={skin(`text-xs font-semibold transition cursor-pointer ${tone === "cobalt" ? "text-cn-p-accent hover:underline" : "text-amber-700 hover:text-amber-900"}`)}
         >
           View
         </button>
@@ -230,7 +230,7 @@ export default function LessonProgressPanel({ courseId, tone = "cobalt" }) {
         <div className="space-y-4">
           {detailQuery.data?.modules?.map((module) => (
             <div key={module.id} className="space-y-2">
-              <p className={skin("text-xs font-mono uppercase tracking-wider text-stone-500 font-semibold")}>
+              <p className={skin("text-xs uppercase tracking-wider text-stone-500 font-semibold")}>
                 {module.title}
               </p>
               <ul className="space-y-1.5">
@@ -241,12 +241,12 @@ export default function LessonProgressPanel({ courseId, tone = "cobalt" }) {
                   >
                     <span className={skin("text-sm text-stone-700 truncate")}>{lesson.title}</span>
                     {lesson.is_completed ? (
-                      <span className={skin("inline-flex items-center gap-1 text-[11px] font-mono uppercase text-emerald-700 shrink-0")}>
+                      <span className={skin("inline-flex items-center gap-1 text-[11px] uppercase text-emerald-700 shrink-0")}>
                         <CheckCircle2 className="w-3.5 h-3.5" />
                         {formatDate(lesson.completed_at)}
                       </span>
                     ) : (
-                      <span className={skin("inline-flex items-center gap-1 text-[11px] font-mono uppercase text-stone-400 shrink-0")}>
+                      <span className={skin("inline-flex items-center gap-1 text-[11px] uppercase text-stone-400 shrink-0")}>
                         <XCircle className="w-3.5 h-3.5" />
                         Pending
                       </span>

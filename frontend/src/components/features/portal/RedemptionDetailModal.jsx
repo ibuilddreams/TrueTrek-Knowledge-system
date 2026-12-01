@@ -25,13 +25,15 @@ export default function RedemptionDetailModal({ isOpen, onClose, redemption }) {
     <Modal isOpen={isOpen} onClose={onClose} icon={Gift} title={redemption.reward?.name} maxWidth="max-w-md">
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <span className="font-bold text-cn-p-ink">{redemption.points_cost?.toLocaleString()} pts</span>
+          <span className="font-bold text-cn-p-ink">
+            {redemption.points_cost?.toLocaleString()} reward points
+          </span>
           <StatusBadge size="lg" status={status} />
         </div>
 
         {redemption.student_note && (
           <div className="bg-cn-p-page border border-cn-p-line rounded-cn-p-sm p-3">
-            <p className="text-[11px]  text-cn-p-ink-2 font-semibold mb-1">
+            <p className="text-[11px] text-cn-p-ink-2 font-semibold mb-1">
               Your note
             </p>
             <p className="text-sm text-cn-p-ink-2">{redemption.student_note}</p>
@@ -72,7 +74,7 @@ export default function RedemptionDetailModal({ isOpen, onClose, redemption }) {
                 href={fulfillment.meeting_url}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white text-xs font-semibold  rounded-lg transition"
+                className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white text-xs font-semibold rounded-lg transition"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Join session
@@ -100,7 +102,9 @@ export default function RedemptionDetailModal({ isOpen, onClose, redemption }) {
             <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-500" />
             <div>
               {redemption.cancellation_reason && <p className="mb-1">Reason: {redemption.cancellation_reason}</p>}
-              <p className="font-semibold text-cn-p-ok">{redemption.points_cost?.toLocaleString()} points refunded.</p>
+              <p className="font-semibold text-cn-p-ok">
+                {redemption.points_cost?.toLocaleString()} reward points refunded.
+              </p>
             </div>
           </div>
         )}

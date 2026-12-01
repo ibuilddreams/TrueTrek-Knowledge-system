@@ -12,7 +12,7 @@ import { ShieldCheck } from "lucide-react";
 const TONES = {
   dark: {
     body: "text-paper/75",
-    heading: "text-gold font-serif",
+    heading: "text-gold",
     strong: "text-paper",
     em: "text-gold",
     marker: "bg-gold/10 border-gold/30 text-gold",
@@ -102,7 +102,7 @@ export default function MarkdownMiniRenderer({
           return (
             <div key={idx} className="flex items-start gap-2.5 pl-1 select-text">
               <span
-                className={`w-4.5 h-4.5 shrink-0 rounded-full border ${palette.marker} ${isLg ? "text-[10px]" : "text-[9px]"} font-mono font-bold flex items-center justify-center mt-0.5`}
+                className={`w-4.5 h-4.5 shrink-0 rounded-full border ${palette.marker} ${isLg ? "text-[10px]" : "text-[9px]"} font-bold flex items-center justify-center mt-0.5`}
               >
                 {numberedMatch[1]}
               </span>

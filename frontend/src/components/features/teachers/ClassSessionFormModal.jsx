@@ -10,7 +10,14 @@ import {
   createClassSession,
   updateClassSession,
 } from "@/services/classSessionsService";
-import { toDateTimeLocalValue } from "@/components/features/classroom/classSessionUtils";
+import DateTimePicker from "@/components/ui/DateTimePicker";
+import RecurrenceField from "@/components/ui/RecurrenceField";
+import {
+  APP_TIME_ZONE_LABEL,
+  dateTimeInputValueToIso,
+  toDateTimeInputValue,
+} from "@/lib/datetime";
+import { EMPTY_RECURRENCE, toPayload, validate as validateRecurrence } from "@/lib/recurrence";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 
@@ -29,6 +36,10 @@ const INITIAL_FORM = {
   // different Agora product with a different bill, and the class that most
   // wants a write-up is often the one that least wants a tape of itself.
   takesNotes: true,
+  // How the class repeats. Only ever offered when scheduling: turning an
+  // existing class into a repeat would have to invent rows beside it, and
+  // the honest way to add more classes is to schedule them.
+  recurrence: EMPTY_RECURRENCE,
 };
 
 const FIELD_CLASS =
@@ -82,10 +93,18 @@ function extractFieldErrors(error) {
    */
 export default function ClassSessionFormModal({ isOpen, onClose, editingSession }) {
   const isEditMode = Boolean(editingSession);
+  // `series_size` counts this class and the scheduled ones after it, so
+  // anything above 1 means there is something a series edit would reach.
+  const followingCount = Math.max(0, (editingSession?.series_size || 0) - 1);
+  const isSeries = isEditMode && followingCount > 0;
   const queryClient = useQueryClient();
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [fieldErrors, setFieldErrors] = useState({});
+  // Editing a class that was scheduled as part of a repeat: whether this
+  // edit stops at this class or carries on to the ones after it. Defaults
+  // to this one, because that is the edit that cannot surprise anybody.
+  const [editScope, setEditScope] = useState("this");
 
   const { data: courses = [], isLoading: isCoursesLoading } = useQuery({
     queryKey: ["teacherAssignedCourses", "class-picker"],
@@ -101,7 +120,8 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ id, payload }) => updateClassSession(id, payload),
+    mutationFn: ({ id, payload, scope }) =>
+      updateClassSession(id, payload, { scope: scope === "series" ? "series" : undefined }),
   });
 
   const isSubmitting = createMutation.isPending || updateMutation.isPending;
@@ -114,15 +134,17 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
         title: editingSession.title || "",
         description: editingSession.description || "",
         agenda: (editingSession.agenda || []).join("\n"),
-        scheduledAt: toDateTimeLocalValue(editingSession.scheduled_at),
+        scheduledAt: toDateTimeInputValue(editingSession.scheduled_at),
         durationMinutes: String(editingSession.duration_minutes ?? 60),
         isRecorded: editingSession.is_recorded !== false,
         takesNotes: editingSession.takes_notes !== false,
+        recurrence: EMPTY_RECURRENCE,
       });
     } else {
       setForm(INITIAL_FORM);
     }
     setFieldErrors({});
+    setEditScope("this");
   }, [isOpen, editingSession]);
 
   const handleClose = () => {
@@ -141,9 +163,9 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
     const title = form.title.trim();
     const duration = Number(form.durationMinutes);
     // Compared as the picker's own minute-resolution string on both sides,
-    // since that is all `toDateTimeLocalValue` put in the input.
+    // since that is all `toDateTimeInputValue` put in the input.
     const isStartUnchanged =
-      isEditMode && form.scheduledAt === toDateTimeLocalValue(editingSession.scheduled_at);
+      isEditMode && form.scheduledAt === toDateTimeInputValue(editingSession.scheduled_at);
     const errors = {};
 
     if (!isEditMode && !form.course) errors.course = "Pick the course this class is for.";
@@ -152,9 +174,12 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
       errors.duration_minutes = "A class runs between 5 minutes and 8 hours.";
     }
 
-    // A `datetime-local` value carries no timezone, so `new Date` reads it on
-    // the teacher's own clock — which is what they meant by it.
-    const startMs = form.scheduledAt ? new Date(form.scheduledAt).getTime() : Number.NaN;
+    // The picker's value is a wall clock on the *programme's* timezone, not
+    // the browser's, so it is read with `fromDateTimeInputValue` rather than
+    // `new Date` — otherwise a teacher abroad schedules a class for an hour
+    // nobody on the course expects (`lib/datetime.js`).
+    const startIso = dateTimeInputValueToIso(form.scheduledAt);
+    const startMs = startIso ? new Date(startIso).getTime() : Number.NaN;
     if (!Number.isFinite(startMs)) {
       errors.scheduled_at = "Pick a start date and time.";
     } else if (!isStartUnchanged && startMs < Date.now() - START_PAST_GRACE_MS) {
@@ -163,6 +188,13 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
       // with the rest of the form. The server applies the same rule, so this
       // only saves the round trip and points at the field.
       errors.scheduled_at = "Pick a start time in the future.";
+    }
+
+    // The same refusals the server makes, so the form never offers a button
+    // the API is about to reject. The server still checks.
+    if (!isEditMode) {
+      const recurrenceError = validateRecurrence(form.recurrence, form.scheduledAt);
+      if (recurrenceError) errors.recurrence = recurrenceError;
     }
 
     if (Object.keys(errors).length > 0) {
@@ -177,18 +209,27 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean),
-      // A `datetime-local` value has no timezone; the teacher means their own
-      // clock, so it's converted here rather than being sent as a naive string.
-      scheduled_at: new Date(form.scheduledAt).toISOString(),
+      // Already resolved on the programme's clock above.
+      scheduled_at: startIso,
       duration_minutes: duration,
       is_recorded: Boolean(form.isRecorded),
       takes_notes: Boolean(form.takesNotes),
     };
-    if (!isEditMode) payload.course = Number(form.course);
+    if (!isEditMode) {
+      payload.course = Number(form.course);
+      // Null for a one-off; the server treats a missing rule the same way,
+      // so there is nothing to send when the class does not repeat.
+      const recurrence = toPayload(form.recurrence);
+      if (recurrence) payload.recurrence = recurrence;
+    }
 
     try {
       const response = isEditMode
-        ? await updateMutation.mutateAsync({ id: editingSession.id, payload })
+        ? await updateMutation.mutateAsync({
+            id: editingSession.id,
+            payload,
+            scope: isSeries ? editScope : "this",
+          })
         : await createMutation.mutateAsync(payload);
 
       queryClient.invalidateQueries({ queryKey: ["class-sessions"] });
@@ -269,15 +310,22 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className={LABEL_CLASS}>Starts</label>
-            <input
-              type="datetime-local"
+            <DateTimePicker
+              tone="cobalt"
+              label="Starts"
               value={form.scheduledAt}
-              onChange={updateField("scheduledAt")}
+              onChange={(value) => {
+                setForm((prev) => ({ ...prev, scheduledAt: value }));
+                setFieldErrors((prev) => withoutError(prev, "scheduledAt"));
+              }}
               disabled={isSubmitting}
-              className={FIELD_CLASS}
+              // A class already in the past is the mistake worth catching, and
+              // greying the days out says so before the save button does. An
+              // edit is exempt: a class that has already run posts its own
+              // start time back with the rest of the form.
+              min={isEditMode ? undefined : "today"}
+              hint={`${APP_TIME_ZONE_LABEL} — the same time for everyone on the course`}
             />
-            <p className="mt-1.5 text-[11px] text-cn-p-ink-2">Your local time</p>
             {fieldErrors.scheduled_at && (
               <p className={ERROR_CLASS}>{fieldErrors.scheduled_at}</p>
             )}
@@ -303,6 +351,64 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
             )}
           </div>
         </div>
+
+        {!isEditMode && (
+          <RecurrenceField
+            tone="cobalt"
+            value={form.recurrence}
+            onChange={(recurrence) => {
+              setForm((prev) => ({ ...prev, recurrence }));
+              setFieldErrors((prev) => withoutError(prev, "recurrence"));
+            }}
+            startValue={form.scheduledAt}
+            disabled={isSubmitting}
+            error={fieldErrors.recurrence}
+          />
+        )}
+
+        {isSeries && (
+          <div className="px-4 py-3 bg-cn-p-page border border-cn-p-line rounded-xl">
+            <p className="text-[13px] font-semibold text-cn-p-ink">
+              This class repeats
+            </p>
+            <p className="mt-0.5 text-[11px] text-cn-p-ink-2">
+              {editingSession.recurrence_summary} — {followingCount} still to come
+              after this one.
+            </p>
+            <div className="mt-2.5 space-y-1.5">
+              {[
+                { value: "this", label: "Change this class only" },
+                {
+                  value: "series",
+                  label: `Change this class and the ${followingCount} after it`,
+                },
+              ].map((option) => (
+                <label
+                  key={option.value}
+                  className="flex items-center gap-2.5 cursor-pointer"
+                >
+                  <input
+                    type="radio"
+                    name="class-edit-scope"
+                    value={option.value}
+                    checked={editScope === option.value}
+                    disabled={isSubmitting}
+                    onChange={() => setEditScope(option.value)}
+                    className="h-4 w-4 accent-cn-p-accent cursor-pointer"
+                  />
+                  <span className="text-sm text-cn-p-ink">{option.label}</span>
+                </label>
+              ))}
+            </div>
+            {editScope === "series" && (
+              <p className="mt-2 text-[11px] font-light leading-relaxed text-cn-p-ink-2">
+                The later classes keep their own dates and take the new time of
+                day. Any of them that has already been taught or cancelled is
+                left exactly as it is.
+              </p>
+            )}
+          </div>
+        )}
 
         <div>
           <label className={LABEL_CLASS}>Description</label>

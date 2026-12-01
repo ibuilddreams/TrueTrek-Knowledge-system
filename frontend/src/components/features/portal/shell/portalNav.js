@@ -19,8 +19,10 @@ import {
   Mail,
   MessageCircle,
   MessageCircleQuestion,
+  Package,
   Route,
   ShieldCheck,
+  ShoppingCart,
   Star,
   Tag,
   Target,
@@ -74,7 +76,7 @@ const STUDENT_NAV = [
   },
   {
     // "Daily activity" is one entry holding three tabs — the drill, the
-    // quests and the course chat rooms — exactly as the design's sidebar has
+    // quests and the pathway/course chat rooms — exactly as the design's sidebar has
     // it. Each tab is still a real URL (`/studentportal/daily/quests`), so
     // nothing became unlinkable by being folded in here, and the three slugs
     // this replaced still resolve (see HIDDEN_PORTAL_SLUGS).
@@ -174,6 +176,16 @@ const ADMIN_NAV = [
       { slug: "wargamer", label: "Tactical wargamer", icon: Target, title: "Tactical wargamer" },
       { slug: "live-sessions", label: "War room live", icon: Headphones, title: "War room live" },
       { slug: "questionnaire", label: "Onboarding questions", icon: List, title: "Onboarding questions" },
+    ],
+  },
+  {
+    // The public Store's merchandise, and what people have bought from it.
+    // Its own group rather than a line under "Learning": nothing here is a
+    // course, and the two are managed by different people.
+    heading: "Store",
+    items: [
+      { slug: "products", label: "Products", icon: Package, title: "Store products" },
+      { slug: "store-orders", label: "Orders", icon: ShoppingCart, title: "Store orders" },
     ],
   },
   {

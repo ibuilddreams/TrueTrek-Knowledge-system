@@ -49,7 +49,7 @@ export default function Toaster() {
         toastOptions={{
           classNames: {
             toast: "rounded-2xl border font-sans shadow-lg bg-paper border-line text-ink",
-            title: "font-serif font-light",
+            title: "font-semibold",
             description: "text-muted",
             actionButton: "bg-pine text-paper",
             cancelButton: "bg-porcelain text-ink",

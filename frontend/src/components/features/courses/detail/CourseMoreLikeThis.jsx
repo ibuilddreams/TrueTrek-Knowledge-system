@@ -3,7 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEnrollAction } from "@/hooks/useEnrollAction";
 import { getPublicCourseRecommendations } from "@/services/coursesService";
-import StoreCourseCard from "@/components/features/store/StoreCourseCard";
+import CourseCatalogCard from "@/components/features/courses/CourseCatalogCard";
 
 const MAX_ITEMS = 3;
 
@@ -49,7 +49,7 @@ export default function CourseMoreLikeThis({ courseId }) {
 
       <div className="grid grid-cols-1 gap-4">
         {visible.map((course, index) => (
-          <StoreCourseCard
+          <CourseCatalogCard
             key={course.id}
             course={course}
             onRequestEnroll={enroll}

@@ -80,7 +80,7 @@ export default function StatCard({
           >
             {label}
           </p>
-          <p className="text-3xl sm:text-4xl font-serif font-light text-ink mt-2 tracking-tight truncate">
+          <p className="text-3xl sm:text-4xl font-light text-ink mt-2 tracking-tight truncate">
             {value}
           </p>
           {hint && (

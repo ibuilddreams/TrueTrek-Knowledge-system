@@ -34,7 +34,7 @@ export default function LiveRoomParticipantsPanel({
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="px-4 py-3 border-b border-white/10 shrink-0">
-        <p className="text-xs font-mono uppercase tracking-[0.2em] text-cn-p-accent-soft">
+        <p className="text-xs uppercase tracking-[0.2em] text-cn-p-accent-soft">
           In the room
         </p>
         <p className="text-sm text-white/70 font-light mt-0.5">
@@ -53,7 +53,7 @@ export default function LiveRoomParticipantsPanel({
             >
               <span className="relative shrink-0">
                 <span
-                  className={`w-9 h-9 rounded-full border flex items-center justify-center font-mono text-xs ${
+                  className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs ${
                     isHost
                       ? "bg-cn-p-accent/15 border-cn-p-accent/40 text-cn-p-accent-soft"
                       : "bg-white/10 border-white/15 text-white"
@@ -82,7 +82,7 @@ export default function LiveRoomParticipantsPanel({
               </span>
 
               <span
-                className={`text-[10px] font-mono uppercase tracking-widest shrink-0 ${
+                className={`text-[10px] uppercase tracking-widest shrink-0 ${
                   isPresent ? "text-cn-p-accent-soft" : "text-white/40"
                 }`}
               >

@@ -40,7 +40,7 @@ export default function InstructorHero({ instructor }) {
             <Stat icon={BookOpen}>{pluralize(stats.courses, "course")}</Stat>
           </div>
 
-          <h1 className="text-4xl md:text-6xl font-serif font-light tracking-tight leading-[1.05]">
+          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight leading-[1.05]">
             {instructor.name}
           </h1>
 
@@ -64,7 +64,7 @@ export default function InstructorHero({ instructor }) {
           ) : (
             <span
               aria-hidden="true"
-              className="w-36 h-36 md:w-52 md:h-52 rounded-full bg-gradient-to-br from-moss to-ink ring-4 ring-gold/60 shadow-elevated flex items-center justify-center font-serif text-6xl md:text-7xl text-gold"
+              className="w-36 h-36 md:w-52 md:h-52 rounded-full bg-gradient-to-br from-moss to-ink ring-4 ring-gold/60 shadow-elevated flex items-center justify-center text-6xl md:text-7xl text-gold"
             >
               {initial}
             </span>

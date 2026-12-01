@@ -21,6 +21,7 @@ from .exceptions import (
     WhiteboardUnavailableError,
 )
 from .notes_audio import UnsupportedAudioError
+from .models import ClassSession
 from .permissions import IsTeacherOrAdmin
 from .serializers import (
     ClassSessionAttendanceSerializer,
@@ -34,6 +35,7 @@ from .services import (
     can_attend,
     can_manage,
     cancel_class,
+    cancel_series,
     is_host,
     issue_join_credentials,
     issue_whiteboard_credentials,
@@ -44,7 +46,8 @@ from .services import (
     render_notes_document,
     record_leave,
     recording_state,
-    schedule_class,
+    schedule_classes,
+    series_from,
     set_capture_preference,
     set_whiteboard_access,
     start_notes,
@@ -56,6 +59,7 @@ from .services import (
     teacher_sessions,
     upcoming,
     update_class,
+    update_series,
     visible_sessions,
 )
 
@@ -148,15 +152,31 @@ class TeacherClassSessionListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
 
         try:
-            session = schedule_class(teacher=request.user, **serializer.validated_data)
+            sessions = schedule_classes(teacher=request.user, **serializer.validated_data)
         except SessionScheduleError as exc:
             return error_response(message=str(exc), status_code=400)
 
-        return success_response(
-            ClassSessionSerializer(session, context={"request": request}).data,
-            message="Class scheduled — enrolled students have been notified.",
-            status_code=201,
+        # A repeat is created as a list of real classes, and the response is
+        # still shaped as one: the first class, plus what the series turned
+        # out to be. Serializing all hundred would cost four queries each for
+        # a list the timetable is about to refetch in order anyway, and the
+        # only thing the modal does with the answer is close and say what
+        # happened.
+        first, *rest = sessions
+        payload = ClassSessionSerializer(first, context={"request": request}).data
+        payload["series"] = {
+            "count": len(sessions),
+            "series_id": str(first.series_id) if first.series_id else None,
+            "summary": first.recurrence_summary,
+            "occurrences": [session.scheduled_at for session in sessions],
+        }
+
+        message = (
+            "Class scheduled — enrolled students have been notified."
+            if not rest
+            else f"{len(sessions)} classes scheduled — enrolled students have been notified."
         )
+        return success_response(payload, message=message, status_code=201)
 
 
 class TeacherClassSessionDetailView(generics.GenericAPIView):
@@ -187,15 +207,30 @@ class TeacherClassSessionDetailView(generics.GenericAPIView):
         )
         serializer.is_valid(raise_exception=True)
 
+        # `?scope=series` is "this class and the ones after it", the only
+        # scope a repeat can honestly offer — the classes already taught are
+        # a record. Anything else, including no scope at all, edits this one.
+        apply_to_series = (
+            request.query_params.get("scope") == "series" and bool(session.series_id)
+        )
+        follow_on_count = series_from(session, including_self=False).count() if apply_to_series else 0
+
         try:
-            session = update_class(session, **serializer.validated_data)
+            if apply_to_series:
+                session = update_series(session, **serializer.validated_data)
+            else:
+                session = update_class(session, **serializer.validated_data)
         except SessionScheduleError as exc:
             return error_response(message=str(exc), status_code=400)
 
         session = self.get_object()
         return success_response(
             ClassSessionSerializer(session, context={"request": request}).data,
-            message="Class updated successfully",
+            message=(
+                f"This class and the {follow_on_count} after it were updated."
+                if follow_on_count
+                else "Class updated successfully"
+            ),
         )
 
     def delete(self, request, *args, **kwargs):
@@ -215,6 +250,10 @@ class TeacherClassSessionDetailView(generics.GenericAPIView):
             return error_response(message="You don't teach this course.", status_code=403)
 
         reason = request.data.get("cancellation_reason") if hasattr(request, "data") else ""
+
+        if request.query_params.get("scope") == "series" and session.series_id:
+            return self._cancel_series(request, session, reason or "")
+
         has_been_taught = session.attendances.exists() or live_state(session) in (LIVE, ENDED)
 
         cancel_class(session, reason or "")
@@ -227,6 +266,47 @@ class TeacherClassSessionDetailView(generics.GenericAPIView):
 
         session.delete()
         return success_response({}, message="Class deleted — enrolled students have been notified.")
+
+    def _cancel_series(self, request, session, reason):
+        """Calls off this class and every later one in the same repeat.
+
+        Each occurrence is treated exactly as a single class is: one nobody
+        joined and that never started is removed, one that was taught is kept
+        with the reason on it, because the students who attended have to go
+        on seeing it. Which of the two is decided **before** anything is
+        cancelled — a cancelled class reads as CANCELLED rather than ENDED,
+        so asking afterwards would delete the record of a class that ran.
+        """
+        occurrences = list(series_from(session))
+        taught = {
+            occurrence.pk
+            for occurrence in occurrences
+            if occurrence.attendances.exists() or live_state(occurrence) in (LIVE, ENDED)
+        }
+
+        cancelled = cancel_series(session, reason)
+        removable = [
+            occurrence.pk for occurrence in cancelled if occurrence.pk not in taught
+        ]
+        if removable:
+            ClassSession.objects.filter(pk__in=removable).delete()
+
+        kept = len(cancelled) - len(removable)
+        total = len(cancelled)
+        if total == 0:
+            return success_response({}, message="These classes were already cancelled.")
+        detail = (
+            f" {kept} of them had already been taught and stay on the record with the reason."
+            if kept
+            else ""
+        )
+        return success_response(
+            {"cancelled": total, "kept": kept, "deleted": len(removable)},
+            message=(
+                f"{total} class{'es' if total != 1 else ''} cancelled — "
+                f"enrolled students have been notified.{detail}"
+            ),
+        )
 
 
 class TeacherClassSessionAttendanceView(generics.ListAPIView):
