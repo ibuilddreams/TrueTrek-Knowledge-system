@@ -1,5 +1,7 @@
 import { BookOpen, Clock, GraduationCap } from "lucide-react";
 import { formatCoursePrice } from "@/lib/store";
+import { deliveryModeLabel } from "@/lib/courseDeliveryMode";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 
 const DIFFICULTY_LABELS = { BEGINNER: "Beginner", INTERMEDIATE: "Intermediate", ADVANCED: "Advanced" };
 
@@ -43,6 +45,9 @@ export function CourseBadges({ course }) {
   const duration = formatDuration(course.duration_minutes);
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-cn-on-ink-2">
+      {deliveryModeLabel(course.delivery_mode) && (
+        <DeliveryModeBadge tone="ink" mode={course.delivery_mode} />
+      )}
       {course.grade_label && (
         <span className="inline-flex items-center gap-2">
           <GraduationCap className="h-4 w-4 text-cn-accent-soft" />

@@ -100,7 +100,7 @@ class CourseListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Course
-        fields = ["id", "title", "slug", "code", "image", "category", "status", "amount", "tags", "instructors", "created_at", "updated_at"]
+        fields = ["id", "title", "slug", "code", "image", "category", "status", "delivery_mode", "amount", "tags", "instructors", "created_at", "updated_at"]
         read_only_fields = fields
 
     def get_image(self, obj):
@@ -126,6 +126,7 @@ class PublicCourseListSerializer(CourseListSerializer):
             "category",
             "tags",
             "difficulty",
+            "delivery_mode",
             "grade_label",
             "duration_minutes",
             "amount",
@@ -202,7 +203,16 @@ class CourseModuleSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Module
-        fields = ["id", "title", "description", "order", "lessons", "assignments", "quizzes"]
+        fields = [
+            "id",
+            "title",
+            "description",
+            "overview_video_url",
+            "order",
+            "lessons",
+            "assignments",
+            "quizzes",
+        ]
         read_only_fields = fields
 
 
@@ -226,6 +236,8 @@ class CourseDetailSerializer(serializers.ModelSerializer):
             "category",
             "status",
             "difficulty",
+            "delivery_mode",
+            "intro_video_url",
             "duration_minutes",
             "amount",
             "learning_outcomes",
@@ -353,6 +365,8 @@ class CourseWriteSerializer(serializers.ModelSerializer):
             "category",
             "status",
             "difficulty",
+            "delivery_mode",
+            "intro_video_url",
             "duration_minutes",
             "amount",
             "learning_outcomes",
@@ -403,6 +417,53 @@ class CourseWriteSerializer(serializers.ModelSerializer):
         if len(outcomes) > MAX_LEARNING_OUTCOMES:
             raise serializers.ValidationError(f"Add at most {MAX_LEARNING_OUTCOMES} points.")
         return outcomes
+
+    def validate(self, attrs):
+        """Keeps `delivery_mode` and `intro_video_url` telling the same story.
+
+        Both are read from the instance when a PATCH leaves them out, so a
+        partial update that touches only `status` is judged against what the
+        course actually is rather than against an empty payload.
+
+        Two rules, and they pull in opposite directions on purpose:
+
+        * A SELF_PACED course has no introductory video, so one left behind by
+          an earlier teacher-led/read-and-watch spell is cleared rather than
+          left to keep rendering on the student's course page — the same reason
+          `live_sessions.LiveSessionWriteSerializer` clears a stale `meeting_url`
+          when a session moves onto the platform's own room.
+        * A TEACHER_LED course *is* its teacher video: a published one without
+          it tells students to watch something that is not there. Drafts are
+          left alone so a course can be created before the video exists.
+        """
+
+        def current(field, default=None):
+            if field in attrs:
+                return attrs[field]
+            return getattr(self.instance, field, default)
+
+        delivery_mode = current("delivery_mode", Course.DeliveryMode.SELF_PACED)
+        intro_video_url = (current("intro_video_url", "") or "").strip()
+        status = current("status", Status.DRAFT)
+
+        if delivery_mode == Course.DeliveryMode.SELF_PACED:
+            intro_video_url = ""
+        elif (
+            delivery_mode == Course.DeliveryMode.TEACHER_LED
+            and status == Status.PUBLISHED
+            and not intro_video_url
+        ):
+            raise serializers.ValidationError(
+                {
+                    "intro_video_url": (
+                        "A teacher-led course needs its teacher video before it can be "
+                        "published. Add the video, or save the course as a draft."
+                    )
+                }
+            )
+
+        attrs["intro_video_url"] = intro_video_url
+        return attrs
 
     def validate_title(self, value):
         queryset = Course.objects.filter(title__iexact=value)

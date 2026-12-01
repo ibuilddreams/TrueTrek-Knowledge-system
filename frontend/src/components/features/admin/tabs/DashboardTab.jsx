@@ -166,7 +166,7 @@ export default function DashboardTab() {
                 {recentActivities.map((activity) => (
                   <li
                     key={activity.id}
-                    className="flex items-start gap-3 p-3 rounded-cn-p border border-cn-p-line bg-cn-p-page hover:bg-cn-p-card hover:border-cn-p-soft hover:shadow-soft transition"
+                    className="flex items-start gap-3 p-3 rounded-cn-p border border-cn-p-line bg-cn-p-page hover:bg-cn-p-card hover:border-cn-p-soft hover:shadow-cn-p transition"
                   >
                     <span className="mt-0.5 w-8 h-8 rounded-cn-p bg-cn-p-soft border border-cn-p-soft text-cn-p-soft-ink flex items-center justify-center shrink-0">
                       <Clock3 className="w-3.5 h-3.5" />

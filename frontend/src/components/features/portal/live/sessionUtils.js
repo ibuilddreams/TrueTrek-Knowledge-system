@@ -3,6 +3,8 @@
 // — these helpers only present it, so the client never re-derives a state the
 // server is authoritative on.
 
+import { formatTime, formatWeekdayDate } from "@/lib/datetime";
+
 export const LIVE_STATE_TONE = {
   LIVE: "bg-cn-p-bad-bg text-cn-p-bad border-transparent",
   UPCOMING: "bg-cn-p-warn-bg text-cn-p-warn border-transparent",
@@ -26,22 +28,15 @@ export const LIVE_STATE_LABEL = {
   CANCELLED: "Cancelled",
 };
 
+// Both read the programme's clock rather than the viewer's (`lib/datetime.js`),
+// so one drop-in session reads as the same date and the same hour to every
+// student looking at it, wherever they are.
 export function formatSessionDate(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return formatWeekdayDate(isoString);
 }
 
 export function formatSessionTime(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return formatTime(isoString);
 }
 
 /** "in 3 days" / "in 2 hours" / "in 12 min" — null once the moment has passed. */

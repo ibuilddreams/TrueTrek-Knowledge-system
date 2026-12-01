@@ -41,7 +41,7 @@ export default function SessionList({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs  rounded-lg transition cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs rounded-lg transition cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           Retry

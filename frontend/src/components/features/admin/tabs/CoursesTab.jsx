@@ -27,11 +27,16 @@ import { getTags } from "@/services/tagsService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { formatAmount, formatDate } from "@/lib/adminFormatters";
+import {
+  DELIVERY_MODE_OPTIONS,
+  deliveryModeLabel,
+} from "@/lib/courseDeliveryMode";
 import SearchBar from "@/components/ui/SearchBar";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import DataTable from "@/components/ui/DataTable";
 import Pagination from "@/components/ui/Pagination";
 import StatusBadge from "@/components/ui/StatusBadge";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 import ActionMenu from "@/components/ui/ActionMenu";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import CourseDetailModal from "@/components/features/admin/CourseDetailModal";
@@ -44,6 +49,11 @@ import ManageModulesModal from "@/components/features/admin/ManageModulesModal";
 import { PortalPageHead } from "@/components/features/portal/shell/PortalUI";
 
 const PAGE_SIZE = 10;
+
+const DELIVERY_MODE_FILTER_OPTIONS = [
+  { value: "", label: "All course types" },
+  ...DELIVERY_MODE_OPTIONS.map(({ value, label }) => ({ value, label })),
+];
 
 const STATUS_FILTER_OPTIONS = [
   { value: "", label: "All statuses" },
@@ -63,6 +73,7 @@ export default function CoursesTab() {
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [tagFilter, setTagFilter] = useState("");
+  const [deliveryModeFilter, setDeliveryModeFilter] = useState("");
   const [categories, setCategories] = useState([]);
   const [tags, setTags] = useState([]);
   const [page, setPage] = useState(1);
@@ -112,16 +123,24 @@ export default function CoursesTab() {
       status: statusFilter || undefined,
       category: categoryFilter || undefined,
       tags: tagFilter || undefined,
+      deliveryMode: deliveryModeFilter || undefined,
     });
 
   useEffect(() => {
     refreshCourses();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch, statusFilter, categoryFilter, tagFilter]);
+  }, [debouncedSearch, statusFilter, categoryFilter, tagFilter, deliveryModeFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter, categoryFilter, tagFilter, sortConfig]);
+  }, [
+    debouncedSearch,
+    statusFilter,
+    categoryFilter,
+    tagFilter,
+    deliveryModeFilter,
+    sortConfig,
+  ]);
 
   // AI generation outlives the wizard that started it (the backend thread has no
   // deadline and keeps running after the modal closes), so this asks the server
@@ -172,6 +191,7 @@ export default function CoursesTab() {
     title: (course) => course.title || "",
     category: (course) => course.category?.name || "",
     status: (course) => course.status || "",
+    delivery_mode: (course) => deliveryModeLabel(course.delivery_mode) || "",
     amount: (course) => Number(course.amount) || 0,
     instructors: (course) =>
       course.instructors?.length ? course.instructors.map((i) => i.name).join(", ") : "",
@@ -228,6 +248,12 @@ export default function CoursesTab() {
       header: "Status",
       sortable: true,
       render: (course) => <StatusBadge tone="cobalt" size="lg" status={course.status} />,
+    },
+    {
+      key: "delivery_mode",
+      header: "Type",
+      sortable: true,
+      render: (course) => <DeliveryModeBadge tone="cobalt" mode={course.delivery_mode} />,
     },
     {
       key: "amount",
@@ -339,6 +365,14 @@ export default function CoursesTab() {
               options={tagFilterOptions}
               value={tagFilter}
               onChange={setTagFilter}
+            />
+          </div>
+          <div className="w-full sm:w-48 shrink-0">
+            <SearchableSelect tone="cobalt" size="lg"
+              placeholder="All course types"
+              options={DELIVERY_MODE_FILTER_OPTIONS}
+              value={deliveryModeFilter}
+              onChange={setDeliveryModeFilter}
             />
           </div>
         </div>

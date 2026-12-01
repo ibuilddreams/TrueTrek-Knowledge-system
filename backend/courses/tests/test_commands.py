@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.files.storage import default_storage
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -24,6 +25,7 @@ from lessons.models import Lesson
 from modules.models import Module
 from onboarding.models import Question as OnboardingQuestion
 from pathways.models import Pathway, PathwayCourse
+from products.models import Product, ProductCategory, ProductImage, ProductVariant
 from live_sessions.models import LiveSession, SessionSpeaker
 from quests.models import DailyQuestAssignment, Quest
 from quizzes.models import Choice, Question as QuizQuestion
@@ -688,6 +690,250 @@ class SeedDataCommandTests(TestCase):
         seed_offline()
 
         self.assertEqual(InstructorFeedback.objects.count(), first)
+
+
+class SeedDataProductTests(TestCase):
+    """The Store's merchandise catalog.
+
+    One seed, then a second over the top of it: the things worth pinning here
+    are all about what a reseed does to a shop an admin has been working in.
+    """
+
+    def test_seeds_the_shop_and_leaves_an_admins_own_decisions_alone(self):
+        seed_offline()
+
+        self.assertEqual(
+            ProductCategory.objects.count(), len(seed.PRODUCT_CATEGORY_DEFS)
+        )
+        self.assertEqual(Product.objects.count(), len(seed.PRODUCT_DEFS))
+        # Every product landed in the section its def names.
+        self.assertEqual(
+            Product.objects.get(slug="build-your-legacy-tee").category.slug, "apparel"
+        )
+        self.assertEqual(
+            ProductVariant.objects.count(),
+            sum(len(definition["variants"]) for definition in seed.PRODUCT_DEFS),
+        )
+        # Every seeded product is on sale, so the shop is not empty on a fresh
+        # environment.
+        self.assertFalse(Product.objects.exclude(status=Status.PUBLISHED).exists())
+
+        tee = Product.objects.get(slug="build-your-legacy-tee")
+        self.assertTrue(tee.variants.filter(color="Black", size="M").exists())
+        # `--skip-assets` is on here, so no photographs were copied — which is
+        # what makes the "attach only when empty" rule below testable without
+        # writing into MEDIA_ROOT.
+        self.assertEqual(ProductImage.objects.count(), 0)
+
+        # An admin's own product, their archiving of a seeded one, and their
+        # own price edit all have to survive the next reseed. The price does
+        # not: seeded copy is refreshed, the same rule drills and quests follow.
+        hand_made = Product.objects.create(
+            name="Alumni Hoodie",
+            category=ProductCategory.objects.get(slug="apparel"),
+            status=Status.PUBLISHED,
+            base_price=60,
+        )
+        own_category = ProductCategory.objects.create(name="Headwear", order=99)
+        mug = Product.objects.get(slug="coolnerdz-logo-mug")
+        mug.status = Status.ARCHIVED
+        mug.save(update_fields=["status"])
+        tee.is_featured = False
+        tee.save(update_fields=["is_featured"])
+        tee_id = tee.id
+
+        seed_offline()
+
+        self.assertTrue(Product.objects.filter(id=hand_made.id).exists())
+        # A category an admin added is not in the defs and must survive too.
+        self.assertTrue(ProductCategory.objects.filter(id=own_category.id).exists())
+        self.assertEqual(
+            ProductCategory.objects.count(), len(seed.PRODUCT_CATEGORY_DEFS) + 1
+        )
+        mug.refresh_from_db()
+        self.assertEqual(mug.status, Status.ARCHIVED)
+        tee.refresh_from_db()
+        self.assertEqual(tee.id, tee_id)
+        self.assertFalse(tee.is_featured)
+        self.assertEqual(
+            Product.objects.count(), len(seed.PRODUCT_DEFS) + 1
+        )
+        self.assertEqual(
+            ProductVariant.objects.count(),
+            sum(len(definition["variants"]) for definition in seed.PRODUCT_DEFS),
+        )
+
+
+class SeedDataDeliveryModeTests(TestCase):
+    """The client's three course types, demonstrated on five seeded courses.
+
+    Self-paced needs no demo — it is the model default and what the other 330
+    courses genuinely are — so what these pin is that the two cast types
+    actually arrive, that they arrive on a reseed as well as a fresh seed, and
+    that an admin's own choice is not overwritten when they do.
+    """
+
+    def _demo_codes(self):
+        return [code for codes in seed.DEMO_DELIVERY_MODE_DEFS.values() for code in codes]
+
+    def test_seeds_the_two_non_default_course_types(self):
+        seed_offline()
+
+        for mode, codes in seed.DEMO_DELIVERY_MODE_DEFS.items():
+            for code in codes:
+                course = Course.objects.get(code=code)
+                self.assertEqual(course.delivery_mode, mode, code)
+                self.assertEqual(course.intro_video_url, seed.YOUTUBE_DEMO_URL, code)
+
+        # Everything else is self-paced, which is the truth about the catalog
+        # rather than a gap: these are the AI courses the client already had.
+        self.assertFalse(
+            Course.objects.exclude(code__in=self._demo_codes())
+            .exclude(delivery_mode=Course.DeliveryMode.SELF_PACED)
+            .exists()
+        )
+
+    def test_read_and_watch_courses_carry_a_module_overview_video(self):
+        """The per-module half of that type — a course cast to it with no
+        module videos would be a label on an ordinary course."""
+        seed_offline()
+
+        for code in seed.DEMO_DELIVERY_MODE_DEFS[Course.DeliveryMode.READ_AND_WATCH]:
+            modules = Module.objects.filter(course__code=code)
+            self.assertTrue(modules.exists(), code)
+            for module in modules:
+                self.assertEqual(module.overview_video_url, seed.YOUTUBE_DEMO_URL, module.title)
+
+        # And a teacher-led course gets none: its video is the course's own.
+        for code in seed.DEMO_DELIVERY_MODE_DEFS[Course.DeliveryMode.TEACHER_LED]:
+            self.assertFalse(
+                Module.objects.filter(course__code=code)
+                .exclude(overview_video_url="")
+                .exists(),
+                code,
+            )
+
+    def test_reseeding_keeps_an_admins_own_course_type_and_module_video(self):
+        seed_offline()
+
+        teacher_led_code = seed.DEMO_DELIVERY_MODE_DEFS[Course.DeliveryMode.TEACHER_LED][0]
+        course = Course.objects.get(code=teacher_led_code)
+        course.delivery_mode = Course.DeliveryMode.READ_AND_WATCH
+        course.intro_video_url = "https://vimeo.com/76979871"
+        course.save(update_fields=["delivery_mode", "intro_video_url"])
+
+        read_and_watch_code = seed.DEMO_DELIVERY_MODE_DEFS[
+            Course.DeliveryMode.READ_AND_WATCH
+        ][0]
+        module = Module.objects.filter(course__code=read_and_watch_code).first()
+        module.overview_video_url = "https://vimeo.com/76979871"
+        module.save(update_fields=["overview_video_url"])
+
+        seed_offline()
+
+        course.refresh_from_db()
+        self.assertEqual(course.delivery_mode, Course.DeliveryMode.READ_AND_WATCH)
+        self.assertEqual(course.intro_video_url, "https://vimeo.com/76979871")
+        module.refresh_from_db()
+        self.assertEqual(module.overview_video_url, "https://vimeo.com/76979871")
+
+    def test_reseeding_casts_a_course_that_predates_the_field(self):
+        """Every environment seeded before `delivery_mode` existed holds these
+        five as self-paced with no video — the state this reproduces. Casting
+        them through `defaults` alone would leave the demo invisible on every
+        database that was not built from scratch, which is exactly why
+        `_assign_course_thumbnail` writes on a reseed too."""
+        seed_offline()
+
+        code = seed.DEMO_DELIVERY_MODE_DEFS[Course.DeliveryMode.TEACHER_LED][0]
+        Course.objects.filter(code=code).update(
+            delivery_mode=Course.DeliveryMode.SELF_PACED, intro_video_url=""
+        )
+
+        seed_offline()
+
+        course = Course.objects.get(code=code)
+        self.assertEqual(course.delivery_mode, Course.DeliveryMode.TEACHER_LED)
+        self.assertEqual(course.intro_video_url, seed.YOUTUBE_DEMO_URL)
+
+
+class SeedDataProductAssetTests(TestCase):
+    """What a real `python manage.py seeddata` leaves in the shop.
+
+    `SeedDataProductTests` above runs with `--skip-assets`, which is what makes
+    its "attach only when the gallery is empty" assertions meaningful but also
+    means it never copies a photograph. This runs the command the way a server
+    actually runs it, with only the *network* downloads stubbed — the product
+    shots are shipped in the repository, so they are copied for real — and
+    pins the whole shop: the categories, the products, their prices, their
+    sections, their variants and their galleries.
+    """
+
+    def setUp(self):
+        self._media = tempfile.TemporaryDirectory()
+        self.addCleanup(self._media.cleanup)
+        overrider = override_settings(MEDIA_ROOT=self._media.name)
+        overrider.enable()
+        self.addCleanup(overrider.disable)
+
+        self._response = type(
+            "Response", (), {"content": b"stub-bytes", "raise_for_status": lambda self: None}
+        )
+
+    def _seed(self):
+        with patch.object(seed.requests, "get", return_value=self._response()):
+            call_command("seeddata", noinput=True)
+
+    def test_a_real_seed_fills_the_shop_with_its_photographs(self):
+        self._seed()
+
+        # The categories, in the order they appear in the store's rail.
+        self.assertEqual(
+            list(ProductCategory.objects.values_list("slug", flat=True)),
+            [definition["slug"] for definition in seed.PRODUCT_CATEGORY_DEFS],
+        )
+
+        self.assertEqual(Product.objects.count(), len(seed.PRODUCT_DEFS))
+        # Every product is on sale, so a fresh server has a shop rather than a
+        # drawer full of drafts.
+        self.assertFalse(Product.objects.exclude(status=Status.PUBLISHED).exists())
+
+        expected_images = sum(len(d["images"]) for d in seed.PRODUCT_DEFS)
+        expected_variants = sum(len(d["variants"]) for d in seed.PRODUCT_DEFS)
+        self.assertEqual(ProductImage.objects.count(), expected_images)
+        self.assertEqual(ProductVariant.objects.count(), expected_variants)
+
+        for definition in seed.PRODUCT_DEFS:
+            product = Product.objects.get(slug=definition["slug"])
+            self.assertEqual(product.name, definition["name"])
+            self.assertEqual(product.base_price, definition["base_price"])
+            self.assertEqual(product.category.slug, definition["category"])
+            self.assertEqual(product.images.count(), len(definition["images"]))
+            self.assertEqual(product.variants.count(), len(definition["variants"]))
+
+            # Every photograph is a real file on disk, not just a row naming
+            # one — the whole point of shipping them in the repository.
+            for image in product.images.all():
+                self.assertTrue(image.image.name.startswith("product_images/seed/"))
+                self.assertTrue(
+                    default_storage.exists(image.image.name),
+                    f"{definition['slug']} is missing {image.image.name}",
+                )
+                self.assertGreater(image.image.size, 0)
+
+    def test_reseeding_does_not_duplicate_photographs_or_variants(self):
+        self._seed()
+        self._seed()
+
+        self.assertEqual(
+            ProductImage.objects.count(),
+            sum(len(d["images"]) for d in seed.PRODUCT_DEFS),
+        )
+        self.assertEqual(
+            ProductVariant.objects.count(),
+            sum(len(d["variants"]) for d in seed.PRODUCT_DEFS),
+        )
+        self.assertEqual(ProductCategory.objects.count(), len(seed.PRODUCT_CATEGORY_DEFS))
 
 
 class SeedDataAssetTests(TestCase):

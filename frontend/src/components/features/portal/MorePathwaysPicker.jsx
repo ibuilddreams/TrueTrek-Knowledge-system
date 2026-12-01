@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronDown, Layers, Route } from "lucide-react";
 import { checkoutPathways, getMyPathways, getPublicPathways } from "@/services/pathwaysService";
@@ -13,12 +14,25 @@ import PathwayCoursesModal from "./PathwayCoursesModal";
 import PathwayPreviewModal from "./PathwayPreviewModal";
 import { PortalIcon, PortalKicker } from "./shell/PortalUI";
 
+/** Matches the list's own cap, and what the flip decision is measured against. */
+const DROPDOWN_MAX_HEIGHT = 320;
+/** The widest the list gets on a roomy screen; it never exceeds the viewport. */
+const DROPDOWN_PREFERRED_WIDTH = 384;
+/** Breathing room kept against the trigger and the window edges. */
+const GAP = 8;
+const EDGE = 16;
+/** However little room there is, the list never collapses to a sliver. */
+const MIN_HEIGHT = 120;
+
 // Lets a student pick another pathway from a dropdown, pay for it, and go
 // straight to its (now enrolled) courses.
 export default function MorePathwaysPicker() {
   const queryClient = useQueryClient();
   const { isStudent } = useAuth();
   const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const popupRef = useRef(null);
+  const [popupStyle, setPopupStyle] = useState(null);
 
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   // Kept after closing so the preview modal's exit animation doesn't go empty.
@@ -53,9 +67,83 @@ export default function MorePathwaysPicker() {
     return allPathways.filter((pathway) => !ownedIds.has(pathway.id));
   }, [allPathways, myPathways]);
 
+  /**
+   * Place the list in the viewport rather than inside the card.
+   *
+   * This picker is the last thing on the "My courses" page, and an
+   * absolutely positioned list adds no page height — so a list that opened
+   * downwards ran off the bottom of the window with nothing to scroll to,
+   * and its final options could not be reached at all. Measuring the trigger
+   * and flipping upwards when the room is above is the same thing
+   * `ui/SearchableSelect` and `ui/MultiSelect` already do, so all three
+   * behave alike; the height is clamped to the space that actually exists,
+   * which is what stops the list being cut off whichever way it opens.
+   */
+  useLayoutEffect(() => {
+    if (!isMenuOpen || !triggerRef.current) return undefined;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom - GAP - EDGE;
+      const spaceAbove = rect.top - GAP - EDGE;
+      const openUpward = spaceBelow < DROPDOWN_MAX_HEIGHT && spaceAbove > spaceBelow;
+
+      // Right-aligned to the trigger and wider than it on a roomy screen,
+      // as the original design was, but never wider than the window.
+      const width = Math.min(
+        Math.max(rect.width, DROPDOWN_PREFERRED_WIDTH),
+        window.innerWidth - EDGE * 2,
+      );
+      const left = Math.min(
+        Math.max(EDGE, rect.right - width),
+        window.innerWidth - width - EDGE,
+      );
+
+      const available = Math.max(0, openUpward ? spaceAbove : spaceBelow);
+      const maxHeight = Math.max(MIN_HEIGHT, Math.min(DROPDOWN_MAX_HEIGHT, available));
+
+      // Glued to the trigger, then clamped so the panel can never sit outside
+      // the window. The clamp is a no-op in the ordinary case; it earns its
+      // place when the trigger is only partly on screen — mid-scroll, or on a
+      // short window — where the unclamped offset would put the list beyond
+      // the viewport and give us back the bug this method fixes.
+      const offset = openUpward
+        ? window.innerHeight - rect.top + GAP
+        : rect.bottom + GAP;
+      const clamped = Math.min(
+        Math.max(EDGE, offset),
+        window.innerHeight - EDGE - maxHeight,
+      );
+
+      setPopupStyle({
+        position: "fixed",
+        left,
+        width,
+        maxHeight,
+        ...(openUpward ? { bottom: clamped } : { top: clamped }),
+      });
+    };
+
+    updatePosition();
+    // `true` so it also follows the portal's own scrolling ancestors.
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [isMenuOpen]);
+
   useEffect(() => {
     if (!isMenuOpen) return undefined;
     function handlePointerDown(event) {
+      // The list is portalled to <body>, so it is no longer inside
+      // `containerRef`; without this second check, pressing an option would
+      // close the menu on mousedown and unmount the button before its click
+      // ever fired.
+      if (popupRef.current && popupRef.current.contains(event.target)) return;
       if (containerRef.current && !containerRef.current.contains(event.target)) {
         setIsMenuOpen(false);
       }
@@ -150,6 +238,7 @@ export default function MorePathwaysPicker() {
 
           <div className="relative w-full shrink-0 sm:w-72">
             <button
+              ref={triggerRef}
               type="button"
               onClick={() => setIsMenuOpen((open) => !open)}
               disabled={isLoading}
@@ -172,12 +261,16 @@ export default function MorePathwaysPicker() {
               </span>
             </button>
 
-            {isMenuOpen && (
-              <ul
-                role="listbox"
-                aria-label="Available pathways"
-                className="absolute top-full right-0 left-0 z-30 mt-2 max-h-80 overflow-y-auto rounded-cn-p border border-cn-p-line bg-cn-p-card p-1.5 shadow-cn-p sm:left-auto sm:w-96"
-              >
+            {isMenuOpen &&
+              popupStyle &&
+              createPortal(
+                <ul
+                  ref={popupRef}
+                  role="listbox"
+                  aria-label="Available pathways"
+                  style={{ ...popupStyle, zIndex: 200 }}
+                  className="overflow-y-auto rounded-cn-p border border-cn-p-line bg-cn-p-card p-1.5 shadow-cn-p"
+                >
                 {availablePathways.map((pathway) => (
                   <li key={pathway.id} role="option" aria-selected={false}>
                     <button
@@ -201,8 +294,9 @@ export default function MorePathwaysPicker() {
                     </button>
                   </li>
                 ))}
-              </ul>
-            )}
+                </ul>,
+                document.body,
+              )}
           </div>
         </div>
       </div>

@@ -44,10 +44,10 @@ export default function CurriculumClosingCta() {
                 <ArrowRight className="w-[18px] h-[18px]" />
               </Link>
               <Link
-                href={ROUTES.STORE}
+                href={ROUTES.PATHWAYS}
                 className="inline-flex h-[50px] items-center justify-center rounded-cn-sm border border-white/30 bg-white/12 px-6 text-cn-base font-semibold text-white no-underline transition-colors duration-150 ease-cn-out hover:bg-white/20"
               >
-                Browse the store
+                Browse pathways
               </Link>
             </div>
           </div>

@@ -92,10 +92,10 @@ export default function CourseDetailPanel({ course: cardCourse, onClose }) {
             <div>
               <div className="flex items-center justify-between border-b pb-4 mb-6 border-stone-100">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-bold px-3 py-1.5 rounded-lg border text-amber-800 bg-amber-50 border-amber-200/40">
+                  <span className="text-sm font-bold px-3 py-1.5 rounded-lg border text-amber-800 bg-amber-50 border-amber-200/40">
                     {course.code || cardCourse.code}
                   </span>
-                  <span className="text-xs uppercase font-mono tracking-widest px-3 py-1 rounded-full border bg-stone-50 text-stone-700 border-stone-200">
+                  <span className="text-xs uppercase tracking-widest px-3 py-1 rounded-full border bg-stone-50 text-stone-700 border-stone-200">
                     {course.category?.name || cardCourse.category?.name || "General"}
                   </span>
                 </div>
@@ -125,7 +125,7 @@ export default function CourseDetailPanel({ course: cardCourse, onClose }) {
                   <button
                     type="button"
                     onClick={() => refetch()}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-stone-900 text-white text-xs font-mono uppercase rounded-lg"
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-stone-900 text-white text-xs uppercase rounded-lg"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     Retry
@@ -135,17 +135,17 @@ export default function CourseDetailPanel({ course: cardCourse, onClose }) {
 
               {!isLoading && !isError && (
                 <>
-                  <h3 className="text-2xl md:text-3xl font-serif font-bold tracking-tight mb-1 text-stone-900">
+                  <h3 className="text-2xl md:text-3xl font-bold tracking-tight mb-1 text-stone-900">
                     {course.title}
                   </h3>
-                  <p className="font-mono text-xs tracking-wider uppercase mb-4 text-stone-500">
+                  <p className="text-xs tracking-wider uppercase mb-4 text-stone-500">
                     {course.difficulty || "General curriculum"}
                   </p>
 
                   <div className="border p-4 rounded-xl mb-6 flex items-center gap-3 bg-stone-50 border-stone-200/60">
                     <UserRound className="w-4 h-4 text-amber-700 shrink-0" />
                     <div>
-                      <p className="text-stone-400 text-[10px] font-mono uppercase tracking-wider mb-0.5">
+                      <p className="text-stone-400 text-[10px] uppercase tracking-wider mb-0.5">
                         Lead Instructor
                       </p>
                       <p className="text-sm font-medium text-stone-800">
@@ -163,7 +163,7 @@ export default function CourseDetailPanel({ course: cardCourse, onClose }) {
                   <div className="mb-6">
                     <div className="flex items-center gap-2 mb-3">
                       <Layers className="w-4 h-4 text-amber-700" />
-                      <h4 className="text-xs font-mono uppercase tracking-wider text-stone-900">
+                      <h4 className="text-xs uppercase tracking-wider text-stone-900">
                         MODULES & LESSONS
                       </h4>
                     </div>
@@ -184,7 +184,7 @@ export default function CourseDetailPanel({ course: cardCourse, onClose }) {
 
             {!isLoading && !isError && (
               <div className="pt-6 border-t flex items-center justify-between -mx-6 md:-mx-8 -mb-6 md:-mb-8 p-6 border-stone-100 bg-stone-50">
-                <div className="flex items-center gap-2 font-mono text-xs text-stone-500">
+                <div className="flex items-center gap-2 text-xs text-stone-500">
                   <Clock className="w-4 h-4 text-amber-700" />
                   <span>
                     DURATION:{" "}

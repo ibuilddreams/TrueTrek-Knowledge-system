@@ -1,16 +1,18 @@
 "use client";
 
 import { getInitials } from "@/lib/initials";
+import { formatDayMonth, formatTime, isSameZonedDay } from "@/lib/datetime";
 
+// On the programme's clock, like every other time in the app
+// (`lib/datetime.js`). The zone is left off the face of a chat row — it is
+// the same three characters on every line of every conversation — and
+// "today" means today *there*, so a late-evening message does not read as
+// yesterday's to one person and today's to another.
 function formatTimestamp(isoString) {
   if (!isoString) return "";
-  const date = new Date(isoString);
-  const now = new Date();
-  const isToday = date.toDateString() === now.toDateString();
-  if (isToday) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
-  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+  return isSameZonedDay(isoString, new Date())
+    ? formatTime(isoString, { zone: false })
+    : formatDayMonth(isoString);
 }
 
 export default function ConversationListItem({ conversation, isSelected, onSelect }) {

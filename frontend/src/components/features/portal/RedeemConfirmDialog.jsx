@@ -22,7 +22,7 @@ export default function RedeemConfirmDialog({ isOpen, onClose, onConfirm, reward
       onClose={isConfirming ? undefined : onClose}
       icon={Gift}
       title={`Redeem "${reward.name}"?`}
-      subtitle="This will deduct points from your balance immediately."
+      subtitle="This will deduct reward points from your balance immediately."
       maxWidth="max-w-sm"
     >
       {/* The design's `.kv`: the three numbers that answer "can I, and what

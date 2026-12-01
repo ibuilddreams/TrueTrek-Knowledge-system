@@ -39,6 +39,8 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
   const [errors, setErrors] = useState({});
   const fileInputRef = useRef(null);
 
+  const isResume = form.credential_type === "RESUME";
+
   const updateField = (field) => (event) => {
     setForm((previous) => ({ ...previous, [field]: event.target.value }));
     setErrors((previous) => ({ ...previous, [field]: undefined }));
@@ -136,7 +138,7 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
             value={form.title}
             onChange={updateField("title")}
             disabled={disabled || isUploading}
-            placeholder="e.g. BSc Mathematics"
+            placeholder={isResume ? "e.g. Teaching resume 2026" : "e.g. BSc Mathematics"}
             className={FIELD_CLASS}
           />
           {errors.title && <p className={ERROR_CLASS}>{errors.title}</p>}
@@ -210,6 +212,9 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
         ) : (
           <p className={HINT_CLASS}>
             PDF or image, up to {MAX_DOCUMENT_SIZE_MB}MB. A scan or a clear photo is fine.
+            {isResume
+              ? " Export your resume to PDF — Word files are not accepted, because a reviewer has to be able to open it on screen."
+              : ""}
           </p>
         )}
       </div>

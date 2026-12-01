@@ -7,7 +7,7 @@ import QuestsTab from "./QuestsTab";
 import WarRoomScreen from "@/components/features/warroom/WarRoomScreen";
 
 // The design's `SP.daily`: one screen holding the drill, the quests and the
-// course chat rooms behind a strip of tabs.
+// pathway and course chat rooms behind a strip of tabs.
 //
 // The tab is a **path segment, not component state** — `/studentportal/daily`,
 // `/studentportal/daily/quests`, `/studentportal/daily/warroom` — which is the
@@ -44,7 +44,7 @@ export default function DailyActivityTab({ onNotify, onOpenRewards }) {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PortalPageHead
         title="Daily activity"
-        subtitle="A drill, three quests and your course chat rooms. Resets every day at midnight."
+        subtitle="A drill, three quests and your pathway and course chat rooms. Resets every day at midnight."
       />
 
       <PortalTabs

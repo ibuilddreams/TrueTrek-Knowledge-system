@@ -77,15 +77,37 @@ def start_conversation(sender, recipient):
     return get_or_create_conversation(sender, recipient)
 
 
+def advisor_queryset():
+    """Who counts as an advisor, defined once.
+
+    An advisor is a teacher an admin flagged `is_advisor` whose account still
+    works. `advisor.meetings.human_advisors` (the portal's picker) and
+    `assign_advisor` below both read this, so the list a student chooses from
+    and the list auto-assignment draws on can never disagree — and a
+    suspended advisor disappears from both at the same moment.
+    """
+    return UserModel.objects.filter(
+        role=Roles.TEACHER, is_advisor=True, account_status=UserModel.AccountStatus.ACTIVE
+    )
+
+
+def get_selectable_advisor(advisor_id):
+    """One advisor a student is allowed to pick, or None.
+
+    Never `UserModel.objects.get`: a teacher who is not flagged, or whose
+    account was suspended, has to be indistinguishable from one who does not
+    exist.
+    """
+    if advisor_id in (None, ""):
+        return None
+    return advisor_queryset().filter(pk=advisor_id).first()
+
+
 def assign_advisor():
     """Pick the advisor-flagged, active teacher with the fewest open advisor
     conversations (simple load-balancing). Returns None if no advisor is
     available to take on a new student."""
-    advisors = list(
-        UserModel.objects.filter(
-            role=Roles.TEACHER, is_advisor=True, account_status=UserModel.AccountStatus.ACTIVE
-        )
-    )
+    advisors = list(advisor_queryset())
     if not advisors:
         return None
 
@@ -98,28 +120,44 @@ def assign_advisor():
     return min(advisors, key=open_advisor_conversation_count)
 
 
-def get_advisor_conversation(student):
-    """The student's existing advisor conversation, if any."""
-    return (
-        Conversation.objects.filter(
-            models.Q(participant_one=student) | models.Q(participant_two=student),
-            conversation_type=Conversation.ConversationType.ADVISOR,
-        )
-        .order_by("-last_message_at", "-created_at")
-        .first()
+def get_advisor_conversation(student, advisor=None):
+    """The student's existing advisor conversation, if any.
+
+    With `advisor`, the thread with that specific person. Since the portal
+    added an advisor picker a student may hold one thread per advisor —
+    `Conversation`'s uniqueness is (participant_one, participant_two, type),
+    so two advisors are two rows — and without `advisor` this still answers
+    "their most recent advisor thread", which is what the older callers
+    (the public FAQ entry point) mean by it.
+    """
+    conversations = Conversation.objects.filter(
+        models.Q(participant_one=student) | models.Q(participant_two=student),
+        conversation_type=Conversation.ConversationType.ADVISOR,
     )
+    if advisor is not None:
+        conversations = conversations.filter(
+            models.Q(participant_one=advisor) | models.Q(participant_two=advisor)
+        )
+    return conversations.order_by("-last_message_at", "-created_at").first()
 
 
-def start_advisor_conversation(student):
-    """Get the student's existing advisor conversation, or auto-assign them to
-    an available advisor and start a new one. Bypasses can_message/
-    get_eligible_recipients entirely — advisor contact doesn't require a prior
-    course enrollment, unlike the regular messaging picker."""
-    existing = get_advisor_conversation(student)
+def start_advisor_conversation(student, advisor=None):
+    """Get the student's existing advisor conversation, or start a new one.
+    Bypasses can_message/get_eligible_recipients entirely — advisor contact
+    doesn't require a prior course enrollment, unlike the regular messaging
+    picker.
+
+    `advisor` is the student's own choice from the portal's advisor picker.
+    Passing none keeps the original behaviour — auto-assign the least loaded
+    advisor — which is what the public FAQ entry point still wants, since a
+    visitor there has not chosen anybody.
+    """
+    existing = get_advisor_conversation(student, advisor=advisor)
     if existing is not None:
         return existing
 
-    advisor = assign_advisor()
+    if advisor is None:
+        advisor = assign_advisor()
     if advisor is None:
         raise NoAdvisorsAvailableError("No advisors are currently available. Please try again later.")
 

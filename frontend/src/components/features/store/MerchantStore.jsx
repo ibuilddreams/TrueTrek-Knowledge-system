@@ -1,74 +1,67 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
-  GraduationCap,
   RefreshCw,
   RotateCcw,
   Search,
   SearchX,
+  ShoppingBag,
   Store,
+  Truck,
 } from "lucide-react";
-import { useEnrollAction } from "@/hooks/useEnrollAction";
-import { CATALOG_COURSE_COUNT } from "@/lib/catalog";
 import {
-  getPublicCourseFilters,
-  getPublicCourses,
-} from "@/services/coursesService";
+  getPublicProductFilters,
+  getPublicProducts,
+} from "@/services/productsService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
+import { cartLineKey } from "@/lib/productCart";
+import { useProductCart } from "@/hooks/useProductCart";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { usePaginationAnchor } from "@/hooks/usePaginationAnchor";
 import useScrollReveal from "@/hooks/useScrollReveal";
+import { toastSuccess } from "@/lib/toast";
 import EmptyState from "@/components/ui/EmptyState";
 import Loader from "@/components/ui/Loader";
 import Pagination from "@/components/ui/Pagination";
-import StoreCourseCard from "./StoreCourseCard";
+import StoreProductCard from "./StoreProductCard";
 import StoreAdvisorSuite from "./StoreAdvisorSuite";
-import StoreBundles from "./StoreBundles";
 
-// Ten a page: the grid is two columns, so ten fills five even rows rather
-// than leaving a lone card on a row of its own.
-const PAGE_SIZE = 10;
+// Twelve a page: the grid is three columns at its widest, so twelve fills four
+// even rows rather than leaving one card alone on a row of its own.
+const PAGE_SIZE = 12;
 
 // The AI Advisor suite is fully built but its recommendations are still
-// grounded in the old hardcoded merchandise catalog, not real courses — kept
-// available in its own file, just not rendered until it's rewired.
+// grounded in a hardcoded catalog — kept available in its own file, just not
+// rendered until it's rewired.
 const SHOW_PROCUREMENT_ADVISOR = false;
 
-// The design's chip toggle (new-design.html `.chipbtn`): a 40px pill that
-// fills with ink when it is the one narrowing the catalog.
-// Sort options. Deliberately only the orderings the API actually implements
-// (`courses/views.py` maps `title`, `-title` and `newest`; everything else
-// falls back to title). The design also offers price low/high, which this
-// endpoint cannot do — offering it here would silently reorder nothing.
+// Deliberately only the orderings the API actually implements
+// (`products/views.py::PRODUCT_ORDERING`); offering one it does not would
+// silently reorder nothing.
 const SORT_OPTIONS = [
-  { value: "title", label: "Title: A to Z" },
-  { value: "-title", label: "Title: Z to A" },
+  { value: "name", label: "Name: A to Z" },
+  { value: "-name", label: "Name: Z to A" },
+  { value: "price", label: "Price: low to high" },
+  { value: "-price", label: "Price: high to low" },
   { value: "newest", label: "Newest first" },
 ];
 
 // A row in the filter rail: full width, 44px tall, and filled with the
 // design's paper-3 when it is the one narrowing the catalog.
 const FILTER_ROW =
-  "flex min-h-11 w-full items-center rounded-cn-sm px-3 text-left text-cn-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent max-lg:w-auto max-lg:border max-lg:border-cn-rule";
+  "flex min-h-11 w-full items-center justify-between gap-2 rounded-cn-sm px-3 text-left text-cn-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent max-lg:w-auto max-lg:border max-lg:border-cn-rule";
 const FILTER_ROW_ON = "bg-cn-paper-3 font-semibold text-cn-accent-3";
 const FILTER_ROW_OFF =
   "font-medium text-cn-ink-2 hover:bg-cn-paper-2 hover:text-cn-ink";
 
-const CHIP =
-  "inline-grid h-10 shrink-0 place-items-center rounded-full border px-4 text-sm font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent active:translate-y-px";
-const CHIP_ON = "border-cn-ink bg-cn-ink text-white";
-const CHIP_OFF =
-  "border-cn-rule-strong bg-white text-cn-ink-2 hover:border-cn-ink hover:text-cn-ink";
-
 export default function MerchantStore() {
   const pageRef = useRef(null);
-  const { enroll: handleEnroll, enrollModal } = useEnrollAction();
+  const { items: cartItems, add } = useProductCart();
 
-  const [selectedCategoryId, setSelectedCategoryId] = useState(null);
-  const [difficulty, setDifficulty] = useState("");
+  const [category, setCategory] = useState("");
   const [sort, setSort] = useState(SORT_OPTIONS[0].value);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -78,23 +71,19 @@ export default function MerchantStore() {
   // trailing whitespace doesn't look like a different search to the query cache.
   const searchTerm = useDebouncedValue(search).trim();
 
-  // Deep link from the empty-cart "Popular Topics" chips: /store?category=<id>.
+  // Deep link from anywhere that points at one category: /store?category=BAGS.
   useEffect(() => {
     const categoryParam = new URLSearchParams(window.location.search).get(
       "category",
     );
-    if (categoryParam && /^\d+$/.test(categoryParam)) {
-      setSelectedCategoryId(Number(categoryParam));
-    }
+    // A slug, verbatim — categories are rows an admin names, so there is no
+    // fixed vocabulary to normalise against. An unknown one matches nothing,
+    // which is what the empty state is for.
+    if (categoryParam) setCategory(categoryParam);
   }, []);
 
-  function handleSelectCategory(categoryId) {
-    setSelectedCategoryId(categoryId);
-    setPage(1);
-  }
-
-  function handleSelectDifficulty(value) {
-    setDifficulty(value);
+  function handleSelectCategory(value) {
+    setCategory(value);
     setPage(1);
   }
 
@@ -104,33 +93,20 @@ export default function MerchantStore() {
   }
 
   function handleClearFilters() {
-    setSelectedCategoryId(null);
-    setDifficulty("");
+    setCategory("");
     setSearch("");
     setPage(1);
   }
 
-  // Paginated, with search and category both applied server-side — mirrors the
-  // curriculum page's fetching pattern exactly, including keepPreviousData so
-  // the grid doesn't flash empty while switching pages or searching.
   const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
-    queryKey: [
-      "store-public-courses",
-      page,
-      selectedCategoryId,
-      difficulty,
-      sort,
-      searchTerm,
-    ],
+    queryKey: ["store-products", page, category, sort, searchTerm],
     queryFn: async () => {
-      const response = await getPublicCourses({
+      const response = await getPublicProducts({
         page,
         pageSize: PAGE_SIZE,
         search: searchTerm || undefined,
-        category: selectedCategoryId || undefined,
-        difficulty: difficulty || undefined,
+        category: category || undefined,
         sort,
-        excludeEnrolled: true,
       });
       return response?.data || { results: [], count: 0 };
     },
@@ -142,50 +118,46 @@ export default function MerchantStore() {
       requestError?.status !== 404 && failureCount < 3,
   });
 
-  const courses = data?.results || [];
-  const totalCourses = data?.count || 0;
-  const totalPages = Math.max(1, Math.ceil(totalCourses / PAGE_SIZE));
+  const products = data?.results || [];
+  const totalProducts = data?.count || 0;
+  const totalPages = Math.max(1, Math.ceil(totalProducts / PAGE_SIZE));
 
-  // Category filter bar: every subject that has published courses, from the
-  // dedicated filters endpoint. (Deriving it from a page of courses would drop
-  // any category whose courses fall outside that page.)
+  // The category rail, from the dedicated filters endpoint — deriving it
+  // from a page of products would drop any category whose products fall
+  // outside that page.
   const { data: facets } = useQuery({
-    queryKey: ["public-course-filters"],
-    queryFn: async () => (await getPublicCourseFilters())?.data || {},
+    queryKey: ["public-product-filters"],
+    queryFn: async () => (await getPublicProductFilters())?.data || {},
     staleTime: 5 * 60 * 1000,
   });
-  const categories = facets?.subjects || [];
-  const difficulties = facets?.difficulties || [];
+  const categories = facets?.categories || [];
+  const catalogSize = facets?.total ?? totalProducts;
 
-  const activeFilterCount = [
-    selectedCategoryId,
-    difficulty,
-    search.trim(),
-  ].filter(Boolean).length;
+  // Which cards should read "In bag" — a product with options is never added
+  // from the grid, so only the optionless key can match.
+  const cartKeys = useMemo(
+    () => new Set(cartItems.map((line) => line.key)),
+    [cartItems],
+  );
+
+  function handleAddToCart(product) {
+    add(product, null, 1);
+    toastSuccess(`${product.name} added to your bag.`);
+  }
+
+  const activeFilterCount = [category, search.trim()].filter(Boolean).length;
   // When the search box is the only thing narrowing results, the empty state
-  // talks about the search instead of "filters" — a category isn't involved.
-  const isSearchOnly =
-    Boolean(search.trim()) && !selectedCategoryId && !difficulty;
-
+  // talks about the search instead of "filters" — no category is involved.
+  const isSearchOnly = Boolean(search.trim()) && !category;
 
   // A 404 from this endpoint means the page number is past the end of the
-  // results. Any other failure is a real error the reader should see and be
+  // results — any other failure is a real error the reader should see and be
   // able to retry, so it must not be mistaken for one.
   const isPagePastEnd = isError && error?.status === 404;
 
-  // The page a reader is on can stop existing underneath them — enrol in
-  // everything on the last page and the catalog is a page shorter than it was.
-  //
-  // DRF answers an out-of-range page with a **404, not an empty list**, so the
-  // previous `courses.length === 0` test only caught it second-hand: the query
-  // had to exhaust its retries before TanStack dropped `data` and the length
-  // fell to zero, some seven seconds during which the pager read "3 / 34" over
-  // the previous page's cards. Worse, the error state hides the pager, which is
-  // the reader's only way back. Reading the error itself is immediate.
-  //
-  // Stepping back a page rather than jumping to page 1 keeps the reader roughly
-  // where they were reading; if that page has gone too the next pass steps
-  // again, and page 1 is the floor.
+  // The page a reader is on can stop existing underneath them when the catalog
+  // shrinks. Stepping back a page rather than jumping to page 1 keeps them
+  // roughly where they were reading; page 1 is the floor.
   useEffect(() => {
     if (isLoading || isFetching || page <= 1) return;
     if (isPagePastEnd) setPage((current) => Math.max(1, current - 1));
@@ -198,14 +170,7 @@ export default function MerchantStore() {
 
   // Each page of the grid reveals as it is scrolled to, and is swept again
   // when a new page or a new filter brings different cards in.
-  useScrollReveal(pageRef, [
-    isLoading,
-    courses.length,
-    page,
-    selectedCategoryId,
-    difficulty,
-    sort,
-  ]);
+  useScrollReveal(pageRef, [isLoading, products.length, page, category, sort]);
 
   return (
     <div
@@ -214,19 +179,24 @@ export default function MerchantStore() {
       className="min-h-screen bg-cn-paper pb-24 text-cn-ink"
     >
       {/* The design's store hero: centred over a paper-3 -> paper wash, with
-          the search box as a wide pill and the bundle chips under it. */}
+          the search box as a wide pill.
+          The bottom padding is smaller than the top on purpose. The course
+          store carried a row of bundle chips under the search box, and the
+          padding was sized around them; with the search box as the last thing
+          in the band, the old spacing left a hand's width of empty wash
+          between it and the grid. */}
       <header
         id="store-banner-layout"
-        className="relative overflow-hidden bg-[linear-gradient(180deg,var(--color-cn-paper-3),var(--color-cn-paper)_85%)] pt-24 pb-16"
+        className="relative overflow-hidden bg-[linear-gradient(180deg,var(--color-cn-paper-3),var(--color-cn-paper)_85%)] pt-24 pb-10"
       >
         <div className="cn-container grid justify-items-center gap-6 text-center">
           <div>
             <h1 className="cn-enter text-cn-display-s font-extrabold tracking-[-0.035em] text-cn-ink">
-              The course store.
+              The Cool Nerdz shop.
             </h1>
             <p className="cn-enter mx-auto mt-4 max-w-[46ch] text-cn-lg leading-[1.55] text-cn-ink-2">
-              {totalCourses || CATALOG_COURSE_COUNT} courses across the catalog.
-              Save the ones you want, then buy them in your cart.
+              Tees, mugs, tumblers and bags, built to wear the badge. Add what
+              you want to your bag and check out in one go.
             </p>
           </div>
 
@@ -238,21 +208,17 @@ export default function MerchantStore() {
             <input
               id="store-search"
               type="search"
-              aria-label="Search courses"
+              aria-label="Search products"
               value={search}
               onChange={(event) => handleSearchChange(event.target.value)}
-              placeholder="Search courses, topics or codes"
+              placeholder="Search tees, mugs, tumblers, bags"
               className="w-full border-0 bg-transparent text-cn-base text-cn-ink outline-none"
             />
           </label>
-
-          <div className="cn-enter" style={{ "--cn-delay": "180ms" }}>
-            <StoreBundles />
-          </div>
         </div>
       </header>
 
-      <div className="cn-container mt-16 grid items-start gap-10 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-16">
+      <div className="cn-container mt-8 grid items-start gap-10 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-16">
         {SHOW_PROCUREMENT_ADVISOR && <StoreAdvisorSuite />}
 
         {/* The filter rail. Sticky on a wide screen so it stays reachable
@@ -262,7 +228,9 @@ export default function MerchantStore() {
           className="grid gap-10 lg:sticky lg:top-[100px]"
         >
           <div className="grid gap-1">
-            <h2 className="mb-2 text-cn-sm leading-[1.04] font-bold text-cn-ink">Category</h2>
+            <h2 className="mb-2 text-cn-sm leading-[1.04] font-bold text-cn-ink">
+              Category
+            </h2>
             <div
               role="group"
               aria-label="Category"
@@ -271,56 +239,40 @@ export default function MerchantStore() {
               <button
                 id="store-cat-btn-all"
                 type="button"
-                aria-pressed={selectedCategoryId === null}
-                onClick={() => handleSelectCategory(null)}
-                className={`${FILTER_ROW} ${selectedCategoryId === null ? FILTER_ROW_ON : FILTER_ROW_OFF}`}
+                aria-pressed={category === ""}
+                onClick={() => handleSelectCategory("")}
+                className={`${FILTER_ROW} ${category === "" ? FILTER_ROW_ON : FILTER_ROW_OFF}`}
               >
-                All
+                <span>All</span>
+                <span className="text-cn-xs tabular-nums text-cn-muted">
+                  {catalogSize}
+                </span>
               </button>
-              {categories.map((category) => (
+              {categories.map((option) => (
                 <button
-                  id={`store-cat-btn-${category.id}`}
-                  key={category.id}
+                  id={`store-cat-btn-${option.value}`}
+                  key={option.value}
                   type="button"
-                  aria-pressed={selectedCategoryId === category.id}
-                  onClick={() => handleSelectCategory(category.id)}
-                  className={`${FILTER_ROW} ${selectedCategoryId === category.id ? FILTER_ROW_ON : FILTER_ROW_OFF}`}
+                  aria-pressed={category === option.value}
+                  onClick={() => handleSelectCategory(option.value)}
+                  className={`${FILTER_ROW} ${category === option.value ? FILTER_ROW_ON : FILTER_ROW_OFF}`}
                 >
-                  {category.name}
+                  <span>{option.label}</span>
+                  <span className="text-cn-xs tabular-nums text-cn-muted">
+                    {option.count}
+                  </span>
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="grid gap-1">
-            <h2 className="mb-2 text-cn-sm leading-[1.04] font-bold text-cn-ink">Level</h2>
-            {[{ value: "", label: "Any level" }, ...difficulties].map(
-              (option) => (
-                <label
-                  key={option.value || "any"}
-                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-cn-sm px-3 text-cn-sm font-medium text-cn-ink-2 transition-colors duration-150 hover:bg-cn-paper-2 hover:text-cn-ink"
-                >
-                  <input
-                    type="radio"
-                    name="store-level"
-                    value={option.value}
-                    checked={difficulty === option.value}
-                    onChange={() => handleSelectDifficulty(option.value)}
-                    className="m-0 h-[18px] w-[18px] accent-cn-accent"
-                  />
-                  {option.label}
-                </label>
-              ),
-            )}
-          </div>
-
           <p className="flex gap-3 rounded-cn bg-cn-paper-2 p-4 text-cn-sm text-cn-ink-2">
-            <GraduationCap
+            <Truck
               aria-hidden="true"
               className="mt-0.5 h-[18px] w-[18px] flex-none text-cn-accent"
             />
-            Courses you enroll in wait in My courses, in your portal.
-            You&apos;ll be asked to sign in first.
+            Everything is made to order. We email you to confirm postage and
+            take payment before anything is sent.
           </p>
         </aside>
 
@@ -336,8 +288,8 @@ export default function MerchantStore() {
               className="font-semibold text-cn-ink"
             >
               {isLoading
-                ? "Loading courses…"
-                : `${totalCourses} course${totalCourses === 1 ? "" : "s"}`}
+                ? "Loading products…"
+                : `${totalProducts} product${totalProducts === 1 ? "" : "s"}`}
             </span>
 
             <div className="flex items-center gap-3">
@@ -378,55 +330,48 @@ export default function MerchantStore() {
               className="flex min-h-[40vh] items-center justify-center"
               aria-busy="true"
             >
-              <Loader
-                fullScreen={false}
-                tone="cobalt"
-                label="Loading store..."
-              />
+              <Loader fullScreen={false} tone="cobalt" label="Loading store..." />
             </div>
           )}
 
-          {isError && (
+          {isError && !isPagePastEnd && (
             <div className="mx-auto max-w-lg rounded-cn-lg border border-cn-rule bg-white p-10 text-center shadow-cn-1">
               <div className="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-cn bg-cn-paper-3 text-cn-live">
-                <AlertCircle className="w-6 h-6" />
+                <AlertCircle className="h-6 w-6" />
               </div>
               <h2 className="mb-2 text-cn-xl font-bold tracking-[-0.015em] text-cn-ink">
-                Failed to Load Store
+                Failed to load the store
               </h2>
               <p className="mb-6 text-sm leading-relaxed text-cn-ink-2">
-                {getApiErrorMessage(
-                  error,
-                  "Unable to load the store right now.",
-                )}
+                {getApiErrorMessage(error, "Unable to load the store right now.")}
               </p>
               <button
                 type="button"
                 onClick={() => refetch()}
                 className="inline-flex h-[50px] items-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
               >
-                <RefreshCw className="w-4 h-4" />
+                <RefreshCw className="h-4 w-4" />
                 Retry
               </button>
             </div>
           )}
 
-          {!isLoading && !isError && courses.length === 0 && (
+          {!isLoading && !isError && products.length === 0 && (
             <div className="rounded-cn-lg border border-dashed border-cn-rule-strong bg-cn-paper-2">
               <EmptyState
                 tone="cobalt"
                 icon={activeFilterCount > 0 ? SearchX : Store}
                 label={
                   activeFilterCount > 0
-                    ? "No matching courses"
-                    : "No courses published yet"
+                    ? "No matching products"
+                    : "Nothing in the shop yet"
                 }
                 description={
                   activeFilterCount > 0
                     ? isSearchOnly
                       ? "Try a different search term or clear your search."
                       : "Try a different search term or clear your filters."
-                    : "Check back soon — new courses are added regularly."
+                    : "Check back soon — new drops are added regularly."
                 }
                 action={
                   activeFilterCount > 0 ? (
@@ -435,7 +380,7 @@ export default function MerchantStore() {
                       onClick={handleClearFilters}
                       className="inline-flex h-11 items-center gap-2 rounded-cn-sm bg-cn-accent px-5 text-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
                     >
-                      <RotateCcw className="w-4 h-4" />
+                      <RotateCcw className="h-4 w-4" />
                       {isSearchOnly ? "Clear search" : "Clear filters"}
                     </button>
                   ) : undefined
@@ -445,23 +390,21 @@ export default function MerchantStore() {
             </div>
           )}
 
-          {!isLoading && !isError && courses.length > 0 && (
+          {!isLoading && !isError && products.length > 0 && (
             <>
-              {/* The grid's entry animation now lives on the cards themselves
-                (`.cn-reveal`), a row at a time as they are scrolled to, which
-                is what every other converted catalog does. */}
               <div
                 id="store-grid-layout"
-                className={`grid grid-cols-1 gap-4 transition-opacity duration-200 sm:grid-cols-2 ${
+                className={`grid grid-cols-1 gap-4 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 ${
                   isFetching ? "opacity-60" : "opacity-100"
                 }`}
               >
-                {courses.map((course, index) => (
-                  <StoreCourseCard
-                    key={course.id}
-                    course={course}
-                    revealDelay={index % 2}
-                    onRequestEnroll={handleEnroll}
+                {products.map((product, index) => (
+                  <StoreProductCard
+                    key={product.id}
+                    product={product}
+                    revealDelay={index % 3}
+                    isInCart={cartKeys.has(cartLineKey(product.id, null))}
+                    onAddToCart={handleAddToCart}
                   />
                 ))}
               </div>
@@ -471,7 +414,7 @@ export default function MerchantStore() {
                   page={page}
                   totalPages={totalPages}
                   onPageChange={changePage}
-                  totalLabel={`${totalCourses} course${totalCourses === 1 ? "" : "s"}`}
+                  totalLabel={`${totalProducts} product${totalProducts === 1 ? "" : "s"}`}
                   size="lg"
                   tone="cobalt"
                 />
@@ -481,10 +424,21 @@ export default function MerchantStore() {
         </div>
       </div>
 
-      {/* Signing in finishes the action they asked for: the visitor lands on
-          the portal's checkout for the course they picked, rather than back on
-          the grid wondering whether it worked. */}
-      {enrollModal}
+      {/* A quiet pointer back to the catalog for anyone who arrived here
+          looking for a course — the Store used to be where they lived. */}
+      <div className="cn-container mt-16">
+        <p className="flex items-center justify-center gap-2 text-cn-sm text-cn-muted">
+          <ShoppingBag aria-hidden="true" className="h-4 w-4" />
+          Looking for courses? They live in the{" "}
+          <a
+            href="/curriculum"
+            className="font-semibold text-cn-accent no-underline hover:underline"
+          >
+            curriculum
+          </a>
+          .
+        </p>
+      </div>
     </div>
   );
 }

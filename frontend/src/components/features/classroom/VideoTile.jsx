@@ -44,8 +44,8 @@ export default function VideoTile({
 
   return (
     <div
-      className={`relative rounded-2xl overflow-hidden bg-ink border transition-colors ${
-        isSpeaking ? "border-gold ring-2 ring-gold/40" : "border-ink/60"
+      className={`relative rounded-2xl overflow-hidden bg-cn-p-ink border transition-colors ${
+        isSpeaking ? "border-cn-p-accent ring-2 ring-cn-p-accent/40" : "border-cn-p-ink/60"
       } ${fill ? "h-full" : ""}`}
     >
       <div
@@ -56,23 +56,23 @@ export default function VideoTile({
       />
 
       {!track && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-pine/90">
-          <div className="w-14 h-14 rounded-2xl bg-paper/10 border border-paper/20 text-paper flex items-center justify-center font-mono text-lg">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-cn-p-ink/90">
+          <div className="w-14 h-14 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center text-lg">
             {getInitials(name)}
           </div>
         </div>
       )}
 
-      <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-t from-ink/85 to-transparent">
-        <span className="text-xs font-medium text-paper truncate">
+      <div className="absolute bottom-0 left-0 right-0 flex items-center justify-between gap-2 px-3 py-2 bg-gradient-to-t from-cn-p-ink/85 to-transparent">
+        <span className="text-xs font-medium text-white truncate">
           {name}
           {isLocal && " (You)"}
         </span>
         <span className="flex items-center gap-1.5 shrink-0">
-          {isScreenShare && <MonitorUp className="w-3.5 h-3.5 text-gold" />}
-          {isMuted && <MicOff className="w-3.5 h-3.5 text-clay" />}
+          {isScreenShare && <MonitorUp className="w-3.5 h-3.5 text-cn-p-accent-soft" />}
+          {isMuted && <MicOff className="w-3.5 h-3.5 text-red-300" />}
           {label && (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-widest bg-gold/20 text-gold border border-gold/30">
+            <span className="px-1.5 py-0.5 rounded text-[9px] uppercase tracking-widest bg-cn-p-accent/20 text-cn-p-accent-soft border border-cn-p-accent/30">
               {label}
             </span>
           )}

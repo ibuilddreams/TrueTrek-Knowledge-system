@@ -7,25 +7,30 @@ import { useAuth } from "@/hooks/useAuth";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import MessageAttachment from "@/components/features/messaging/MessageAttachment";
 import { deleteRoomMessage } from "@/services/warRoomService";
+import { roomKey } from "@/lib/warRoom";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError } from "@/lib/toast";
+import { formatTime as formatZonedTime } from "@/lib/datetime";
 
+// The programme's clock (`lib/datetime.js`), with the zone left off the face
+// of each bubble — it would be the same three characters on every line — and
+// carried on the `title` instead, where the full date is wanted anyway.
 function formatTime(isoString) {
-  if (!isoString) return "";
-  return new Date(isoString).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatZonedTime(isoString, { zone: false });
 }
 
-export default function RoomMessageBubble({ courseId, message }) {
+export default function RoomMessageBubble({ room, message }) {
   const { user } = useAuth();
+  const key = roomKey(room);
   const queryClient = useQueryClient();
   const isMine = message.sender?.id === user?.id;
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
 
   const deleteMutation = useMutation({
-    mutationFn: () => deleteRoomMessage(courseId, message.id),
+    mutationFn: () => deleteRoomMessage(room, message.id),
     onSuccess: () => {
       setIsConfirmingDelete(false);
-      queryClient.invalidateQueries({ queryKey: ["warroomRooms", courseId, "messages"] });
+      queryClient.invalidateQueries({ queryKey: ["warroomRooms", key, "messages"] });
       queryClient.invalidateQueries({ queryKey: ["warroomRooms"] });
     },
     onError: (error) => toastError(getApiErrorMessage(error, "Unable to delete message.")),

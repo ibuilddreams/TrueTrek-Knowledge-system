@@ -40,7 +40,7 @@ export default function QuestLifecyclePanel({ questsPerDay }) {
   return (
     <div className="relative bg-cn-p-card border border-cn-p-line rounded-cn-p p-6 overflow-hidden">
 
-      <h3 className="text-base font-light text-cn-p-ink">How Daily Quests work</h3>
+      <h3 className="text-base font-bold text-cn-p-ink">How Daily Quests work</h3>
       <p className="text-xs text-cn-p-ink-2 font-light mt-1">
         Each student is automatically given{" "}
         <span className="font-semibold text-cn-p-ink">{questsPerDay ?? 3} quests per day</span> from the

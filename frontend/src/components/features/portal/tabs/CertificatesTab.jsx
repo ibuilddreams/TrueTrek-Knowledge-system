@@ -15,29 +15,49 @@ import CertificateModal from "../certificates/CertificateModal";
 // preview is the point — it is the thing being awarded, so the card shows it.
 
 /**
- * `.cert` — the certificate face. The inner hairline is the design's
- * `::before`, an inset rule in the soft accent that reads as an engraved
- * border; it is decorative, so it is drawn by a pseudo-element rather than a
- * node a screen reader would have to step over.
+ * A thumbnail of the certificate itself — the cobalt masthead, the recipient's
+ * name, the course — in the same language as `CertificateSheet`, which is what
+ * the "View" button opens.
+ *
+ * It is a scaled-down likeness rather than a reuse of `CertificateSheet`: that
+ * component carries a score plate, a fact strip and an issuer line that are
+ * illegible at card width, and rendering it at 1056px behind a CSS transform
+ * costs a resize observer to earn a preview nobody reads the small print of.
+ * The pieces drawn here are the ones that survive the size. Keep the two in
+ * step when the sheet's masthead or type changes, or the card stops looking
+ * like the thing it opens.
  */
-function CertificateFace({ courseTitle, studentName, className = "" }) {
+function CertificateFace({ courseTitle, studentName }) {
   return (
-    <div
-      className={`relative flex flex-col items-center gap-3 rounded-cn-p border border-cn-p-line bg-[linear-gradient(180deg,#fff,#f7f9ff)] text-center before:pointer-events-none before:absolute before:inset-2.5 before:rounded-[10px] before:border-[1.5px] before:border-cn-p-accent-soft before:content-[''] ${className}`}
-    >
-      <img
-        src="/images/coolnerdz-wordmark.png"
-        alt=""
-        aria-hidden="true"
-        width={480}
-        height={115}
-        className="h-[22px] w-auto object-contain"
-      />
-      <span className="text-xs text-cn-p-muted">Certificate of completion</span>
-      <b className="text-base leading-snug font-bold text-cn-p-ink">{courseTitle}</b>
-      {studentName && (
-        <span className="text-xs text-cn-p-muted">{studentName}</span>
-      )}
+    <div className="overflow-hidden rounded-cn-p-sm border border-cn-p-line bg-white">
+      <div className="flex items-center justify-between gap-3 bg-cn-p-accent px-4 py-3">
+        <img
+          src="/images/coolnerdz-wordmark-white.png"
+          alt=""
+          aria-hidden="true"
+          width={480}
+          height={115}
+          className="h-[15px] w-auto object-contain"
+        />
+        <span className="text-[10px] font-bold tracking-[0.16em] text-white uppercase">
+          Certificate
+        </span>
+      </div>
+
+      <div className="px-4 pt-3.5 pb-4">
+        <span className="text-[10px] font-bold tracking-[0.16em] text-cn-p-muted uppercase">
+          Awarded to
+        </span>
+        {studentName && (
+          <b className="mt-1 block truncate text-base leading-tight font-extrabold tracking-[-0.02em] text-cn-p-ink">
+            {studentName}
+          </b>
+        )}
+        <div aria-hidden="true" className="mt-2 h-[2px] w-10 bg-cn-p-accent" />
+        <span className="mt-2.5 line-clamp-2 block text-xs leading-snug font-semibold text-cn-p-ink-2">
+          {courseTitle}
+        </span>
+      </div>
     </div>
   );
 }
@@ -104,7 +124,6 @@ export default function CertificatesTab({ studentName }) {
                 <CertificateFace
                   courseTitle={course.title}
                   studentName={studentName}
-                  className="p-6"
                 />
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">

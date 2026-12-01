@@ -65,6 +65,8 @@ from django.db import IntegrityError, close_old_connections, transaction
 from django.db.models import Max
 from django.utils import timezone
 
+from common.dates import format_date_long
+
 from ai_courses.providers import get_provider
 from ai_courses.providers.base import ProviderError, ProviderTransportError
 from class_sessions import notes_audio, notes_document, notes_prompt, notes_validators
@@ -1536,7 +1538,7 @@ def _email_notes_ready(session, run=None):
         body = (
             f"Hi {name},\n\n"
             f"The notes from \"{session.title}\" — the War Room Live session on "
-            f"{session.scheduled_at:%d %B %Y} — are ready to read.\n\n"
+            f"{format_date_long(session.scheduled_at)} — are ready to read.\n\n"
             f"{attached_line}{where}\n{link}\n\n"
             "They were written automatically from a transcript of the session and "
             "haven't been checked by anyone who was in it, so treat anything "

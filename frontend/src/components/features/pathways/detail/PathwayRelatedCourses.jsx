@@ -68,7 +68,7 @@ export default function PathwayRelatedCourses({ pathway }) {
         {related.map((course) => (
           <Link
             key={course.id}
-            href={`${ROUTES.STORE}/${course.slug}`}
+            href={`${ROUTES.COURSES}/${course.slug}`}
             className="group flex flex-col overflow-hidden rounded-cn-lg border border-cn-rule bg-white no-underline shadow-cn-1 transition-[border-color,box-shadow,transform] duration-200 ease-cn-out hover:-translate-y-1 hover:border-cn-accent-soft hover:shadow-cn-2"
           >
             <figure className="relative m-0 grid aspect-[4/3] place-items-center overflow-hidden bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))]">

@@ -34,7 +34,7 @@ export default function ReviewProgressPanel({ fileName }) {
         <div className="w-12 h-12 rounded-2xl bg-cn-p-warn-bg border border-cn-p-warn-bg text-cn-p-warn flex items-center justify-center">
           <Loader2 className="w-5 h-5 animate-spin" />
         </div>
-        <h3 className="text-lg font-light text-cn-p-ink">Reviewing your media kit</h3>
+        <h3 className="text-lg font-bold text-cn-p-ink">Reviewing your media kit</h3>
         {fileName && <p className="text-xs text-cn-p-ink-2 font-light">{fileName}</p>}
         <p className="text-xs text-cn-p-ink-2 font-light max-w-sm leading-relaxed">
           This usually takes under a minute. You can leave this tab — your review keeps running

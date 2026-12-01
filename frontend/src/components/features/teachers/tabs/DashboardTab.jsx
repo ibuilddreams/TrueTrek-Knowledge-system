@@ -232,8 +232,8 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
       {dashboardStatus === 'succeeded' && !isDashboardEmpty && (
         <>
           {/* Live Student Portal Performance Feedback */}
-          {/*<div id="live-compliance-feedback-panel" className="bg-gradient-to-r from-gold/10 via-gold/5 to-transparent border border-cn-p-soft rounded-2xl p-6 relative overflow-hidden">
-            <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 bg-[radial-gradient(circle_at_right,_var(--tw-gradient-stops))] from-gold to-transparent pointer-events-none" />
+          {/*<div id="live-compliance-feedback-panel" className="bg-gradient-to-r from-cn-p-accent/10 via-cn-p-accent/5 to-transparent border border-cn-p-soft rounded-2xl p-6 relative overflow-hidden">
+            <div className="absolute right-0 top-0 bottom-0 w-1/3 opacity-10 bg-[radial-gradient(circle_at_right,_var(--tw-gradient-stops))] from-cn-p-accent to-transparent pointer-events-none" />
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-1.5">

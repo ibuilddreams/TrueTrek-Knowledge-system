@@ -31,7 +31,7 @@ const TONES = {
     close:
       "absolute top-4 right-4 text-muted hover:text-ink bg-paper/90 p-2 rounded-full shadow-md z-10 border border-line transition",
     badge: "rounded-xl bg-pine text-paper",
-    title: "font-serif font-light text-ink",
+    title: "font-light text-ink",
     eyebrow: "text-[10px] font-sans uppercase tracking-widest font-medium text-muted",
     summary: "rounded-xl border border-line bg-porcelain/80",
     lineLabel: "text-muted truncate",

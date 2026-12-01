@@ -15,6 +15,7 @@ import {
   Loader2,
   Pencil,
   Radio,
+  Repeat,
   Users,
   Video,
 } from "lucide-react";
@@ -41,34 +42,34 @@ import {
 // skins, because both portals show the same class and only one has moved.
 const SKIN = {
   classic: {
-    card: "bg-paper shadow-sm rounded-2xl",
-    border: "border-line",
-    borderLive: "border-clay/40",
-    seam: "from-pine via-moss to-gold",
-    seamLive: "from-clay via-rose to-clay",
-    avatar: "rounded-2xl border bg-gold/12 text-gold border-gold/25",
-    avatarLive: "rounded-2xl border bg-rose/35 text-clay border-clay/25",
-    badge: "px-2 py-0.5 rounded text-[10px] font-mono uppercase tracking-widest border",
-    badgeAlert: "bg-rose/35 text-clay border-clay/25",
-    badgeNote: "bg-gold/12 text-gold border-gold/25",
+    card: "bg-cn-p-card shadow-cn-p rounded-cn-p",
+    border: "border-cn-p-line",
+    borderLive: "border-cn-p-bad/40",
+    seam: "from-cn-p-accent via-cn-p-accent-hover to-cn-p-accent-soft",
+    seamLive: "from-cn-p-bad via-cn-p-bad/70 to-cn-p-bad",
+    avatar: "rounded-2xl border bg-cn-p-soft text-cn-p-accent border-cn-p-accent/25",
+    avatarLive: "rounded-2xl border bg-cn-p-bad-bg text-cn-p-bad border-cn-p-bad/25",
+    badge: "px-2 py-0.5 rounded text-[10px] uppercase tracking-widest border",
+    badgeAlert: "bg-cn-p-bad-bg text-cn-p-bad border-cn-p-bad/25",
+    badgeNote: "bg-cn-p-soft text-cn-p-accent border-cn-p-accent/25",
     stateTone: CLASS_STATE_TONE,
-    title: "text-base font-serif font-bold text-ink leading-snug",
-    meta: "text-[11px] font-mono uppercase tracking-wider text-muted",
-    body: "text-xs text-muted font-light",
-    small: "text-[11px] text-muted font-light",
-    danger: "text-xs text-clay font-light",
-    rule: "border-line",
-    bullet: "bg-gold",
+    title: "text-base font-bold text-cn-p-ink leading-snug",
+    meta: "text-[11px] uppercase tracking-wider text-cn-p-muted",
+    body: "text-xs text-cn-p-muted font-light",
+    small: "text-[11px] text-cn-p-muted font-light",
+    danger: "text-xs text-cn-p-bad font-light",
+    rule: "border-cn-p-line",
+    bullet: "bg-cn-p-accent",
     btnSec:
-      "px-4 py-2 rounded-xl border border-line hover:bg-porcelain text-ink font-bold font-mono text-[11px] uppercase tracking-wider shadow-sm focus-visible:ring-gold",
+      "px-4 py-2 rounded-xl border border-cn-p-line hover:bg-cn-p-page text-cn-p-ink font-bold text-[11px] uppercase tracking-wider shadow-sm focus-visible:ring-cn-p-accent",
     btnIcon:
-      "w-9 h-9 rounded-xl border border-line hover:bg-porcelain text-ink shadow-sm focus-visible:ring-gold",
+      "w-9 h-9 rounded-xl border border-cn-p-line hover:bg-cn-p-page text-cn-p-ink shadow-sm focus-visible:ring-cn-p-accent",
     btnPri:
-      "px-4 py-2 rounded-xl bg-gold hover:bg-gold/85 text-ink font-bold font-mono text-[11px] uppercase tracking-wider shadow-sm focus-visible:ring-gold",
+      "px-4 py-2 rounded-xl bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold text-[11px] uppercase tracking-wider shadow-sm focus-visible:ring-cn-p-accent",
     btnQuiet:
-      "px-3 py-1.5 rounded-lg border border-line text-[11px] font-mono uppercase tracking-wider text-muted hover:text-ink hover:bg-porcelain",
+      "px-3 py-1.5 rounded-lg border border-cn-p-line text-[11px] uppercase tracking-wider text-cn-p-muted hover:text-cn-p-ink hover:bg-cn-p-page",
     btnDanger:
-      "px-3 py-1.5 rounded-lg border border-clay/30 text-[11px] font-mono uppercase tracking-wider text-clay hover:bg-rose/20",
+      "px-3 py-1.5 rounded-lg border border-cn-p-bad/30 text-[11px] uppercase tracking-wider text-cn-p-bad hover:bg-cn-p-bad-bg",
   },
   cobalt: {
     card: "bg-cn-p-card rounded-cn-p",
@@ -288,6 +289,22 @@ export default function ClassSessionCard({
           <Clock className="w-3 h-3" />
           {session.duration_minutes} min
         </span>
+        {/* A class scheduled as part of a repeat says so, because the teacher
+            about to edit or cancel it needs to know there are others — the
+            cadence alone on the line, with the whole sentence (and the date
+            the series runs to) on hover, since it is longer than this row. */}
+        {session.recurrence_summary && (
+          <span
+            className="inline-flex items-center gap-1.5"
+            title={session.recurrence_summary}
+          >
+            <Repeat className="w-3 h-3" />
+            {session.recurrence_summary.split(" · ")[0]}
+            {session.is_host && session.series_size > 1
+              ? ` · ${session.series_size} to come`
+              : ""}
+          </span>
+        )}
         {!session.is_host && session.teacher_name && (
           <span className="inline-flex items-center gap-1.5">
             <GraduationCap className="w-3 h-3" />

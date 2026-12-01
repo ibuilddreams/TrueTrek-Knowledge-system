@@ -35,7 +35,7 @@ export default function SkillsTagInput({ values, onChange, disabled = false, err
   return (
     <div>
       <div
-        className={`flex flex-wrap items-center gap-2 px-3 py-2.5 bg-cn-p-page border rounded-xl transition focus-within:border-cn-p-accent focus-within:bg-cn-p-card ${ error ? "border-red-400" : "border-cn-p-line" } ${disabled ? "opacity-60" : ""}`}
+        className={`flex flex-wrap items-center gap-2 px-3 py-2.5 bg-cn-p-page border rounded-xl transition focus-within:border-cn-p-accent focus-within:bg-cn-p-card ${ error ? "border-cn-p-bad" : "border-cn-p-line" } ${disabled ? "opacity-60" : ""}`}
       >
         {values.map((skill) => (
           <span
@@ -70,7 +70,7 @@ export default function SkillsTagInput({ values, onChange, disabled = false, err
       <p className="mt-1.5 text-[11px] text-cn-p-ink-2">
         Press Enter or comma to add. Up to {MAX_SKILLS} skills.
       </p>
-      {error && <p className="text-[11px] text-red-600 mt-1">{error}</p>}
+      {error && <p className="text-xs text-cn-p-bad mt-1">{error}</p>}
     </div>
   );
 }

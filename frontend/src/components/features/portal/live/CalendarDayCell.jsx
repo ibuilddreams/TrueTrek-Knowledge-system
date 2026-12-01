@@ -1,6 +1,7 @@
 "use client";
 
 import { formatSessionTime, LIVE_STATE_DOT } from "./sessionUtils";
+import { formatDayHeading } from "./calendarUtils";
 
 // Two chips is what fits a cell without the row growing taller than the rest
 // of the month; anything past that is rolled into a "+N more" line and read in
@@ -30,11 +31,9 @@ export default function CalendarDayCell({
       onClick={() => onSelect?.(date)}
       aria-pressed={isSelected}
       aria-current={isToday ? "date" : undefined}
-      aria-label={`${date.toLocaleDateString(undefined, {
-        weekday: "long",
-        month: "long",
-        day: "numeric",
-      })} — ${summary}`}
+      // `date` is a day marker, so its heading is read off its own digits
+      // (`calendarUtils.formatDayHeading`) rather than re-converted.
+      aria-label={`${formatDayHeading(date)} — ${summary}`}
       className={`relative flex flex-col items-stretch gap-1 min-h-[62px] md:min-h-[92px] p-1.5 md:p-2 rounded-xl border text-left transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent focus-visible:ring-offset-1 ${
         isSelected
           ? "border-cn-p-accent-soft bg-cn-p-accent/[0.07] ring-1 ring-cn-p-accent/25"

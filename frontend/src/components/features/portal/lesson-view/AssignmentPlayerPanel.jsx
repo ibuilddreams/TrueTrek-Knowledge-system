@@ -14,16 +14,10 @@ import {
 } from "../shell/PortalUI";
 import AssignmentSubmissionForm from "../course-detail/AssignmentSubmissionForm";
 import AssignmentSubmissionStatus from "../course-detail/AssignmentSubmissionStatus";
+import { formatDateLong } from "@/lib/datetime";
 
 function formatDue(value) {
-  if (!value) return "No due date";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "No due date";
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDateLong(value) || "No due date";
 }
 
 export default function AssignmentPlayerPanel({

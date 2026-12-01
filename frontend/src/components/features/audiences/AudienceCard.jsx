@@ -99,7 +99,7 @@ export default function AudienceCard({
           <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/20 bg-white/12 text-paper backdrop-blur-md">
             <Icon className="h-5 w-5" />
           </span>
-          <h4 className="mb-3 font-serif text-2xl font-light leading-[1.05] tracking-tight text-paper lg:text-3xl">
+          <h4 className="mb-3 text-2xl font-bold leading-[1.05] tracking-tight text-paper lg:text-3xl">
             {profile.title}
           </h4>
           <p className="text-sm leading-relaxed text-paper/75">{profile.description}</p>
@@ -160,7 +160,7 @@ export default function AudienceCard({
           >
             <Icon className="h-4.5 w-4.5" />
           </span>
-          <h4 className="font-serif text-lg font-light leading-[1.1] tracking-tight text-ink">
+          <h4 className="text-lg font-bold leading-[1.1] tracking-tight text-ink">
             {profile.title}
           </h4>
         </div>

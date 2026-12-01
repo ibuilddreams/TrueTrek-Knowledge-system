@@ -16,12 +16,14 @@ import {
   Video,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 import StatusBadge from "@/components/ui/StatusBadge";
 import Loader from "@/components/ui/Loader";
 import EmptyState from "@/components/ui/EmptyState";
 import { getCourseById } from "@/services/coursesService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatDate } from "@/lib/adminFormatters";
+import { introVideoCopy } from "@/lib/courseDeliveryMode";
 import { toastError } from "@/lib/toast";
 
 const CONTENT_TYPE_ICONS = {
@@ -256,6 +258,25 @@ export default function CourseDetailModal({ isOpen, onClose, courseId }) {
                 {course.tags?.length ? course.tags.map((tag) => tag.name).join(", ") : "—"}
               </p>
             </div>
+            <div>
+              <p className="text-[11px] text-cn-p-ink-2 mb-1">Course type</p>
+              <DeliveryModeBadge tone="cobalt" mode={course.delivery_mode} />
+            </div>
+            {course.intro_video_url && (
+              <div className="min-w-0">
+                <p className="text-[11px] text-cn-p-ink-2 mb-1">
+                  {introVideoCopy(course.delivery_mode)?.label || "Intro video"}
+                </p>
+                <a
+                  href={course.intro_video_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="block truncate font-semibold text-cn-p-accent hover:underline"
+                >
+                  {course.intro_video_url}
+                </a>
+              </div>
+            )}
           </div>
           <div>
             <p className="text-[11px] text-cn-p-ink-2 mb-2">Instructors</p>

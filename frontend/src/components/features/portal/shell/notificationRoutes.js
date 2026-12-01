@@ -17,9 +17,14 @@ const DESTINATIONS = {
   [AUTH_ROLES.STUDENT]: {
     class_session: { slug: "live-classes" },
     live_session: { slug: "warroom-live" },
+    // A confirmation, a decline or a cancellation of a meeting they booked.
+    // Both sides land on their own "Ask an advisor" screen, which is where
+    // the meeting cards and the Join button live.
+    advisor_meeting: { slug: "advisor" },
   },
   [AUTH_ROLES.FACULTY]: {
     class_session: { slug: "classes" },
+    advisor_meeting: { slug: "advisor" },
     // The applicant's own decision. `TeacherApplicationBanner` rides above
     // every portal screen and is what explains it, so the dashboard is where
     // it reads best — there is no application screen left to open once a

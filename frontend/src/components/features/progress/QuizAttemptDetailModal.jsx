@@ -86,7 +86,7 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
       {detailQuery.isLoading && <p className={skin("text-sm text-stone-400")}>Loading...</p>}
       {data && (
         <div className="space-y-4">
-          <div className={skin("flex items-center gap-3 text-sm font-mono flex-wrap")}>
+          <div className={skin("flex items-center gap-3 text-sm flex-wrap")}>
             <StatusBadge status={data.status} size="lg" />
             <span
               className={skin(`font-bold ${data.is_passed ? "text-emerald-700" : "text-rose-600"}`)}
@@ -108,7 +108,7 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                   <p className={skin("text-sm font-semibold text-stone-800")}>
                     {index + 1}. {question.text}
                   </p>
-                  <span className={skin("text-[11px] font-mono uppercase text-stone-400 shrink-0")}>
+                  <span className={skin("text-[11px] uppercase text-stone-400 shrink-0")}>
                     {question.marks} marks
                   </span>
                 </div>
@@ -127,7 +127,7 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                         className="flex flex-col sm:flex-row sm:items-end gap-2"
                       >
                         <div className="flex-1">
-                          <label className={skin("text-[11px] font-mono uppercase text-stone-450 block mb-1")}>
+                          <label className={skin("text-[11px] uppercase text-stone-450 block mb-1")}>
                             Marks (of {question.marks})
                           </label>
                           <input
@@ -137,32 +137,32 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                             value={marksAwarded}
                             onChange={(event) => setMarksAwarded(event.target.value)}
                             required
-                            className={skin("w-full px-3 py-2 bg-stone-50 border border-stone-200 focus:border-amber-600 focus:bg-white focus:outline-none rounded-lg text-sm font-mono transition")}
+                            className={skin("w-full px-3 py-2 bg-stone-50 border border-stone-200 focus:border-amber-600 focus:bg-white focus:outline-none rounded-lg text-sm transition")}
                           />
                         </div>
                         <div className="flex-1">
-                          <label className={skin("text-[11px] font-mono uppercase text-stone-450 block mb-1")}>
+                          <label className={skin("text-[11px] uppercase text-stone-450 block mb-1")}>
                             Feedback
                           </label>
                           <input
                             type="text"
                             value={answerFeedback}
                             onChange={(event) => setAnswerFeedback(event.target.value)}
-                            className={skin("w-full px-3 py-2 bg-stone-50 border border-stone-200 focus:border-amber-600 focus:bg-white focus:outline-none rounded-lg text-sm font-mono transition")}
+                            className={skin("w-full px-3 py-2 bg-stone-50 border border-stone-200 focus:border-amber-600 focus:bg-white focus:outline-none rounded-lg text-sm transition")}
                           />
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           <button
                             type="submit"
                             disabled={gradeAnswerMutation.isPending}
-                            className={skin("px-3 py-2 bg-stone-900 hover:bg-stone-800 disabled:opacity-60 text-white text-[11px] font-mono font-semibold uppercase tracking-wider rounded-lg transition cursor-pointer")}
+                            className={skin("px-3 py-2 bg-stone-900 hover:bg-stone-800 disabled:opacity-60 text-white text-[11px] font-semibold uppercase tracking-wider rounded-lg transition cursor-pointer")}
                           >
                             {gradeAnswerMutation.isPending ? "Saving..." : "Save"}
                           </button>
                           <button
                             type="button"
                             onClick={() => setGradingAnswerId(null)}
-                            className={skin("px-3 py-2 text-[11px] font-mono uppercase tracking-wider text-stone-500 hover:text-stone-700 transition cursor-pointer")}
+                            className={skin("px-3 py-2 text-[11px] uppercase tracking-wider text-stone-500 hover:text-stone-700 transition cursor-pointer")}
                           >
                             Cancel
                           </button>
@@ -171,7 +171,7 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                     ) : (
                       <div className="flex items-center justify-between">
                         <span
-                          className={skin(`text-[11px] font-mono uppercase tracking-wider ${
+                          className={skin(`text-[11px] uppercase tracking-wider ${
                             question.grading_status === "PENDING_GRADING"
                               ? "text-amber-700"
                               : "text-emerald-700"
@@ -189,7 +189,7 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                                 type="button"
                                 onClick={() => retryAiMutation.mutate(question.answer_id)}
                                 disabled={retryingAnswerId === question.answer_id}
-                                className={skin("text-xs font-mono font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-50 transition cursor-pointer")}
+                                className={skin("text-xs font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-50 transition cursor-pointer")}
                               >
                                 {retryingAnswerId === question.answer_id ? "Retrying…" : "Retry with AI"}
                               </button>
@@ -201,13 +201,13 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                                 setMarksAwarded(question.marks_awarded ?? "");
                                 setAnswerFeedback(question.feedback || "");
                               }}
-                              className={skin("text-xs font-mono font-semibold text-amber-700 hover:text-amber-900 transition cursor-pointer")}
+                              className={skin("text-xs font-semibold text-amber-700 hover:text-amber-900 transition cursor-pointer")}
                             >
                               {question.marks_awarded !== null ? "Edit Grade" : "Grade"}
                             </button>
                           </div>
                         ) : (
-                          <span className={skin("text-[11px] font-mono text-stone-300")}>No answer recorded</span>
+                          <span className={skin("text-[11px] text-stone-300")}>No answer recorded</span>
                         )}
                       </div>
                     )}
@@ -231,7 +231,7 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
                         )}
                         <span className="flex-1">{choice.text}</span>
                         {choice.is_selected && (
-                          <span className={skin("text-[10px] font-mono uppercase tracking-wider shrink-0")}>
+                          <span className={skin("text-[10px] uppercase tracking-wider shrink-0")}>
                             Selected
                           </span>
                         )}

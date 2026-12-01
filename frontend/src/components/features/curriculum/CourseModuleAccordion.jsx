@@ -36,7 +36,7 @@ function LessonRow({ lesson }) {
         <span className="block text-[12.5px] font-medium truncate text-stone-700">
           {lesson.title}
         </span>
-        <span className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-stone-400 mt-0.5">
+        <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-stone-400 mt-0.5">
           <span>{meta.label}</span>
           {lesson.duration_minutes ? (
             <>
@@ -70,17 +70,17 @@ function ModuleRow({ module, isExpanded, onToggle }) {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-mono uppercase tracking-wider text-stone-400">
+            <p className="text-[10px] uppercase tracking-wider text-stone-400">
               Module {module.order}
             </p>
-            <h5 className="font-serif font-bold mt-0.5 truncate text-stone-900">
+            <h5 className="font-bold mt-0.5 truncate text-stone-900">
               {module.title}
             </h5>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             {showProgress && (
               <span
-                className={`text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-1 rounded-lg border ${
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg border ${
                   module.is_completed
                     ? "bg-emerald-50 text-emerald-700 border-emerald-100"
                     : "bg-stone-50 text-stone-500 border-stone-200"
@@ -104,7 +104,7 @@ function ModuleRow({ module, isExpanded, onToggle }) {
           </p>
         ) : null}
 
-        <p className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-stone-400">
+        <p className="flex items-center gap-1 text-[10px] uppercase tracking-wider text-stone-400">
           <BookOpen className="w-3 h-3" />
           {lessons.length} {lessons.length === 1 ? "lesson" : "lessons"}
         </p>

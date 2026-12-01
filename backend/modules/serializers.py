@@ -29,6 +29,7 @@ class ModuleSerializer(serializers.ModelSerializer):
             "course",
             "title",
             "description",
+            "overview_video_url",
             "order",
             "lessons_count",
             "total_duration_minutes",
@@ -82,7 +83,7 @@ class ModuleWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Module
-        fields = ["id", "course", "title", "description", "order"]
+        fields = ["id", "course", "title", "description", "overview_video_url", "order"]
         read_only_fields = ["id"]
 
 

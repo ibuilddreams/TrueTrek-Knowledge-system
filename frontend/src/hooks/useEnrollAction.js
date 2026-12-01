@@ -55,7 +55,9 @@ export function useEnrollAction() {
       onClose={() => setIsOpen(false)}
       // The course page is where they came from, so that is where signing up
       // should return them.
-      nextPath={course?.slug ? `${ROUTES.STORE}/${course.slug}` : ROUTES.STORE}
+      nextPath={
+        course?.slug ? `${ROUTES.COURSES}/${course.slug}` : ROUTES.CURRICULUM
+      }
       context={
         course && {
           icon: BookOpen,

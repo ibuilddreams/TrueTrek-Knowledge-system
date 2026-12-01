@@ -4,7 +4,7 @@ export default function PresetPromptPills({
   idPrefix,
   prompts,
   onSelect,
-  className = "bg-ink hover:bg-pine border border-white/15 text-paper/80 rounded px-2.5 py-1 text-[10px] font-mono uppercase tracking-wide shrink-0 cursor-pointer",
+  className = "bg-ink hover:bg-pine border border-white/15 text-paper/80 rounded px-2.5 py-1 text-[10px] uppercase tracking-wide shrink-0 cursor-pointer",
 }) {
   return (
     <>

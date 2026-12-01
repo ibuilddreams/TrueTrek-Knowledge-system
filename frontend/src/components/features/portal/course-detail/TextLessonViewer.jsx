@@ -60,12 +60,12 @@ function buildComponents() {
       </div>
     ),
     code: ({ children }) => (
-      <code className="rounded border border-cn-p-line bg-cn-p-page px-1.5 py-0.5 font-mono text-sm text-cn-p-soft-ink">
+      <code className="rounded border border-cn-p-line bg-cn-p-page px-1.5 py-0.5 text-sm text-cn-p-soft-ink">
         {children}
       </code>
     ),
     pre: ({ children }) => (
-      <pre className="mt-3 overflow-x-auto rounded-cn-p-sm border border-cn-p-line bg-cn-p-page p-3 font-mono text-sm">
+      <pre className="mt-3 overflow-x-auto rounded-cn-p-sm border border-cn-p-line bg-cn-p-page p-3 text-sm">
         {children}
       </pre>
     ),

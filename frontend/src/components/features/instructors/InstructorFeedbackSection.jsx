@@ -5,7 +5,7 @@ import { Star } from "lucide-react";
 import { getInstructorFeedback } from "@/services/instructorsService";
 import { pluralize } from "@/lib/courseOutline";
 import CourseSuggestionCarousel from "@/components/ui/CourseSuggestionCarousel";
-import CourseSectionHeading from "@/components/features/store/detail/CourseSectionHeading";
+import CourseSectionHeading from "@/components/features/courses/detail/CourseSectionHeading";
 import InstructorFeedbackCard from "./InstructorFeedbackCard";
 import InstructorFeedbackForm from "./InstructorFeedbackForm";
 

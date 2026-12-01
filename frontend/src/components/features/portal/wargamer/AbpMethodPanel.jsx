@@ -18,7 +18,7 @@ export default function AbpMethodPanel({ onBack, onContinue }) {
         <span className="text-[10px] font-semibold text-cn-p-ink-2">
           The foundational framework
         </span>
-        <h2 className="text-xl font-light text-cn-p-ink mt-1">The A.B.P. Method</h2>
+        <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink mt-1">The A.B.P. Method</h2>
         <p className="text-sm text-cn-p-ink-2 font-light mt-2 leading-relaxed max-w-2xl">
           Three moves, always in this order. Acknowledge first so the no doesn&apos;t land cold,
           state the boundary against something you already do, then give them somewhere else to
@@ -88,7 +88,7 @@ export default function AbpMethodPanel({ onBack, onContinue }) {
         <button
           type="button"
           onClick={onContinue}
-          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs  rounded-xl shadow-sm transition cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs rounded-xl shadow-sm transition cursor-pointer"
         >
           Choose a situation
           <ArrowRight className="w-4 h-4" />

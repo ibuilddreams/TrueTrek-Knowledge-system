@@ -34,7 +34,7 @@ export default function BrandScoreGauge({ score = 0, verdict, caption = "Sponsor
             r={RADIUS}
             fill="none"
             strokeWidth="9"
-            className="stroke-porcelain"
+            className="stroke-cn-p-track"
           />
           <circle
             cx="60"
@@ -51,7 +51,7 @@ export default function BrandScoreGauge({ score = 0, verdict, caption = "Sponsor
         </svg>
 
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className={`text-4xl font-light tracking-tight ${band.label}`}>
+          <span className={`text-4xl tracking-tight ${band.label}`}>
             {safeScore}
           </span>
           <span className="text-[10px] font-semibold text-cn-p-ink-2">

@@ -12,7 +12,7 @@ export default function SearchBar({
   className = "w-full sm:max-w-xs",
   // Fill + type treatment. The default is the data-table look; toolbars that
   // sit beside FilterSelect pass the matching paper/sans treatment.
-  inputClassName = "bg-porcelain font-mono focus:bg-paper",
+  inputClassName = "bg-porcelain focus:bg-paper",
   // "cobalt" renders the portal design's `.search` field instead; the default
   // is unchanged for the admin portal and the public site.
   tone = "porcelain",

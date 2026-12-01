@@ -14,6 +14,7 @@ import {
   groupSessionsByDay,
   isSameMonth,
   startOfMonth,
+  todayMarker,
   toDayKey,
   WEEKDAY_LABELS,
 } from "./calendarUtils";
@@ -38,8 +39,10 @@ export default function SessionCalendar({
   onOpenDetail,
   isBusy = false,
 }) {
-  const [monthCursor, setMonthCursor] = useState(() => startOfMonth(new Date()));
-  const [selectedDate, setSelectedDate] = useState(() => new Date());
+  // Both hold *day markers* on the programme's calendar, never instants —
+  // see `calendarUtils.dayMarker` for why the distinction matters.
+  const [monthCursor, setMonthCursor] = useState(() => startOfMonth(todayMarker()));
+  const [selectedDate, setSelectedDate] = useState(() => todayMarker());
 
   // The sessions arrive after the first render, so the month the calendar
   // opens on is corrected once — and only once, or every background refetch
@@ -59,7 +62,7 @@ export default function SessionCalendar({
   const sessionsByDay = useMemo(() => groupSessionsByDay(sessions), [sessions]);
   const weeks = useMemo(() => buildMonthWeeks(monthCursor), [monthCursor]);
 
-  const today = new Date();
+  const today = todayMarker();
   const todayKey = toDayKey(today);
   const selectedKey = toDayKey(selectedDate);
   const selectedSessions = sessionsByDay.get(selectedKey) || [];
@@ -72,7 +75,7 @@ export default function SessionCalendar({
   };
 
   const goToToday = () => {
-    const now = new Date();
+    const now = todayMarker();
     setSelectedDate(now);
     setMonthCursor(startOfMonth(now));
   };
@@ -97,7 +100,7 @@ export default function SessionCalendar({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs  rounded-lg transition cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold tabular-nums text-xs rounded-lg transition cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
           Retry
@@ -111,7 +114,7 @@ export default function SessionCalendar({
       <div className="relative bg-cn-p-card border border-cn-p-line rounded-2xl shadow-sm p-5 overflow-hidden">
 
         <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-          <h3 className="text-lg font-light text-cn-p-ink">
+          <h3 className="text-lg font-bold text-cn-p-ink">
             {formatMonthLabel(monthCursor)}
           </h3>
 
@@ -119,7 +122,7 @@ export default function SessionCalendar({
             <button
               type="button"
               onClick={goToToday}
-              className="px-3 py-1.5 text-[11px] tabular-nums font-semibold  rounded-lg border border-cn-p-line text-cn-p-ink-2 hover:text-cn-p-ink hover:bg-cn-p-page transition cursor-pointer"
+              className="px-3 py-1.5 text-[11px] tabular-nums font-semibold rounded-lg border border-cn-p-line text-cn-p-ink-2 hover:text-cn-p-ink hover:bg-cn-p-page transition cursor-pointer"
             >
               Today
             </button>

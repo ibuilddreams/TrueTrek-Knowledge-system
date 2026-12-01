@@ -27,7 +27,7 @@ export default function AudiencesIndex() {
             <Compass className="h-3.5 w-3.5" />
             Who We Serve
           </span>
-          <h1 className="font-serif text-4xl font-light leading-[0.92] tracking-tight text-paper md:text-5xl">
+          <h1 className="text-4xl font-extrabold leading-[0.92] tracking-tight text-paper md:text-5xl">
             Start With Your Profile
           </h1>
           <p className="max-w-2xl text-sm font-light leading-relaxed text-paper/75 md:text-base">
@@ -57,10 +57,10 @@ export default function AudiencesIndex() {
           </Link>{" "}
           or{" "}
           <Link
-            href={ROUTES.STORE}
+            href={ROUTES.CURRICULUM}
             className="font-medium text-moss underline underline-offset-4 transition hover:text-pine"
           >
-            browse the full course store
+            browse the full course catalog
           </Link>
           .
         </p>

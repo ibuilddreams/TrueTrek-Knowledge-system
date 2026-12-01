@@ -65,10 +65,10 @@ function ToolbarAction({ onClick, disabled = false, danger = false, label, child
       disabled={disabled}
       title={label}
       aria-label={label}
-      className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gold disabled:opacity-30 disabled:cursor-not-allowed ${
+      className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent disabled:opacity-30 disabled:cursor-not-allowed ${
         danger
-          ? "text-rose hover:bg-clay/30"
-          : "text-paper/70 hover:bg-paper/10 hover:text-paper"
+          ? "text-red-200 hover:bg-cn-p-bad/30"
+          : "text-white/70 hover:bg-white/10 hover:text-white"
       }`}
     >
       {children}
@@ -98,7 +98,7 @@ export default function WhiteboardToolbar({
     // classroom has plenty of and keeps every control one click away instead
     // of behind a scroll. `content-start` packs the columns to the top edge
     // rather than spreading them down the rail.
-    <div className="flex flex-row lg:flex-col flex-wrap content-start justify-center lg:justify-start items-center gap-1.5 p-2 rounded-2xl bg-ink/60 border border-paper/10 max-h-full shrink-0">
+    <div className="flex flex-row lg:flex-col flex-wrap content-start justify-center lg:justify-start items-center gap-1.5 p-2 rounded-2xl bg-cn-p-ink/60 border border-white/10 max-h-full shrink-0">
       {TOOLS.map(({ id, icon: Icon, label }) => (
         <button
           key={id}
@@ -107,17 +107,17 @@ export default function WhiteboardToolbar({
           title={label}
           aria-label={label}
           aria-pressed={tool === id}
-          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
+          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent ${
             tool === id
-              ? "bg-gold text-ink"
-              : "text-paper/70 hover:bg-paper/10 hover:text-paper"
+              ? "bg-cn-p-accent text-white"
+              : "text-white/70 hover:bg-white/10 hover:text-white"
           }`}
         >
           <Icon className="w-4 h-4" />
         </button>
       ))}
 
-      <span className="w-px h-6 lg:w-9 lg:h-px bg-paper/15 shrink-0" aria-hidden="true" />
+      <span className="w-px h-6 lg:w-9 lg:h-px bg-white/15 shrink-0" aria-hidden="true" />
 
       {PEN_COLOURS.map(({ hex, label }) => (
         <button
@@ -127,18 +127,18 @@ export default function WhiteboardToolbar({
           title={label}
           aria-label={`${label} pen`}
           aria-pressed={strokeColor === hex}
-          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
-            strokeColor === hex ? "bg-paper/20" : "hover:bg-paper/10"
+          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent ${
+            strokeColor === hex ? "bg-white/20" : "hover:bg-white/10"
           }`}
         >
           <span
-            className="w-4 h-4 rounded-full border border-paper/40"
+            className="w-4 h-4 rounded-full border border-white/40"
             style={{ backgroundColor: hex }}
           />
         </button>
       ))}
 
-      <span className="w-px h-6 lg:w-9 lg:h-px bg-paper/15 shrink-0" aria-hidden="true" />
+      <span className="w-px h-6 lg:w-9 lg:h-px bg-white/15 shrink-0" aria-hidden="true" />
 
       {WIDTHS.map(({ value, label }) => (
         <button
@@ -148,12 +148,12 @@ export default function WhiteboardToolbar({
           title={`${label} stroke`}
           aria-label={`${label} stroke`}
           aria-pressed={strokeWidth === value}
-          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-gold ${
-            strokeWidth === value ? "bg-paper/20" : "hover:bg-paper/10"
+          className={`w-9 h-9 shrink-0 rounded-xl flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cn-p-accent ${
+            strokeWidth === value ? "bg-white/20" : "hover:bg-white/10"
           }`}
         >
           <span
-            className="rounded-full bg-paper"
+            className="rounded-full bg-white"
             // Scaled down from the real stroke width so the thickest swatch
             // still fits the button; the ordering is what the button conveys.
             style={{ width: `${4 + value}px`, height: `${4 + value}px` }}
@@ -161,7 +161,7 @@ export default function WhiteboardToolbar({
         </button>
       ))}
 
-      <span className="w-px h-6 lg:w-9 lg:h-px bg-paper/15 shrink-0" aria-hidden="true" />
+      <span className="w-px h-6 lg:w-9 lg:h-px bg-white/15 shrink-0" aria-hidden="true" />
 
       <ToolbarAction onClick={onUndo} disabled={!canUndo} label="Undo">
         <Undo2 className="w-4 h-4" />

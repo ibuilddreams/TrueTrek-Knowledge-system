@@ -13,6 +13,12 @@ import {
   X,
 } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import DateTimePicker from "@/components/ui/DateTimePicker";
+import {
+  APP_TIME_ZONE_LABEL,
+  dateTimeInputValueToIso,
+  toDateTimeInputValue,
+} from "@/lib/datetime";
 import AiSuggestionsPanel from "@/components/ui/AiSuggestionsPanel";
 import AssignmentAttachmentsModal from "@/components/features/admin/AssignmentAttachmentsModal";
 import {
@@ -84,20 +90,17 @@ const LABEL_CLASS =
 
 const ERROR_CLASS = "text-[11px] text-cn-p-bad mt-1";
 
+// The two converters these forms used to carry a copy of each are now one
+// pair in `lib/datetime.js`, and they no longer read the browser's clock: a
+// deadline is the same instant for everybody, so it is set and shown on the
+// programme's own timezone. `empty` is what each form's payload wants for an
+// unset value, which is the only thing that ever differed between the copies.
 function toDatetimeLocalValue(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (value) => String(value).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+  return toDateTimeInputValue(isoString);
 }
 
 function toIsoString(datetimeLocalValue) {
-  if (!datetimeLocalValue) return "";
-  const date = new Date(datetimeLocalValue);
-  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
+  return dateTimeInputValueToIso(datetimeLocalValue) ?? "";
 }
 
 function formatFileSize(bytes) {
@@ -310,6 +313,13 @@ export default function AddAssignmentModal({
       event.target.type === "checkbox"
         ? event.target.checked
         : event.target.value;
+    setForm((prev) => ({ ...prev, [field]: value }));
+    setFieldErrors((prev) => ({ ...prev, [field]: null }));
+  };
+
+  // The same as `updateField`, for a control that hands back a value rather
+  // than a DOM event — `DateTimePicker` is the only one so far.
+  const setFieldValue = (field, value) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setFieldErrors((prev) => ({ ...prev, [field]: null }));
   };
@@ -541,13 +551,13 @@ export default function AddAssignmentModal({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className={LABEL_CLASS}>Due Date</label>
-            <input
-              type="datetime-local"
+            <DateTimePicker
+              tone="cobalt"
+              label="Due Date"
               value={form.due_date}
-              onChange={updateField("due_date")}
+              onChange={(value) => setFieldValue("due_date", value)}
               disabled={isSubmitting}
-              className={FIELD_CLASS}
+              hint={`${APP_TIME_ZONE_LABEL} — the same deadline for every student`}
             />
             {fieldErrors.due_date && (
               <p className={ERROR_CLASS}>{fieldErrors.due_date}</p>
@@ -763,8 +773,8 @@ export default function AddAssignmentModal({
               <p
                 className={
                   marksSumMismatch
-                    ? "mt-1.5 text-xs  tracking-wider text-cn-p-accent font-semibold"
-                    : "mt-1.5 text-xs  tracking-wider text-cn-p-ink-2 grading-callout-hint"
+                    ? "mt-1.5 text-xs tracking-wider text-cn-p-accent font-semibold"
+                    : "mt-1.5 text-xs tracking-wider text-cn-p-ink-2 grading-callout-hint"
                 }
               >
                 {itemNoun} marks total: {criteriaMarksSum} /{" "}

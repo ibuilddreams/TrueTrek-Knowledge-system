@@ -6,9 +6,10 @@ import { Check, Layers, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { createModule, updateModule } from "@/services/modulesService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
+import { isIframeEmbedCode, normalizePastedVideoInput } from "@/lib/videoEmbed";
 import { toastError, toastSuccess } from "@/lib/toast";
 
-const INITIAL_FORM = { title: "", description: "", order: "1" };
+const INITIAL_FORM = { title: "", description: "", overview_video_url: "", order: "1" };
 
 const FIELD_CLASS =
   "w-full px-3 py-3 bg-cn-p-card border border-cn-p-line-2 focus:border-cn-p-accent focus:outline-none rounded-cn-p-sm text-sm text-cn-p-ink placeholder:text-cn-p-muted transition disabled:opacity-60";
@@ -62,6 +63,7 @@ export default function TeacherModuleFormModal({
       setForm({
         title: editingModule.title || "",
         description: editingModule.description || "",
+        overview_video_url: editingModule.overview_video_url || "",
         order: String(editingModule.order ?? 1),
       });
     } else {
@@ -80,6 +82,14 @@ export default function TeacherModuleFormModal({
     setFieldErrors((prev) => ({ ...prev, [field]: null }));
   };
 
+  // Paste a whole <iframe> and we keep the link out of it, exactly as the
+  // lesson form does.
+  const handleOverviewVideoChange = (event) => {
+    const value = normalizePastedVideoInput(event.target.value);
+    setForm((prev) => ({ ...prev, overview_video_url: value }));
+    setFieldErrors((prev) => ({ ...prev, overview_video_url: null }));
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
 
@@ -93,6 +103,12 @@ export default function TeacherModuleFormModal({
       errors.order = "Order must be 1, 2, 3... only.";
     }
 
+    const overviewVideoUrl = form.overview_video_url.trim();
+    if (isIframeEmbedCode(overviewVideoUrl)) {
+      errors.overview_video_url =
+        "Couldn't read a video link from that embed code. Please check it and try again.";
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
@@ -102,6 +118,8 @@ export default function TeacherModuleFormModal({
       course: courseId,
       title,
       description: form.description.trim(),
+      // Always sent (even empty) so editing can clear it.
+      overview_video_url: overviewVideoUrl,
       order,
     };
 
@@ -154,6 +172,26 @@ export default function TeacherModuleFormModal({
             className={`${FIELD_CLASS} resize-none`}
           />
           {fieldErrors.description && <p className={ERROR_CLASS}>{fieldErrors.description}</p>}
+        </div>
+
+        <div>
+          <label className={LABEL_CLASS}>Overview video (optional)</label>
+          <input
+            type="text"
+            value={form.overview_video_url}
+            onChange={handleOverviewVideoChange}
+            disabled={isSubmitting}
+            placeholder="Paste a video link or an <iframe> embed code"
+            className={FIELD_CLASS}
+            autoComplete="off"
+          />
+          <p className="mt-1.5 text-[11px] text-cn-p-ink-2">
+            A short video explaining what&apos;s inside this module. Students see it at
+            the top of the module — it is what makes a read &amp; watch course one.
+          </p>
+          {fieldErrors.overview_video_url && (
+            <p className={ERROR_CLASS}>{fieldErrors.overview_video_url}</p>
+          )}
         </div>
 
         <div className="w-32">

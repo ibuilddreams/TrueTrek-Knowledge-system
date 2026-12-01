@@ -7,9 +7,9 @@ import { useFileDownload } from "@/hooks/useFileDownload";
 import { getFilenameFromUrl } from "@/lib/downloadFile";
 
 const PROSE_CLASSES =
-  "[&_h1]:font-serif [&_h1]:font-bold [&_h1]:text-xl [&_h1]:mt-6 [&_h1]:mb-3 first:[&_h1]:mt-0 " +
-  "[&_h2]:font-serif [&_h2]:font-bold [&_h2]:text-lg [&_h2]:mt-5 [&_h2]:mb-2.5 first:[&_h2]:mt-0 " +
-  "[&_h3]:font-serif [&_h3]:font-bold [&_h3]:text-base [&_h3]:mt-4 [&_h3]:mb-2 first:[&_h3]:mt-0 " +
+  "[&_h1]:font-bold [&_h1]:text-xl [&_h1]:mt-6 [&_h1]:mb-3 first:[&_h1]:mt-0 " +
+  "[&_h2]:font-bold [&_h2]:text-lg [&_h2]:mt-5 [&_h2]:mb-2.5 first:[&_h2]:mt-0 " +
+  "[&_h3]:font-bold [&_h3]:text-base [&_h3]:mt-4 [&_h3]:mb-2 first:[&_h3]:mt-0 " +
   "[&_p]:mb-3 [&_p]:leading-relaxed " +
   "[&_ul]:list-disc [&_ul]:pl-5 [&_ul]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:mb-3 [&_li]:mb-1 " +
   "[&_strong]:font-semibold [&_em]:italic " +
@@ -48,13 +48,13 @@ export default function DocxLessonViewer({ fileUrl, title }) {
 
   return (
     <div
-      className="rounded-2xl border overflow-hidden border-line bg-porcelain"
+      className="rounded-2xl border overflow-hidden border-cn-p-line bg-cn-p-page"
     >
       <div
-        className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-line bg-paper"
+        className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-cn-p-line bg-cn-p-card"
       >
         <p
-          className="text-xs font-mono uppercase tracking-wider truncate text-muted"
+          className="text-xs uppercase tracking-wider truncate text-cn-p-muted"
         >
           Word document
         </p>
@@ -62,7 +62,7 @@ export default function DocxLessonViewer({ fileUrl, title }) {
           type="button"
           onClick={() => download(fileUrl, filename)}
           disabled={isDownloading}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border disabled:opacity-50 text-[11px] font-mono uppercase tracking-wider rounded-lg transition border-line hover:border-pine hover:bg-paper text-muted hover:text-pine"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border disabled:opacity-50 text-[11px] uppercase tracking-wider rounded-lg transition border-cn-p-line hover:border-cn-p-accent hover:bg-cn-p-card text-cn-p-muted hover:text-cn-p-accent"
         >
           {isDownloading ? (
             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -74,26 +74,26 @@ export default function DocxLessonViewer({ fileUrl, title }) {
       </div>
 
       <div
-        className="max-h-[75vh] overflow-y-auto p-6 sm:p-8 bg-paper"
+        className="max-h-[75vh] overflow-y-auto p-6 sm:p-8 bg-cn-p-card"
       >
         {loadError ? (
           <div className="py-16 text-center space-y-2">
             <FileWarning
-              className="w-6 h-6 mx-auto text-rose-500"
+              className="w-6 h-6 mx-auto text-cn-p-bad"
             />
-            <p className="text-sm text-muted">
+            <p className="text-sm text-cn-p-muted">
               This document couldn&apos;t be loaded for preview — try downloading it instead.
             </p>
           </div>
         ) : html === null ? (
           <div className="flex justify-center py-16">
             <Loader2
-              className="w-6 h-6 animate-spin text-muted"
+              className="w-6 h-6 animate-spin text-cn-p-muted"
             />
           </div>
         ) : (
           <div
-            className={`text-sm max-w-none ${PROSE_CLASSES} text-muted [&_h1]:text-ink [&_h2]:text-ink [&_h3]:text-ink [&_td]:border-line [&_th]:border-line [&_a]:text-pine`}
+            className={`text-sm max-w-none ${PROSE_CLASSES} text-cn-p-muted [&_h1]:text-cn-p-ink [&_h2]:text-cn-p-ink [&_h3]:text-cn-p-ink [&_td]:border-cn-p-line [&_th]:border-cn-p-line [&_a]:text-cn-p-accent`}
             // eslint-disable-next-line react/no-danger -- mammoth converts a docx's own
             // content into a constrained HTML subset (headings/paragraphs/lists/tables);
             // it never preserves macros or scripts, so this is not attacker-controlled markup.

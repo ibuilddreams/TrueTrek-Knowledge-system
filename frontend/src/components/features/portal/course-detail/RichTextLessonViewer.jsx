@@ -30,7 +30,7 @@ export default function RichTextLessonViewer({ html }) {
 
   return (
     <div
-      className="rounded-2xl border px-5 py-5 lesson-rich-text border-line bg-porcelain"
+      className="rounded-2xl border px-5 py-5 lesson-rich-text border-cn-p-line bg-cn-p-page"
       // eslint-disable-next-line react/no-danger -- sanitized above via DOMPurify
       // with an explicit tag/attribute allowlist mirroring the backend's nh3 pass.
       dangerouslySetInnerHTML={{ __html: clean }}

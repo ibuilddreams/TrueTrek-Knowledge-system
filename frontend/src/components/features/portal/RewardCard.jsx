@@ -35,7 +35,7 @@ export default function RewardCard({ reward, balance, onRedeem }) {
           {TYPE_LABELS[reward.reward_type] || "Reward"}
         </PortalPill>
         <b className="font-bold tabular-nums text-cn-p-accent">
-          {cost.toLocaleString()} pts
+          {cost.toLocaleString()} reward pts
         </b>
       </div>
 
@@ -52,7 +52,7 @@ export default function RewardCard({ reward, balance, onRedeem }) {
             <span className="text-xs text-cn-p-muted">
               {shortfall === 0
                 ? "You can redeem this"
-                : `${shortfall.toLocaleString()} more points needed`}
+                : `${shortfall.toLocaleString()} more reward points needed`}
             </span>
             <PortalBar value={progress} />
           </>
@@ -70,7 +70,7 @@ export default function RewardCard({ reward, balance, onRedeem }) {
         ) : (
           <>
             <Lock className="h-3.5 w-3.5" />
-            Not enough points
+            Not enough reward points
           </>
         )}
       </PortalButton>

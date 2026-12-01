@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import AppProviders from "@/providers/AppProviders";
 
 // The one family the whole product is set in. `--font-inter` is what
-// `globals.css` points `--font-sans`, `--font-serif` and `--font-mono` at, so
+// `globals.css` points `--font-sans`, `--` and `--` at, so
 // every `font-*` utility in the app resolves here — see the type block there.
 //
 // Playfair Display and Space Grotesk used to be loaded beside it. Neither was

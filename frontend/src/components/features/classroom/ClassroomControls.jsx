@@ -245,7 +245,7 @@ export default function ClassroomControls({
         <span className="relative">
           <Users className="w-5 h-5" />
           {participantCount > 0 && (
-            <span className="absolute -top-2 -right-2.5 min-w-[1.1rem] px-1 rounded-full bg-gold text-ink text-[10px] font-mono leading-4 text-center">
+            <span className="absolute -top-2 -right-2.5 min-w-[1.1rem] px-1 rounded-full bg-cn-p-accent text-white text-[10px] leading-4 text-center">
               {participantCount}
             </span>
           )}

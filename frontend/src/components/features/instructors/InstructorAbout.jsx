@@ -26,7 +26,7 @@ export default function InstructorAbout({ instructor }) {
         <div className="min-w-0">
           <h2
             id="instructor-about-heading"
-            className="text-3xl md:text-4xl font-serif font-light tracking-tight text-ink"
+            className="text-3xl md:text-4xl font-light tracking-tight text-ink"
           >
             Hi, I&apos;m {instructor.name}
           </h2>

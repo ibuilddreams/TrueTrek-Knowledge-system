@@ -19,7 +19,7 @@ import {
 
 const PAGE_SIZE = 10;
 
-// The points ledger, as the design's `SP.rewards` "Points history" tab draws
+// The reward points ledger, as the design's `SP.rewards` history tab draws
 // it: every movement with the activity that caused it, what it was worth and
 // what the balance stood at afterwards. Rendered bare — `RewardsTab` owns the
 // card this sits in.
@@ -41,7 +41,11 @@ export default function PointsTransactionsTable() {
   if (isLoading) {
     return (
       <div className="p-10">
-        <Loader fullScreen={false} tone="cobalt" label="Loading your points history..." />
+        <Loader
+          fullScreen={false}
+          tone="cobalt"
+          label="Loading your reward points history..."
+        />
       </div>
     );
   }
@@ -67,8 +71,8 @@ export default function PointsTransactionsTable() {
     return (
       <PortalEmpty
         icon={Plus}
-        title="No points activity yet"
-        text="Finish a drill, a quest or a course and the points land here."
+        title="No reward points activity yet"
+        text="Finish a drill, a quest or a course and the reward points land here."
       />
     );
   }

@@ -47,6 +47,7 @@ from tiers.models import Tier, TierPathway, TierProgress
 from rewards.models import PointsTransaction, Reward
 from rewards.services import award_points
 from users.models import UserProfile
+from products.models import Product, ProductCategory, ProductImage, ProductVariant
 from wargamer.models import RolePlayScenario, RolePlaySession, RolePlayTurn
 
 from ._course_content import COURSE_CONTENT
@@ -59,6 +60,12 @@ from ._course_images import (
     source_path as course_image_source_path,
 )
 from ._retired_courses import RETIRED_COURSE_CODES
+from ._product_defs import (
+    PRODUCT_CATEGORY_DEFS,
+    PRODUCT_DEFS,
+    media_path as product_image_media_path,
+    source_path as product_image_source_path,
+)
 
 User = get_user_model()
 
@@ -340,6 +347,27 @@ def build_instructor_profile(first_name, course_defs, index):
 SEED_RNG_SEED = 42
 
 YOUTUBE_DEMO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+# The client's three course types (`courses.Course.DeliveryMode`), demonstrated
+# on five of the seeded courses so a fresh environment shows all three rather
+# than 335 self-paced ones.
+#
+# SELF_PACED is not listed because it needs no demo: it is the model default
+# and what every other course in the catalog genuinely is — the AI courses, AI
+# video courses and AI-taught courses the client already had. The two below are
+# cast to type. The teacher-led pair are full-shape athlete courses, where a
+# teacher's own lesson-zero is the natural opening; the read-and-watch three
+# are short-shape courses whose lessons are *all* Markdown prose, which is the
+# type's own description ("you can read the course") rather than a label
+# dropped on an arbitrary row.
+#
+# Both carry YOUTUBE_DEMO_URL, the one demo video every seeded video lesson
+# already uses: this is demo data, and a second placeholder URL would be a
+# second thing to replace when real videos arrive.
+DEMO_DELIVERY_MODE_DEFS = {
+    Course.DeliveryMode.TEACHER_LED: ("CEO-101", "MT-101"),
+    Course.DeliveryMode.READ_AND_WATCH: ("LS-101", "PAR-101", "STU-101"),
+}
 
 # Real, publicly hosted sample files shared by every generated PDF/DOCX lesson — the
 # seeded documents are identical demo content, so 1000+ per-course copies would buy
@@ -2843,8 +2871,9 @@ class Command(BaseCommand):
                 f"{len(PATHWAY_DEFS)} pathway(s), {len(TIER_DEFS)} tier(s), "
                 f"{len(TEACHER_NAMES)} teacher(s), "
                 f"{len(STUDENT_NAMES) + len(REVIEWER_NAMES)} student(s), the admin, bundle "
-                f"rules, {len(QUESTIONNAIRE)} onboarding question(s) and "
-                f"{len(DRILL_DEFS)} daily drill(s).\n"
+                f"rules, {len(QUESTIONNAIRE)} onboarding question(s), "
+                f"{len(DRILL_DEFS)} daily drill(s) and "
+                f"{len(PRODUCT_DEFS)} store product(s).\n"
                 f"It also seeds {len(CLASS_SESSION_DEFS)} demo live class(es) spread across "
                 "every demo teacher, repositioned relative to now on each run unless somebody "
                 "outside the demo accounts has joined one.\n"
@@ -2914,6 +2943,15 @@ class Command(BaseCommand):
                 self.style.SUCCESS(f"Created {len(courses_by_code)} Cool Nerds courses")
             )
 
+            courses_cast, modules_cast = self._assign_demo_delivery_modes(courses_by_code)
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Cast {courses_cast} course(s) and {modules_cast} module(s) to the "
+                    "teacher-led and read & watch course types "
+                    "(the rest of the catalog is self-paced)"
+                )
+            )
+
             pathways_by_key = self._seed_pathways(courses_by_code)
             self.stdout.write(self.style.SUCCESS(f"Created {len(pathways_by_key)} pathways"))
 
@@ -2936,6 +2974,15 @@ class Command(BaseCommand):
 
             self._seed_rewards()
             self.stdout.write(self.style.SUCCESS(f"Seeded {len(REWARD_DEFS)} reward(s)"))
+
+            product_images = self._seed_products(skip_assets=options["skip_assets"])
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Seeded {len(PRODUCT_CATEGORY_DEFS)} store category/categories, "
+                    f"{len(PRODUCT_DEFS)} store product(s) with "
+                    f"{product_images} photograph(s)"
+                )
+            )
 
             self._seed_roleplay_scenarios()
             self.stdout.write(
@@ -3199,6 +3246,57 @@ class Command(BaseCommand):
         course.thumbnail = thumbnail
         course.save(update_fields=["thumbnail", "updated_at"])
 
+    def _assign_demo_delivery_modes(self, courses_by_code):
+        """Casts five seeded courses to the two non-default course types.
+
+        Written on a reseed as well as on create, for the same reason
+        `_assign_course_thumbnail` is: every environment seeded before
+        `Course.delivery_mode` existed holds those five as SELF_PACED, and
+        `get_or_create`'s `defaults` would leave them that way for good — the
+        demo would only ever appear on a database created from scratch.
+
+        An admin's own choice survives, because a course is only cast while it
+        is still at the untouched default: self-paced with no intro video. That
+        covers a course given a different type by hand and a course this
+        command already cast (so a repeat run is a no-op), and it has the same
+        blind spot `_assign_course_thumbnail` has when an admin deletes a
+        thumbnail — a course deliberately *returned* to self-paced is cast
+        again on the next reseed. Changing its type to something else, or
+        dropping its code from DEMO_DELIVERY_MODE_DEFS, both hold.
+
+        The read-and-watch courses also get a per-module overview video, which
+        is the half of that type that lives on `Module` — same guard, per
+        module, so an admin's own module video is never overwritten.
+        """
+        courses_cast = 0
+        modules_cast = 0
+
+        for mode, codes in DEMO_DELIVERY_MODE_DEFS.items():
+            for code in codes:
+                course = courses_by_code.get(code)
+                if course is None:
+                    continue
+
+                if (
+                    course.delivery_mode == Course.DeliveryMode.SELF_PACED
+                    and not course.intro_video_url
+                ):
+                    course.delivery_mode = mode
+                    course.intro_video_url = YOUTUBE_DEMO_URL
+                    course.save(
+                        update_fields=["delivery_mode", "intro_video_url", "updated_at"]
+                    )
+                    courses_cast += 1
+
+                if mode != Course.DeliveryMode.READ_AND_WATCH:
+                    continue
+
+                modules_cast += Module.objects.filter(
+                    course=course, overview_video_url=""
+                ).update(overview_video_url=YOUTUBE_DEMO_URL, updated_at=timezone.now())
+
+        return courses_cast, modules_cast
+
     def _validate_course_defs(self):
         """Fails fast on the two ways the merged catalog could corrupt itself.
 
@@ -3230,6 +3328,22 @@ class Command(BaseCommand):
             raise CommandError(
                 "COURSE_DEFS marks course(s) catalog_only that have written curriculum in "
                 "COURSE_CONTENT: " + ", ".join(contradictory)
+            )
+
+        # The demo course types name courses by code. A code renamed out of the
+        # catalog would otherwise make the demo silently vanish — the whole
+        # catalog would seed as self-paced and nothing would say why.
+        known_codes = {cd["code"] for cd in COURSE_DEFS}
+        missing_demo = sorted(
+            code
+            for codes in DEMO_DELIVERY_MODE_DEFS.values()
+            for code in codes
+            if code not in known_codes
+        )
+        if missing_demo:
+            raise CommandError(
+                "DEMO_DELIVERY_MODE_DEFS names course code(s) that are not in COURSE_DEFS: "
+                + ", ".join(missing_demo)
             )
 
     def _validate_course_content(self):
@@ -4305,6 +4419,123 @@ class Command(BaseCommand):
                     "status": Status.ACTIVE,
                 },
             )
+
+    def _seed_products(self, skip_assets=False):
+        """Upserts the starter merchandise catalog by slug (its natural key).
+
+        Like every other upsert here this never deletes: a product an admin
+        added through the portal is not in PRODUCT_DEFS and must survive, and
+        a seeded product somebody has already ordered is referenced by an
+        order line — `ProductOrderItem.product` is PROTECT, so a delete would
+        fail rather than quietly take the order history with it.
+
+        Two fields are deliberately **not** in the defaults, so an admin's own
+        decisions survive a reseed: `status` (a product they archived stays
+        archived, the same rule `_seed_rewards` follows for exactly the same
+        reason) and `is_featured` (what sits on the front shelf is a
+        merchandising choice, not a fact about the product).
+
+        Photographs are shipped in the repository rather than downloaded, like
+        the course thumbnails — and are skipped by `--skip-assets` for the
+        same reason those are. They are attached only to a product that has
+        none — replacing an admin's gallery on every reseed would make the
+        portal's upload pointless. Variants are upserted by their own
+        (colour, size), never removed, since a variant that has been ordered
+        is PROTECTed for the same reason the product is.
+
+        Returns how many photographs were attached.
+        """
+        # Sections first: `Product.category` is a required FK, so there is
+        # nothing to put a product in until these exist. Upserted by slug and
+        # never deleted — an admin's own categories are not in the defs.
+        # `name` is refreshed but `order` is not: where a section sits in the
+        # rail is a merchandising decision an admin may have already made.
+        categories = {}
+        for category_def in PRODUCT_CATEGORY_DEFS:
+            categories[category_def["slug"]], _ = ProductCategory.objects.update_or_create(
+                slug=category_def["slug"],
+                defaults={"name": category_def["name"]},
+                create_defaults={
+                    "name": category_def["name"],
+                    "order": category_def["order"],
+                },
+            )
+
+        attached = 0
+        for product_def in PRODUCT_DEFS:
+            category = categories[product_def["category"]]
+            product, _ = Product.objects.update_or_create(
+                slug=product_def["slug"],
+                defaults={
+                    "name": product_def["name"],
+                    "description": product_def["description"],
+                    "category": category,
+                    "base_price": product_def["base_price"],
+                },
+                create_defaults={
+                    "name": product_def["name"],
+                    "description": product_def["description"],
+                    "category": category,
+                    "base_price": product_def["base_price"],
+                    "status": Status.PUBLISHED,
+                    "is_featured": product_def.get("is_featured", False),
+                },
+            )
+
+            if not skip_assets and not product.images.exists():
+                attached += self._attach_product_images(product, product_def["images"])
+
+            for order, variant_def in enumerate(product_def["variants"], start=1):
+                ProductVariant.objects.update_or_create(
+                    product=product,
+                    color=variant_def.get("color", ""),
+                    size=variant_def.get("size", ""),
+                    defaults={"sku": variant_def.get("sku", "")},
+                    create_defaults={
+                        "sku": variant_def.get("sku", ""),
+                        "price": variant_def.get("price"),
+                        "order": order,
+                    },
+                )
+
+        return attached
+
+    def _attach_product_images(self, product, file_names):
+        """Copies the shipped photographs into MEDIA_ROOT and hangs them on `product`.
+
+        A file missing from the working tree is reported and skipped rather
+        than raising: a card without a photograph is a blemish, not a reason
+        to abort a seed that is also writing courses, enrolments and progress.
+        """
+        attached = 0
+        missing = []
+
+        for order, file_name in enumerate(file_names, start=1):
+            target = product_image_media_path(file_name)
+            if not default_storage.exists(target):
+                source = product_image_source_path(file_name)
+                if not source.exists():
+                    missing.append(file_name)
+                    continue
+                with source.open("rb") as handle:
+                    target = default_storage.save(target, ContentFile(handle.read()))
+
+            ProductImage.objects.create(
+                product=product,
+                image=target,
+                alt_text=product.name,
+                order=order,
+            )
+            attached += 1
+
+        if missing:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(missing)} product photograph(s) missing from the repository "
+                    f"({', '.join(missing)}) \u2014 {product.name} seeds without them."
+                )
+            )
+        return attached
 
     def _seed_quests(self):
         """Upserts the starter Daily Quest catalog by title (its natural key).

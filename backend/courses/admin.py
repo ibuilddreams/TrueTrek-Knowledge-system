@@ -28,8 +28,8 @@ class TagAdmin(admin.ModelAdmin):
 
 @admin.register(Course)
 class CourseAdmin(ExportCsvMixin, admin.ModelAdmin):
-    list_display = ("code", "title", "category", "status", "difficulty", "duration_minutes", "created_at")
-    list_filter = ("status", "difficulty", "category", "tags")
+    list_display = ("code", "title", "category", "status", "difficulty", "delivery_mode", "duration_minutes", "created_at")
+    list_filter = ("status", "difficulty", "delivery_mode", "category", "tags")
     search_fields = ("code", "title", "description")
     prepopulated_fields = {"slug": ("title",)}
     autocomplete_fields = ("category",)
@@ -45,6 +45,7 @@ class CourseAdmin(ExportCsvMixin, admin.ModelAdmin):
         ("Category", "category__name"),
         ("Status", "get_status_display"),
         ("Difficulty", "get_difficulty_display"),
+        ("Format", "get_delivery_mode_display"),
         ("Tags", "export_tags"),
         ("Instructors", "export_instructors"),
         ("Price", "amount"),

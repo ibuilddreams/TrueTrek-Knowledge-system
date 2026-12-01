@@ -39,7 +39,7 @@ export default function FullScreenPortal({ children }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: 0.18 }}
-      className="fixed inset-0 z-70 overflow-y-auto bg-porcelain text-ink"
+      className="fixed inset-0 z-70 overflow-y-auto bg-cn-p-page text-cn-p-ink"
     >
       {children}
     </motion.div>,

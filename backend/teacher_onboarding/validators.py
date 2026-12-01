@@ -10,10 +10,11 @@ import os
 
 from rest_framework import serializers
 
-# A qualification document is something an admin reads on screen. PDFs and
-# images are what a scan or a photo of a certificate actually is; .docx is
-# excluded for the same reason brand_validator excludes it — accepting it
-# means rendering somebody's Word file in a review panel that cannot show it.
+# A document is something an admin reads on screen. PDFs and images are what
+# a scan or a photo of a certificate actually is, and a resume exports to PDF
+# from everything that writes one; .docx is excluded for the same reason
+# brand_validator excludes it — accepting it means rendering somebody's Word
+# file in a review panel that cannot show it.
 ALLOWED_DOCUMENT_TYPES = {
     ".pdf": "application/pdf",
     ".png": "image/png",
@@ -23,9 +24,9 @@ ALLOWED_DOCUMENT_TYPES = {
 }
 
 # Formats a browser's <video> element plays natively — the admin watches the
-# intro in the review modal, so anything needing a transcode is refused at
-# upload rather than failing silently at playback. .mov is accepted because
-# it is what an iPhone records, and Safari plays it.
+# verification video in the review modal, so anything needing a transcode is
+# refused at upload rather than failing silently at playback. .mov is accepted
+# because it is what an iPhone records, and Safari plays it.
 ALLOWED_VIDEO_TYPES = {
     ".mp4": "video/mp4",
     ".webm": "video/webm",
@@ -34,9 +35,14 @@ ALLOWED_VIDEO_TYPES = {
 }
 
 MAX_DOCUMENT_SIZE_MB = 10
-#: An intro video is meant to be a *short* introduction, so the limit is as
-#: much a brief as it is a storage rule: roughly two minutes of phone video.
-MAX_VIDEO_SIZE_MB = 60
+#: The verification video is meant to be *short* — a face, a name and the
+#: application's code — but "short" is not "small": a modern phone records
+#: 4K by default and thirty seconds of it lands well past 100MB, so a limit
+#: set by how long the clip should be rejected the clips people actually
+#: recorded. This is sized by what a phone produces instead, and
+#: `deploy/nginx/truetrek.conf` is kept above it so the refusal is always
+#: this file's sentence rather than the proxy's 413.
+MAX_VIDEO_SIZE_MB = 200
 
 
 def _validate_upload(value, *, allowed_types, max_size_mb, noun):
@@ -56,7 +62,7 @@ def _validate_upload(value, *, allowed_types, max_size_mb, noun):
 
 
 def validate_credential_document(value):
-    """Validates a qualification document and returns its content type."""
+    """Validates a degree, resume or other document and returns its content type."""
     return _validate_upload(
         value,
         allowed_types=ALLOWED_DOCUMENT_TYPES,
@@ -65,11 +71,11 @@ def validate_credential_document(value):
     )
 
 
-def validate_intro_video(value):
-    """Validates an intro video and returns its content type."""
+def validate_verification_video(value):
+    """Validates a verification video and returns its content type."""
     return _validate_upload(
         value,
         allowed_types=ALLOWED_VIDEO_TYPES,
         max_size_mb=MAX_VIDEO_SIZE_MB,
-        noun="intro video",
+        noun="verification video",
     )

@@ -2,6 +2,7 @@
 
 import { Flame, Menu, Search } from "lucide-react";
 import NotificationBell from "@/components/ui/NotificationBell";
+import { formatWeekdayDateFull } from "@/lib/datetime";
 
 // The design's `.top`: today's date over the page title, a search field, one
 // role-specific chip and the notification bell. It sticks to the top of the
@@ -11,12 +12,10 @@ import NotificationBell from "@/components/ui/NotificationBell";
 // Below 60rem the search and the chip drop out and a menu button appears, as
 // the design does — the bar has room for the title and the bell and nothing
 // else on a phone.
+// The programme's own day, not the viewer's: a student abroad opening the
+// portal late at night should read the same date as the class list under it.
 function formatToday(date) {
-  return date.toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+  return formatWeekdayDateFull(date);
 }
 
 export default function PortalTopbar({

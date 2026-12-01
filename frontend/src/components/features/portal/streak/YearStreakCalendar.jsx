@@ -65,7 +65,7 @@ export default function YearStreakCalendar({ days }) {
           <span
             key={label}
             style={{ gridRow: row + 2 }}
-            className="text-[10px] font-mono leading-none flex items-center text-muted"
+            className="flex items-center text-[10px] leading-none text-cn-p-muted"
           >
             {label}
           </span>
@@ -78,7 +78,7 @@ export default function YearStreakCalendar({ days }) {
             <span
               key={`${weekIndex}-${label}`}
               style={{ gridRow: 1, gridColumn: weekIndex + 1 }}
-              className="text-[10px] font-mono leading-none whitespace-nowrap text-muted"
+              className="text-[10px] leading-none whitespace-nowrap text-cn-p-muted"
             >
               {label}
             </span>
@@ -93,8 +93,8 @@ export default function YearStreakCalendar({ days }) {
                 title={`${formatPlainDate(day.date)} — ${day.completed ? "Completed" : "Missed"}`}
                 className={`rounded-[3px] border transition-colors ${
                   day.completed
-                    ? "bg-gold border-gold"
-                    : "bg-porcelain border-line"
+                    ? "border-cn-p-accent bg-cn-p-accent"
+                    : "border-cn-p-line bg-cn-p-page"
                 }`}
               />
             );

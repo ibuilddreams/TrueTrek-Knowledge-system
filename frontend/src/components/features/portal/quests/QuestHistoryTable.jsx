@@ -82,7 +82,7 @@ export default function QuestHistoryTable() {
             <PortalTh>Quest</PortalTh>
             <PortalTh>Date</PortalTh>
             <PortalTh>Status</PortalTh>
-            <PortalTh align="right">Points</PortalTh>
+            <PortalTh align="right">Reward points</PortalTh>
           </tr>
         </thead>
         <tbody>

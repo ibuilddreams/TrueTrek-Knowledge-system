@@ -90,7 +90,7 @@ export default function TeacherApplicationBanner() {
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="text-base sm:text-lg font-light text-cn-p-ink">{banner.title}</h2>
+            <h2 className="text-base sm:text-lg font-bold text-cn-p-ink">{banner.title}</h2>
             <StatusBadge tone="cobalt" size="lg" status={state.status} />
           </div>
           <p className="text-sm text-cn-p-ink-2 font-light leading-relaxed mt-1.5 max-w-3xl">

@@ -27,7 +27,7 @@ export default function AdminChartPanel({ title, data, dataKey, subtitle }) {
   const total = chartData.reduce((sum, row) => sum + (Number(row.count) || 0), 0);
 
   return (
-    <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p hover:shadow-elevated hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col min-h-[300px]">
+    <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p hover:shadow-cn-p hover:-translate-y-1 transition-all duration-300 overflow-hidden flex flex-col min-h-[300px]">
       <div className="px-5 pt-5 pb-3 flex items-start justify-between gap-3 border-b border-cn-p-line">
         <div>
           <h3 className="text-sm font-sans font-medium text-cn-p-ink">

@@ -6,8 +6,14 @@ from rest_framework.test import APITestCase
 from courses.models import Category, Course
 from teacher_onboarding.models import TeacherOnboarding
 
-from .factories import BIO, TEACHING_STATEMENT, TempMediaMixin, make_admin
-from .test_views import a_document, a_video
+from .factories import (
+    BIO,
+    TEACHING_STATEMENT,
+    TempMediaMixin,
+    a_document,
+    a_video,
+    make_admin,
+)
 
 UserModel = get_user_model()
 
@@ -79,10 +85,41 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
         self.client.patch(
             "/api/teacher-onboarding/me/",
             {
-                "step": TeacherOnboarding.Step.CREDENTIALS,
+                "step": TeacherOnboarding.Step.TEACHING,
                 "expertise": ["Algebra", "Calculus"],
                 "teaching_statement": TEACHING_STATEMENT,
             },
+            format="json",
+        )
+
+        # Where they teach now — a Udemy profile and a school, which are the
+        # two shapes of entry: one checked by its link, one named.
+        udemy = self.client.post(
+            "/api/teacher-onboarding/me/teaching/",
+            {
+                "platform": "UDEMY",
+                "profile_url": "https://www.udemy.com/user/riley-novak/",
+                "role": "Instructor",
+                "learners_taught": 4200,
+                "is_current": True,
+            },
+            format="json",
+        )
+        self.assertEqual(udemy.status_code, status.HTTP_201_CREATED)
+        self.client.post(
+            "/api/teacher-onboarding/me/teaching/",
+            {
+                "platform": "SCHOOL",
+                "organization": "Lincoln High School",
+                "role": "Head of Mathematics",
+                "is_current": True,
+            },
+            format="json",
+        )
+
+        self.client.patch(
+            "/api/teacher-onboarding/me/",
+            {"step": TeacherOnboarding.Step.CREDENTIALS},
             format="json",
         )
         self.client.post(
@@ -96,9 +133,20 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
             },
             format="multipart",
         )
+
+        # The identity check: a video of their face reading this
+        # application's own code, and the declaration that it is them.
+        code = self.client.get("/api/teacher-onboarding/me/").data["data"][
+            "verification_code"
+        ]
+        self.assertTrue(code)
         self.client.patch(
             "/api/teacher-onboarding/me/",
-            {"step": TeacherOnboarding.Step.REVIEW, "intro_video": a_video()},
+            {
+                "step": TeacherOnboarding.Step.REVIEW,
+                "verification_video": a_video(),
+                "identity_declaration_accepted": True,
+            },
             format="multipart",
         )
 
@@ -107,6 +155,8 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
         self.assertEqual(application["missing_requirements"], [])
         self.assertTrue(application["is_complete"])
         self.assertEqual(len(application["credentials"]), 1)
+        self.assertTrue(application["has_qualifying_document"])
+        self.assertEqual(len(application["teaching_platforms"]), 2)
 
         submitted = self.client.post("/api/teacher-onboarding/me/submit/")
         self.assertEqual(submitted.status_code, status.HTTP_200_OK)
@@ -120,7 +170,14 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
 
         detail = self.client.get(f"/api/teacher-onboarding/admin/{application_id}/").data["data"]
         self.assertEqual(detail["teacher"]["email"], "riley@example.com")
-        self.assertIsNotNone(detail["intro_video_display_url"])
+        self.assertIsNotNone(detail["verification_video_url"])
+        # The reviewer is holding all four pieces of evidence, not one.
+        self.assertEqual(detail["verification_code"], code)
+        self.assertTrue(detail["identity_declaration_accepted"])
+        self.assertEqual(
+            {entry["display_name"] for entry in detail["teaching_platforms"]},
+            {"Udemy", "Lincoln High School"},
+        )
 
         # 6. First they send it back, and the teacher can edit again.
         mail.outbox.clear()

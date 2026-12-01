@@ -7,6 +7,7 @@ export async function getPublicCourses({
   category,
   grade,
   difficulty,
+  deliveryMode,
   audience,
   tier,
   excludeEnrolled,
@@ -19,6 +20,7 @@ export async function getPublicCourses({
   if (category) params.set("category", category);
   if (grade !== undefined && grade !== "") params.set("grade", grade);
   if (difficulty) params.set("difficulty", difficulty);
+  if (deliveryMode) params.set("delivery_mode", deliveryMode);
   if (tier) params.set("tier", tier);
   if (audience) params.set("audience", audience);
   if (excludeEnrolled) params.set("exclude_enrolled", "true");
@@ -54,7 +56,7 @@ export async function getPublicCourseBySlug(slug) {
 const COURSES_MAX_PAGE_SIZE = 100;
 const COURSES_MAX_PAGES = 50;
 
-export async function getCourses({ pageSize = COURSES_MAX_PAGE_SIZE, search, status, category, tags } = {}) {
+export async function getCourses({ pageSize = COURSES_MAX_PAGE_SIZE, search, status, category, tags, deliveryMode } = {}) {
   const perPage = Math.min(Math.max(Number(pageSize) || COURSES_MAX_PAGE_SIZE, 1), COURSES_MAX_PAGE_SIZE);
 
   const requestPage = (page) => {
@@ -65,6 +67,7 @@ export async function getCourses({ pageSize = COURSES_MAX_PAGE_SIZE, search, sta
     if (status) params.set("status", status);
     if (category) params.set("category", category);
     if (tags) params.set("tags", tags);
+    if (deliveryMode) params.set("delivery_mode", deliveryMode);
     return backendClient.get(`/courses/?${params.toString()}`);
   };
 

@@ -25,7 +25,7 @@ export default function MediaKitReviewResult({ review, onStartOver }) {
 
           <div className="flex-1 min-w-0 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 mb-3">
-              <h3 className="text-lg font-light text-cn-p-ink">Your brand review</h3>
+              <h3 className="text-lg font-bold text-cn-p-ink">Your brand review</h3>
               {review.file_url && (
                 <a
                   href={review.file_url}
@@ -50,7 +50,7 @@ export default function MediaKitReviewResult({ review, onStartOver }) {
             <button
               type="button"
               onClick={onStartOver}
-              className="mt-4 inline-flex items-center gap-2 px-4 py-2 border border-cn-p-line text-cn-p-ink-2 hover:text-cn-p-ink hover:bg-cn-p-page font-bold tabular-nums text-xs  rounded-lg transition cursor-pointer"
+              className="mt-4 inline-flex items-center gap-2 px-4 py-2 border border-cn-p-line text-cn-p-ink-2 hover:text-cn-p-ink hover:bg-cn-p-page font-bold tabular-nums text-xs rounded-lg transition cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Review a new version

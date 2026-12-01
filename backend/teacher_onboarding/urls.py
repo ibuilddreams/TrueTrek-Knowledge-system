@@ -7,6 +7,8 @@ from .views import (
     MyTeacherCredentialDetailView,
     MyTeacherCredentialListCreateView,
     MyTeacherOnboardingView,
+    MyTeachingPlatformDetailView,
+    MyTeachingPlatformListCreateView,
     TeacherOnboardingAccessView,
     TeacherOnboardingSubmitView,
 )
@@ -15,6 +17,16 @@ urlpatterns = [
     path("status/", TeacherOnboardingAccessView.as_view(), name="teacher-onboarding-status"),
     path("me/", MyTeacherOnboardingView.as_view(), name="teacher-onboarding-me"),
     path("me/submit/", TeacherOnboardingSubmitView.as_view(), name="teacher-onboarding-submit"),
+    path(
+        "me/teaching/",
+        MyTeachingPlatformListCreateView.as_view(),
+        name="teacher-onboarding-teaching",
+    ),
+    path(
+        "me/teaching/<int:pk>/",
+        MyTeachingPlatformDetailView.as_view(),
+        name="teacher-onboarding-teaching-detail",
+    ),
     path(
         "me/credentials/",
         MyTeacherCredentialListCreateView.as_view(),

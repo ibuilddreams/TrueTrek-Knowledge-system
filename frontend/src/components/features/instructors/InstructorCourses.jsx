@@ -5,7 +5,7 @@ import { ROUTES } from "@/constants/routes";
 
 import { useState } from "react";
 import CourseSuggestionCard from "@/components/ui/CourseSuggestionCard";
-import CourseSectionHeading from "@/components/features/store/detail/CourseSectionHeading";
+import CourseSectionHeading from "@/components/features/courses/detail/CourseSectionHeading";
 
 // "My courses (N)": the instructor's published courses as store cards, with
 // the usual cart / wishlist controls, nine at a time (non-student accounts get the standard

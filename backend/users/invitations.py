@@ -21,6 +21,7 @@ from rest_framework.views import APIView
 
 from audit_logs.models import AuditLog
 from common.models import Status
+from common.dates import format_datetime
 from common.pagination import Pagination
 from common.response import success_response
 from courses.models import Course, CourseInstructor
@@ -199,7 +200,7 @@ def notify_feedback(feedback_id):
         url = f"{settings.FRONTEND_URL.rstrip('/')}/adminportal?tab=invitations"
         paragraphs = [f"{user.name} ({user.email}) has submitted their Cool Nerds feedback.",
                       f"Role: {user.role.title()}", f"Rating: {feedback.rating} out of 5",
-                      f"Submitted: {feedback.submitted_at:%Y-%m-%d %H:%M %Z}",
+                      f"Submitted: {format_datetime(feedback.submitted_at)}",
                       "Sign in to the admin panel to read their comments and suggestions."]
         feedback.admin_email_status = send_notification(
             f"New Cool Nerds feedback from {user.name}", "\n\n".join(paragraphs) + f"\n\n{url}",

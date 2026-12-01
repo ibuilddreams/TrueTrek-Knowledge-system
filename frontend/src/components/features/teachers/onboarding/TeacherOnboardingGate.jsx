@@ -38,7 +38,7 @@ export default function TeacherOnboardingGate({ enabled = true, children }) {
   if (!enabled) return children;
 
   if (isLoading) {
-    return <Loader tone="cobalt" label="Checking your access..." />;
+    return <Loader tone="portal" label="Checking your access..." />;
   }
 
   // A failed check never locks a teacher out of a portal they may well be

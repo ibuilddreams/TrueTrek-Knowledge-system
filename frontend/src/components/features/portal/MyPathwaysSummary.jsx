@@ -12,18 +12,14 @@ import { useAuth } from "@/hooks/useAuth";
 import { AUTH_ROLES } from "@/constants/auth";
 import PortalCard, { PortalBar, PortalCardHead } from "./shell/PortalCard";
 import { portalHref } from "./shell/portalNav";
+import { formatDateLong } from "@/lib/datetime";
 import PathwayCoursesModal from "./PathwayCoursesModal";
 
-// "Since 4 Nov 2026" — day before month, as the design writes it.
+// "Since Nov 4, 2026" — the app's one date format (`lib/datetime.js`),
+// which is US order on the programme's own clock. It used to be written
+// en-GB, day before month, which no longer matches anything else on screen.
 function formatEnrolledDate(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDateLong(value) || null;
 }
 
 // What the design's own card counts and averages: the courses *in this

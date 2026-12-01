@@ -51,6 +51,8 @@ from django.db.models import Manager, QuerySet
 from django.http import Http404, HttpResponseRedirect, StreamingHttpResponse
 from django.urls import path, reverse
 from django.utils import timezone
+
+from common.dates import to_display
 from django.utils.html import format_html
 from django.utils.text import slugify
 from django.utils.translation import gettext_lazy as _
@@ -95,8 +97,14 @@ def render_value(value):
     if isinstance(value, bool):
         return "Yes" if value else "No"
     if isinstance(value, datetime):
+        # On the platform's display clock (`common/dates.py`), so a row in a
+        # downloaded CSV says the same hour the admin portal showed for it.
+        # The sortable ISO-ish shape is kept rather than switched to the US
+        # ordering used on screen, because a spreadsheet sorts and filters
+        # this column — and the zone is not appended to every cell, where it
+        # would stop Excel reading the value as a date at all.
         if timezone.is_aware(value):
-            value = timezone.localtime(value)
+            value = to_display(value)
         return value.strftime(DATETIME_FORMAT)
     if isinstance(value, (date, time)):
         return value.isoformat()

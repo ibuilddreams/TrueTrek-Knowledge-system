@@ -106,7 +106,7 @@ export default function QuizProgressPanel({ courseId, tone = "cobalt" }) {
       render: (row) => (
         <div className="min-w-0">
           <p className={skin("text-sm font-semibold text-stone-800 truncate")}>{row.student.name}</p>
-          <p className={skin("text-[11px] font-mono text-stone-400 truncate")}>{row.student.email}</p>
+          <p className={skin("text-[11px] text-stone-400 truncate")}>{row.student.email}</p>
         </div>
       ),
     },
@@ -142,12 +142,12 @@ export default function QuizProgressPanel({ courseId, tone = "cobalt" }) {
                   label: `${row.student.name} · ${row.quiz.title}`,
                 })
               }
-              className={skin(`text-xs font-semibold transition cursor-pointer ${tone === "cobalt" ? "text-cn-p-accent hover:underline" : "font-mono text-amber-700 hover:text-amber-900"}`)}
+              className={skin(`text-xs font-semibold transition cursor-pointer ${tone === "cobalt" ? "text-cn-p-accent hover:underline" : "text-amber-700 hover:text-amber-900"}`)}
             >
               History
             </button>
           ) : (
-            <span className={skin("text-xs font-mono text-stone-300")}>—</span>
+            <span className={skin("text-xs text-stone-300")}>—</span>
           )}
         </div>
       ),
@@ -264,25 +264,25 @@ export default function QuizProgressPanel({ courseId, tone = "cobalt" }) {
             >
               <div>
                 <p className={skin("text-sm font-semibold text-stone-800")}>Attempt {attempt.attempt_number}</p>
-                <p className={skin("text-[11px] font-mono text-stone-400 mt-0.5")}>
+                <p className={skin("text-[11px] text-stone-400 mt-0.5")}>
                   {formatDateTime(attempt.started_at)} · {formatSeconds(attempt.time_taken_seconds)}
                 </p>
               </div>
               <div className="flex items-center gap-3">
                 <div className="text-right">
                   <p
-                    className={skin(`text-sm font-mono font-bold ${
+                    className={skin(`text-sm font-bold ${
                       attempt.is_passed ? "text-emerald-700" : "text-rose-600"
                     }`)}
                   >
                     {attempt.percentage !== null ? `${attempt.percentage}%` : "—"}
                   </p>
-                  <p className={skin("text-[11px] font-mono uppercase text-stone-400")}>{attempt.status}</p>
+                  <p className={skin("text-[11px] uppercase text-stone-400")}>{attempt.status}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setViewingAttemptId(attempt.attempt_id)}
-                  className={skin("text-xs font-mono font-semibold text-amber-700 hover:text-amber-900 transition cursor-pointer shrink-0")}
+                  className={skin("text-xs font-semibold text-amber-700 hover:text-amber-900 transition cursor-pointer shrink-0")}
                 >
                   View
                 </button>

@@ -2,16 +2,16 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
-from .models import TeacherCredential, TeacherOnboarding
+from .models import TeacherCredential, TeacherOnboarding, TeachingPlatform
 from .services import (
     MAX_BIO_LENGTH,
     MAX_EXPERTISE_ITEMS,
     MAX_EXPERTISE_LENGTH,
     MAX_TEACHING_STATEMENT_LENGTH,
-    intro_video_display_url,
     missing_requirements,
+    verification_video_url,
 )
-from .validators import validate_credential_document, validate_intro_video
+from .validators import validate_credential_document, validate_verification_video
 
 UserModel = get_user_model()
 
@@ -32,6 +32,128 @@ class OnboardingUserSerializer(serializers.ModelSerializer):
         fields = ["id", "name", "email"]
         read_only_fields = fields
 
+
+# --------------------------------------------------------------------------
+# Where they teach now
+# --------------------------------------------------------------------------
+
+class TeachingPlatformSerializer(serializers.ModelSerializer):
+    platform_display = serializers.CharField(source="get_platform_display", read_only=True)
+    display_name = serializers.CharField(read_only=True)
+    is_online = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = TeachingPlatform
+        fields = [
+            "id",
+            "platform",
+            "platform_display",
+            "display_name",
+            "organization",
+            "profile_url",
+            "role",
+            "learners_taught",
+            "is_current",
+            "is_online",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class TeachingPlatformWriteSerializer(serializers.ModelSerializer):
+    """Adding or editing one place the applicant teaches.
+
+    The two rules here are the ones that make the entry worth having. An
+    **online** platform must carry a profile link, because the link is the
+    only part of an application a reviewer can check against something the
+    applicant does not control. Anywhere **offline** usually has no profile
+    page, so the organisation is what is required there instead.
+
+    `validate` reads through to the instance for both, since a PATCH may send
+    only `is_current` and the rule still has to be judged on the whole row.
+    """
+
+    class Meta:
+        model = TeachingPlatform
+        fields = [
+            "platform",
+            "organization",
+            "profile_url",
+            "role",
+            "learners_taught",
+            "is_current",
+        ]
+        extra_kwargs = {
+            "organization": {"required": False, "allow_blank": True},
+            "profile_url": {"required": False, "allow_blank": True},
+            "role": {"required": False, "allow_blank": True},
+            "learners_taught": {"required": False, "allow_null": True},
+        }
+
+    def _resolve(self, attrs, field):
+        if field in attrs:
+            value = attrs[field]
+        else:
+            value = getattr(self.instance, field, "")
+        return (value or "").strip() if isinstance(value, str) or value is None else value
+
+    def validate_learners_taught(self, value):
+        if value is not None and value > 10_000_000:
+            raise serializers.ValidationError("Enter a realistic number of learners.")
+        return value
+
+    def validate(self, attrs):
+        platform = attrs.get("platform", getattr(self.instance, "platform", None))
+        organization = self._resolve(attrs, "organization")
+        profile_url = self._resolve(attrs, "profile_url")
+
+        if platform in TeachingPlatform.ONLINE_PLATFORMS:
+            if not profile_url:
+                raise serializers.ValidationError(
+                    {
+                        "profile_url": (
+                            "Paste the link to your profile there — opening it is how "
+                            "a reviewer checks you teach where you say you do."
+                        )
+                    }
+                )
+            if platform == TeachingPlatform.Platform.ONLINE_OTHER and not organization:
+                raise serializers.ValidationError(
+                    {"organization": "Name the platform you teach on."}
+                )
+        elif not organization:
+            raise serializers.ValidationError(
+                {"organization": "Name the school, college or service you teach at."}
+            )
+
+        attrs["organization"] = organization
+        attrs["profile_url"] = profile_url
+        attrs["role"] = self._resolve(attrs, "role")
+
+        onboarding = self.context.get("onboarding") or getattr(self.instance, "onboarding", None)
+        if onboarding is not None:
+            # A double-tapped Add button, or the same profile entered twice,
+            # is a reviewer reading one thing as two.
+            siblings = onboarding.teaching_platforms.filter(platform=platform)
+            if self.instance is not None:
+                siblings = siblings.exclude(pk=self.instance.pk)
+            siblings = (
+                siblings.filter(profile_url__iexact=profile_url)
+                if profile_url
+                else siblings.filter(organization__iexact=organization)
+            )
+            if siblings.exists():
+                raise serializers.ValidationError("You have already added that one.")
+
+        return attrs
+
+    def to_representation(self, instance):
+        return TeachingPlatformSerializer(instance, context=self.context).data
+
+
+# --------------------------------------------------------------------------
+# Documents
+# --------------------------------------------------------------------------
 
 class TeacherCredentialSerializer(serializers.ModelSerializer):
     credential_type_display = serializers.CharField(
@@ -94,6 +216,10 @@ class TeacherCredentialCreateSerializer(serializers.ModelSerializer):
         return TeacherCredentialSerializer(instance, context=self.context).data
 
 
+# --------------------------------------------------------------------------
+# The application
+# --------------------------------------------------------------------------
+
 class TeacherOnboardingSerializer(serializers.ModelSerializer):
     """The one read shape, used by the teacher's own screen and by the admin
     review modal alike — following `teacher_requests`, where a single read
@@ -105,9 +231,10 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
     highest_qualification_display = serializers.CharField(
         source="get_highest_qualification_display", read_only=True
     )
+    teaching_platforms = TeachingPlatformSerializer(many=True, read_only=True)
     credentials = TeacherCredentialSerializer(many=True, read_only=True)
-    intro_video_file_url = serializers.SerializerMethodField()
-    intro_video_display_url = serializers.SerializerMethodField()
+    has_qualifying_document = serializers.SerializerMethodField()
+    verification_video_url = serializers.SerializerMethodField()
     missing_requirements = serializers.SerializerMethodField()
     is_complete = serializers.SerializerMethodField()
     can_edit = serializers.BooleanField(source="is_editable", read_only=True)
@@ -127,14 +254,18 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
             "years_of_experience",
             "linkedin_url",
             "portfolio_url",
+            "public_video_url",
             "expertise",
             "teaching_statement",
-            "intro_video_file_url",
-            "intro_video_url",
-            "intro_video_display_url",
-            "intro_video_name",
-            "intro_video_size",
+            "teaching_platforms",
             "credentials",
+            "has_qualifying_document",
+            "verification_code",
+            "verification_video_url",
+            "verification_video_name",
+            "verification_video_size",
+            "identity_declaration_accepted",
+            "identity_declaration_accepted_at",
             "submitted_at",
             "reviewed_at",
             "reviewed_by",
@@ -147,11 +278,17 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_intro_video_file_url(self, obj):
-        return _absolute_url(obj.intro_video, self.context.get("request"))
+    def get_has_qualifying_document(self, obj):
+        # Read off the prefetched list rather than re-querying: the admin
+        # detail view prefetches `credentials` and this is the same question
+        # `missing_requirements` answers with a filter.
+        return any(
+            credential.credential_type in TeacherCredential.QUALIFYING_TYPES
+            for credential in obj.credentials.all()
+        )
 
-    def get_intro_video_display_url(self, obj):
-        return intro_video_display_url(obj, self.context.get("request"))
+    def get_verification_video_url(self, obj):
+        return verification_video_url(obj, self.context.get("request"))
 
     def get_missing_requirements(self, obj):
         return missing_requirements(obj)
@@ -165,12 +302,13 @@ class TeacherOnboardingUpdateSerializer(serializers.ModelSerializer):
     wizard saves one step at a time and a half-filled application is the
     normal state right up until it is submitted."""
 
-    intro_video = serializers.FileField(
-        required=False, allow_null=True, validators=[validate_intro_video]
+    verification_video = serializers.FileField(
+        required=False, allow_null=True, validators=[validate_verification_video]
     )
     # Clearing an upload is a different intent from leaving it alone, and a
     # multipart PATCH has no way to say "null" for a file — hence a flag.
-    remove_intro_video = serializers.BooleanField(required=False, write_only=True)
+    remove_verification_video = serializers.BooleanField(required=False, write_only=True)
+    identity_declaration_accepted = serializers.BooleanField(required=False)
 
     class Meta:
         model = TeacherOnboarding
@@ -182,11 +320,12 @@ class TeacherOnboardingUpdateSerializer(serializers.ModelSerializer):
             "years_of_experience",
             "linkedin_url",
             "portfolio_url",
+            "public_video_url",
             "expertise",
             "teaching_statement",
-            "intro_video",
-            "intro_video_url",
-            "remove_intro_video",
+            "verification_video",
+            "remove_verification_video",
+            "identity_declaration_accepted",
         ]
         extra_kwargs = {
             "headline": {"required": False, "allow_blank": True},
@@ -194,8 +333,8 @@ class TeacherOnboardingUpdateSerializer(serializers.ModelSerializer):
             "highest_qualification": {"required": False, "allow_blank": True},
             "linkedin_url": {"required": False, "allow_blank": True},
             "portfolio_url": {"required": False, "allow_blank": True},
+            "public_video_url": {"required": False, "allow_blank": True},
             "teaching_statement": {"required": False, "allow_blank": True},
-            "intro_video_url": {"required": False, "allow_blank": True},
         }
 
     def validate_bio(self, value):
@@ -231,25 +370,32 @@ class TeacherOnboardingUpdateSerializer(serializers.ModelSerializer):
         return cleaned
 
     def update(self, instance, validated_data):
-        remove_video = validated_data.pop("remove_intro_video", False)
-        new_video = validated_data.pop("intro_video", None)
+        remove_video = validated_data.pop("remove_verification_video", False)
+        new_video = validated_data.pop("verification_video", None)
+        declaration = validated_data.pop("identity_declaration_accepted", None)
 
         for field, value in validated_data.items():
             setattr(instance, field, value)
 
-        if remove_video and instance.intro_video:
-            instance.intro_video.delete(save=False)
-            instance.intro_video = None
-            instance.intro_video_name = ""
-            instance.intro_video_size = None
+        if remove_video and instance.verification_video:
+            instance.verification_video.delete(save=False)
+            instance.verification_video = None
+            instance.verification_video_name = ""
+            instance.verification_video_size = None
         if new_video is not None:
-            if instance.intro_video:
-                # One intro video per application — replacing it should not
-                # leave the old file orphaned in MEDIA_ROOT forever.
-                instance.intro_video.delete(save=False)
-            instance.intro_video = new_video
-            instance.intro_video_name = new_video.name[:255]
-            instance.intro_video_size = new_video.size
+            if instance.verification_video:
+                # One verification video per application — replacing it should
+                # not leave the old file orphaned in MEDIA_ROOT forever.
+                instance.verification_video.delete(save=False)
+            instance.verification_video = new_video
+            instance.verification_video_name = new_video.name[:255]
+            instance.verification_video_size = new_video.size
+
+        if declaration is not None and declaration != instance.identity_declaration_accepted:
+            # Stamped only when it actually changes, so re-saving the step
+            # doesn't keep moving the moment the applicant signed.
+            instance.identity_declaration_accepted = declaration
+            instance.identity_declaration_accepted_at = timezone.now() if declaration else None
 
         instance.save()
         return instance
@@ -318,13 +464,19 @@ class TeacherOnboardingReviewSerializer(serializers.ModelSerializer):
 class AdminTeacherOnboardingListSerializer(serializers.ModelSerializer):
     """Flattened row for the admin queue table — the same shape decision
     `quests.AdminQuestSubmissionsView` made, because this backs a table and a
-    table reads columns, not nested objects."""
+    table reads columns, not nested objects.
+
+    The three evidence flags are here rather than left to the modal because
+    they are what the queue is triaging on: an application with no video or
+    no qualifying document is one a reviewer can set aside without opening.
+    """
 
     teacher_name = serializers.CharField(source="user.name", read_only=True)
     teacher_email = serializers.EmailField(source="user.email", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
     credentials_count = serializers.IntegerField(read_only=True)
-    has_intro_video = serializers.SerializerMethodField()
+    teaching_platforms_count = serializers.IntegerField(read_only=True)
+    has_verification_video = serializers.SerializerMethodField()
     reviewed_by_name = serializers.CharField(
         source="reviewed_by.name", read_only=True, default=None
     )
@@ -340,7 +492,9 @@ class AdminTeacherOnboardingListSerializer(serializers.ModelSerializer):
             "status_display",
             "years_of_experience",
             "credentials_count",
-            "has_intro_video",
+            "teaching_platforms_count",
+            "has_verification_video",
+            "identity_declaration_accepted",
             "submitted_at",
             "reviewed_at",
             "reviewed_by_name",
@@ -348,5 +502,5 @@ class AdminTeacherOnboardingListSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def get_has_intro_video(self, obj):
-        return bool(obj.intro_video or obj.intro_video_url)
+    def get_has_verification_video(self, obj):
+        return bool(obj.verification_video)

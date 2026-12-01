@@ -6,6 +6,10 @@ import { AUTH_ROLES } from "./auth";
 export const ROUTES = {
   HOME: "/",
   CURRICULUM: "/curriculum",
+  // A course's own page. It used to live under /store, which is now the
+  // merchandise shop — a course detail page there would have read as
+  // another thing in the bag.
+  COURSES: "/courses",
   PARTNERSHIPS: "/partnerships",
   STORE: "/store",
   INSTRUCTORS: "/instructors",
@@ -66,6 +70,9 @@ export function getPortalRouteForRole(role) {
 export function getSectionFromPathname(pathname) {
   if (!pathname || pathname === "/") return ROUTE_KEYS.HOME;
   if (pathname.startsWith(ROUTES.CURRICULUM)) return ROUTE_KEYS.CURRICULUM;
+  // A course page belongs to the curriculum in the nav, wherever it is
+  // linked from — the Store no longer carries courses at all.
+  if (pathname.startsWith(ROUTES.COURSES)) return ROUTE_KEYS.CURRICULUM;
   if (pathname.startsWith(ROUTES.PARTNERSHIPS)) return ROUTE_KEYS.PARTNERSHIPS;
   if (pathname.startsWith(ROUTES.STORE)) return ROUTE_KEYS.STORE;
   if (pathname.startsWith(ROUTES.ONBOARDING)) return ROUTE_KEYS.ONBOARDING;

@@ -7,7 +7,6 @@ import { useTeacherClassSessions } from "@/hooks/useTeacherClassSessions";
 import { deleteClassSession } from "@/services/classSessionsService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
-import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Loader from "@/components/ui/Loader";
 import TabNav from "@/components/ui/TabNav";
 import ClassSessionCard from "@/components/features/classroom/ClassSessionCard";
@@ -17,10 +16,10 @@ import {
   PortalEmpty,
   PortalPageHead,
 } from "@/components/features/portal/shell/PortalUI";
-import { willCancelRatherThanDelete } from "@/components/features/classroom/classSessionUtils";
 import ClassroomStage from "@/components/features/classroom/ClassroomStage";
 import ClassSessionFormModal from "../ClassSessionFormModal";
 import ClassSessionAttendanceModal from "../ClassSessionAttendanceModal";
+import CancelClassDialog from "../CancelClassDialog";
 
 const SECTIONS = [
   { id: "upcoming", label: "Scheduled", icon: Radio },
@@ -48,7 +47,7 @@ export default function LiveClassesTab() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: (session) => deleteClassSession(session.id),
+    mutationFn: ({ session, scope }) => deleteClassSession(session.id, { scope }),
   });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["class-sessions"] });
@@ -63,9 +62,12 @@ export default function LiveClassesTab() {
     setIsFormOpen(true);
   };
 
-  const handleConfirmCancel = async () => {
+  const handleConfirmCancel = async ({ scope } = {}) => {
     try {
-      const response = await cancelMutation.mutateAsync(cancellingSession);
+      const response = await cancelMutation.mutateAsync({
+        session: cancellingSession,
+        scope: scope === "series" ? "series" : undefined,
+      });
       // The backend decides between cancelling and deleting — it keeps a
       // class anyone has joined — and says which it did, so the message is
       // its own rather than one guessed here.
@@ -147,24 +149,12 @@ export default function LiveClassesTab() {
         session={attendanceSession}
       />
 
-      <ConfirmDialog
+      <CancelClassDialog
         isOpen={Boolean(cancellingSession)}
+        session={cancellingSession}
         onClose={() => setCancellingSession(null)}
         onConfirm={handleConfirmCancel}
         isConfirming={cancelMutation.isPending}
-        title={
-          willCancelRatherThanDelete(cancellingSession)
-            ? "Cancel this class?"
-            : "Delete this class?"
-        }
-        message={
-          willCancelRatherThanDelete(cancellingSession)
-            ? "Students who were expecting it keep seeing it, marked cancelled. Everyone enrolled is notified."
-            : "It will be removed from the timetable and everyone enrolled is notified it's off."
-        }
-        confirmLabel={
-          willCancelRatherThanDelete(cancellingSession) ? "Cancel class" : "Delete class"
-        }
       />
 
       {activeClass && (

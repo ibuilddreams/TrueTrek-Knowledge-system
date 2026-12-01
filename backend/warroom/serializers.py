@@ -1,10 +1,10 @@
 from rest_framework import serializers
 
 from common.image import build_absolute_image_url
-from enrollments.models import Enrollment
 from messaging.validators import validate_message_attachment
 
 from .models import RoomMessage
+from .services import count_room_participants, get_last_room_message
 
 
 class RoomSenderSerializer(serializers.Serializer):
@@ -23,12 +23,18 @@ class RoomSenderSerializer(serializers.Serializer):
 class RoomMessageSerializer(serializers.ModelSerializer):
     sender = RoomSenderSerializer(read_only=True)
     attachment = serializers.SerializerMethodField()
+    # Which room this message is in. `course_id`/`pathway_id` are kept beside
+    # it because exactly one of them is set and clients written before pathway
+    # rooms existed read `course_id`.
+    scope = serializers.CharField(read_only=True)
 
     class Meta:
         model = RoomMessage
         fields = [
             "id",
+            "scope",
             "course_id",
+            "pathway_id",
             "sender",
             "body",
             "created_at",
@@ -56,27 +62,29 @@ class LastRoomMessageSerializer(serializers.ModelSerializer):
 
 
 class RoomSerializer(serializers.Serializer):
-    """A course, presented as a War Room — there is no Room model, the room
-    *is* the course (see warroom.models.RoomMessage's docstring)."""
+    """A `warroom.rooms.Room` — a course or a bought pathway, presented as a
+    chat room. There is no Room model (see warroom.models.RoomMessage).
 
-    id = serializers.IntegerField(source="pk")
-    title = serializers.CharField()
+    `key` rather than `id` is a room's identity to anybody holding both kinds
+    at once: a course and a pathway can share a primary key.
+    """
+
+    id = serializers.IntegerField(read_only=True)
+    key = serializers.CharField(read_only=True)
+    scope = serializers.CharField(read_only=True)
+    title = serializers.CharField(read_only=True)
     thumbnail = serializers.SerializerMethodField()
     participant_count = serializers.SerializerMethodField()
     last_message = serializers.SerializerMethodField()
 
-    def get_thumbnail(self, obj):
-        return build_absolute_image_url(self.context.get("request"), obj.thumbnail)
+    def get_thumbnail(self, room):
+        return build_absolute_image_url(self.context.get("request"), room.thumbnail)
 
-    def get_participant_count(self, obj):
-        return Enrollment.objects.filter(
-            course=obj, status=Enrollment.EnrollmentStatus.ACTIVE
-        ).count() + obj.instructors.count()
+    def get_participant_count(self, room):
+        return count_room_participants(room)
 
-    def get_last_message(self, obj):
-        last_message = (
-            RoomMessage.objects.filter(course=obj).select_related("sender").order_by("-created_at").first()
-        )
+    def get_last_message(self, room):
+        last_message = get_last_room_message(room)
         if last_message is None:
             return None
         return LastRoomMessageSerializer(last_message, context=self.context).data

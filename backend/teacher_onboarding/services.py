@@ -28,6 +28,9 @@ MAX_TEACHING_STATEMENT_LENGTH = 2000
 MAX_EXPERTISE_ITEMS = 12
 MAX_EXPERTISE_LENGTH = 40
 MAX_CREDENTIALS = 10
+#: Enough to cover somebody who teaches on three platforms and at a school,
+#: without turning the review into a reading exercise.
+MAX_TEACHING_PLATFORMS = 8
 
 
 # --------------------------------------------------------------------------
@@ -122,6 +125,13 @@ def missing_requirements(onboarding):
     Returned to the teacher as the review step's checklist *and* used to
     refuse the submit, so the screen can never offer a submit the server
     rejects.
+
+    The last four entries are the verification requirements, and they are
+    four rather than one on purpose (see `TeacherOnboarding`'s docstring):
+    somewhere they teach now, a degree *or* a resume, a video of their face
+    reading this application's own code, and their declaration that both are
+    theirs. A reviewer holding only one of those is being asked to take the
+    rest on trust.
     """
     missing = []
 
@@ -139,22 +149,45 @@ def missing_requirements(onboarding):
         missing.append(
             f"Describe your teaching approach in at least {MIN_TEACHING_STATEMENT_LENGTH} characters."
         )
-    if not onboarding.credentials.exists():
-        missing.append("Upload at least one qualification document.")
-    if not (onboarding.intro_video or onboarding.intro_video_url.strip()):
-        missing.append("Add a short intro video — upload a file or paste a link.")
+
+    platforms = list(onboarding.teaching_platforms.all())
+    if not platforms:
+        missing.append(
+            "Add at least one place you teach — your Udemy profile, a school, "
+            "or wherever you are teaching now."
+        )
+    elif not any(platform.is_current for platform in platforms):
+        # They listed somewhere, but every entry is in the past. The question
+        # the application asks is where they teach *now*, so this is a real
+        # gap rather than a tidier way of saying the same thing.
+        missing.append("Mark at least one of those as somewhere you teach right now.")
+
+    if not onboarding.credentials.filter(
+        credential_type__in=TeacherCredential.QUALIFYING_TYPES
+    ).exists():
+        missing.append("Upload your degree certificate or your resume.")
+    if not onboarding.verification_video:
+        missing.append(
+            "Record and upload your verification video, saying the code on screen."
+        )
+    if not onboarding.identity_declaration_accepted:
+        missing.append("Confirm the declaration that the video and documents are yours.")
 
     return missing
 
 
-def intro_video_display_url(onboarding, request=None):
-    """Whichever intro video the teacher actually provided, as something the
-    review panel can open — the uploaded file wins, since a link may be to a
-    page rather than to a video."""
-    if onboarding.intro_video:
-        url = onboarding.intro_video.url
-        return request.build_absolute_uri(url) if request else url
-    return onboarding.intro_video_url or None
+def verification_video_url(onboarding, request=None):
+    """The uploaded verification video, as something the review panel can play.
+
+    There is deliberately no link alternative here, unlike `public_video_url`:
+    a URL points at something hosted elsewhere and already recorded, and the
+    whole of what makes this video evidence is that it was recorded for this
+    application and contains its code.
+    """
+    if not onboarding.verification_video:
+        return None
+    url = onboarding.verification_video.url
+    return request.build_absolute_uri(url) if request else url
 
 
 # --------------------------------------------------------------------------
@@ -221,10 +254,13 @@ def apply_to_profiles(onboarding):
     profile while they waited meant that edit — this is a head start on
     filling the profile in, never an overwrite of one.
 
-    An uploaded video deliberately doesn't travel: `InstructorProfile.intro_video_url`
-    is a URL field pointing at something hosted, and a path into our own media
-    directory is not that. The upload stays on the application, where the
-    admin reviewed it.
+    The verification video deliberately doesn't travel. It is evidence an
+    admin judged, not a trailer: it exists so a reviewer could see the
+    applicant's face and hear this application's code, and `public_video_url`
+    — the link they optionally gave to a video of themselves teaching — is the
+    one that belongs on a public profile. `InstructorProfile.intro_video_url`
+    is a URL field pointing at something hosted elsewhere, which a path into
+    our own media directory is not in any case.
     """
     from instructors.models import InstructorProfile
     from users.models import UserProfile
@@ -237,8 +273,8 @@ def apply_to_profiles(onboarding):
         instructor_updates["headline"] = onboarding.headline
     if not instructor_profile.linkedin_url and onboarding.linkedin_url:
         instructor_updates["linkedin_url"] = onboarding.linkedin_url
-    if not instructor_profile.intro_video_url and onboarding.intro_video_url:
-        instructor_updates["intro_video_url"] = onboarding.intro_video_url
+    if not instructor_profile.intro_video_url and onboarding.public_video_url:
+        instructor_updates["intro_video_url"] = onboarding.public_video_url
     if not instructor_profile.skills and onboarding.expertise:
         instructor_updates["skills"] = list(onboarding.expertise)
     if instructor_updates:
@@ -265,6 +301,12 @@ def delete_credential(credential):
     means the document, not just its label."""
     credential.document.delete(save=False)
     credential.delete()
+
+
+def delete_teaching_platform(platform):
+    """Removes one place-they-teach entry. Nothing but the row to clean up,
+    unlike a credential — kept beside it so the views read the same way."""
+    platform.delete()
 
 
 # --------------------------------------------------------------------------

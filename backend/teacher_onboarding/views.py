@@ -6,18 +6,21 @@ from common.pagination import Pagination
 from common.response import error_response, success_response
 from users.permissions import IsAdmin, IsTeacher
 
-from .models import TeacherCredential, TeacherOnboarding
+from .models import TeacherCredential, TeacherOnboarding, TeachingPlatform
 from .serializers import (
     AdminTeacherOnboardingListSerializer,
     TeacherCredentialCreateSerializer,
     TeacherOnboardingReviewSerializer,
     TeacherOnboardingSerializer,
     TeacherOnboardingUpdateSerializer,
+    TeachingPlatformWriteSerializer,
 )
 from .services import (
     MAX_CREDENTIALS,
+    MAX_TEACHING_PLATFORMS,
     access_state,
     delete_credential,
+    delete_teaching_platform,
     get_onboarding,
     missing_requirements,
     review_onboarding,
@@ -126,8 +129,92 @@ class TeacherOnboardingSubmitView(generics.GenericAPIView):
         )
 
 
+class MyTeachingPlatformListCreateView(generics.GenericAPIView):
+    """Where the current teacher says they teach — Udemy, a school, anywhere.
+
+    Shaped exactly like the credential endpoints below rather than folded into
+    the application PATCH, for the same reason those are separate: each entry
+    is its own row with its own validation, and a wizard step that adds one at
+    a time has nothing for the step save to batch.
+    """
+
+    permission_classes = [IsTeacher]
+    serializer_class = TeachingPlatformWriteSerializer
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        # The duplicate check needs to know whose application this is, and a
+        # create has no instance to read it from.
+        context["onboarding"] = getattr(self, "onboarding", None)
+        return context
+
+    def post(self, request):
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        if onboarding.teaching_platforms.count() >= MAX_TEACHING_PLATFORMS:
+            return error_response(
+                message=f"You can add up to {MAX_TEACHING_PLATFORMS} places.",
+                status_code=400,
+            )
+
+        self.onboarding = onboarding
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        platform = serializer.save(onboarding=onboarding)
+        return success_response(
+            serializer.to_representation(platform),
+            message="Added successfully",
+            status_code=201,
+        )
+
+
+class MyTeachingPlatformDetailView(generics.GenericAPIView):
+    """Editing or removing one of those entries. Another teacher's row is a
+    404, never a 403 — the same rule the custom-pathway endpoints follow."""
+
+    permission_classes = [IsTeacher]
+    serializer_class = TeachingPlatformWriteSerializer
+
+    def get_queryset(self):
+        return TeachingPlatform.objects.filter(
+            onboarding__user=self.request.user
+        ).select_related("onboarding")
+
+    def _get_editable(self, pk):
+        """The row, plus the refusal to use instead of it."""
+        platform = self.get_queryset().filter(pk=pk).first()
+        if platform is None:
+            return None, error_response(message="Entry not found.", status_code=404)
+        if not platform.onboarding.is_editable:
+            return None, error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        return platform, None
+
+    def patch(self, request, pk):
+        platform, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
+
+        serializer = self.get_serializer(platform, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        return success_response(
+            serializer.to_representation(updated), message="Saved successfully"
+        )
+
+    def delete(self, request, pk):
+        platform, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
+
+        delete_teaching_platform(platform)
+        return success_response(None, message="Removed successfully")
+
+
 class MyTeacherCredentialListCreateView(generics.GenericAPIView):
-    """Qualification documents on the current teacher's own application."""
+    """Degrees, resumes and other documents on the teacher's own application."""
 
     permission_classes = [IsTeacher]
     serializer_class = TeacherCredentialCreateSerializer
@@ -183,9 +270,12 @@ class AdminTeacherOnboardingListView(generics.ListAPIView):
     serializer_class = AdminTeacherOnboardingListSerializer
 
     def get_queryset(self):
-        queryset = (
-            TeacherOnboarding.objects.select_related("user", "reviewed_by")
-            .annotate(credentials_count=Count("credentials"))
+        queryset = TeacherOnboarding.objects.select_related("user", "reviewed_by").annotate(
+            # `distinct=True` on both: two counts over two different joins
+            # multiply each other's rows, so without it an application with
+            # three documents and two platforms reports six of each.
+            credentials_count=Count("credentials", distinct=True),
+            teaching_platforms_count=Count("teaching_platforms", distinct=True),
         )
 
         params = self.request.query_params
@@ -259,7 +349,7 @@ class AdminTeacherOnboardingDetailView(generics.GenericAPIView):
 
     def get_queryset(self):
         return TeacherOnboarding.objects.select_related("user", "reviewed_by").prefetch_related(
-            "credentials"
+            "credentials", "teaching_platforms"
         )
 
     def get_object(self, pk):

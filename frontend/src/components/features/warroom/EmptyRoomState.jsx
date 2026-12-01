@@ -9,7 +9,7 @@ export default function EmptyRoomState() {
       <PortalEmpty
         icon={Scale}
         title="No war room yet"
-        text="A room appears here for every course you're enrolled in or teach."
+        text="A room appears here for every pathway you've bought and every course you're enrolled in or teach."
       />
     </div>
   );

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Paperclip, Send } from "lucide-react";
 import { sendRoomMessage } from "@/services/warRoomService";
+import { roomKey } from "@/lib/warRoom";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError } from "@/lib/toast";
 import AttachmentPreview from "@/components/features/messaging/AttachmentPreview";
@@ -11,19 +12,20 @@ import AttachmentPreview from "@/components/features/messaging/AttachmentPreview
 const ATTACHMENT_ACCEPT =
   ".jpg,.jpeg,.png,.webp,.gif,.mp4,.mov,.webm,.mkv,.avi,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip,.txt";
 
-export default function RoomComposer({ courseId }) {
+export default function RoomComposer({ room }) {
   const queryClient = useQueryClient();
+  const key = roomKey(room);
   const fileInputRef = useRef(null);
   const [body, setBody] = useState("");
   const [attachment, setAttachment] = useState(null);
 
   const invalidateMessages = () => {
-    queryClient.invalidateQueries({ queryKey: ["warroomRooms", courseId, "messages"] });
+    queryClient.invalidateQueries({ queryKey: ["warroomRooms", key, "messages"] });
     queryClient.invalidateQueries({ queryKey: ["warroomRooms"] });
   };
 
   const sendMutation = useMutation({
-    mutationFn: () => sendRoomMessage(courseId, { body: body.trim(), attachment }),
+    mutationFn: () => sendRoomMessage(room, { body: body.trim(), attachment }),
     onSuccess: () => {
       setBody("");
       setAttachment(null);

@@ -42,7 +42,7 @@ export default function AudienceClosingCta() {
                 <ArrowRight className="w-[18px] h-[18px]" />
               </Link>
               <Link
-                href={ROUTES.STORE}
+                href={ROUTES.CURRICULUM}
                 className="inline-flex h-[50px] items-center justify-center rounded-cn-sm border border-white/30 bg-white/12 px-6 text-cn-base font-semibold text-white no-underline transition-colors duration-150 ease-cn-out hover:bg-white/20"
               >
                 Browse courses

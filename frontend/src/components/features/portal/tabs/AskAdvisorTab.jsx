@@ -1,38 +1,279 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, RefreshCw, Send, ShieldCheck } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CalendarPlus,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+} from "lucide-react";
 import { askAdvisor, getConversations } from "@/services/messagingService";
+import { getAdvisorMeetings, getAdvisors } from "@/services/advisorService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
 import MessageThread from "@/components/features/messaging/MessageThread";
 import PortalCard, { PortalCardHead } from "../shell/PortalCard";
-import { PortalButton, PortalKicker, PortalPageHead } from "../shell/PortalUI";
+import {
+  PortalButton,
+  PortalKicker,
+  PortalPageHead,
+  PortalSectionLabel,
+} from "../shell/PortalUI";
+import AdvisorPicker from "../advisor/AdvisorPicker";
+import AiAdvisorChat from "../advisor/AiAdvisorChat";
+import AdvisorMeetingRoom from "../advisor/AdvisorMeetingRoom";
+import BookMeetingDialog from "../advisor/BookMeetingDialog";
+import MeetingCard from "../advisor/MeetingCard";
+import { isOpenMeeting } from "../advisor/advisorMeetingUtils";
 
-// The design's `SP.advisor`: the conversation beside a panel explaining what
-// this is for.
-//
-// Its left column is a *list* of questions, because the mock gives a student
-// many threads. This app gives them one — `messaging.services.assign_advisor`
-// puts every question into a single conversation with one assigned advisor —
-// so the left column is that conversation, and the ask form stands in for it
-// until there is one.
-//
-// The mock's right column names four advisors ("Coach Vance Miller",
-// "Amanda Ross, Esq."...) and promises a reply "within two working days".
-// Both are the design's fiction: the advisor here is a real teacher flagged
-// `is_advisor`, picked by load, and no turnaround is configured anywhere. A
-// student would read invented names as the people who will answer them, so
-// the panel says what is true instead — including where to go when something
-// cannot wait, which is the one line on this screen that has to be right.
+/**
+ * "Ask an advisor", in three steps: pick who, then ask them, then (for a
+ * human) book time with them.
+ *
+ * The picker is the whole point of the screen. Before it, a student's
+ * question went to whichever advisor the server judged least busy, which is
+ * fine for load but wrong for a student who wants to talk to a particular
+ * person — and impossible to book a meeting against.
+ *
+ * The two kinds of advisor are not interchangeable and the screen never
+ * pretends they are. An AI answers immediately, keeps nothing and is labelled
+ * as an AI on every surface it appears. A human keeps a private thread,
+ * replies in their own time, and is the only one you can sit in a room with.
+ */
+export default function AskAdvisorTab() {
+  const queryClient = useQueryClient();
+  const [selection, setSelection] = useState(null);
+  const [isBooking, setIsBooking] = useState(false);
+  const [openMeeting, setOpenMeeting] = useState(null);
 
-function AskQuestionForm({ onAsked }) {
+  const advisorsQuery = useQuery({
+    queryKey: ["advisors"],
+    queryFn: async () => (await getAdvisors())?.data || [],
+  });
+
+  const meetingsQuery = useQuery({
+    queryKey: ["advisorMeetings"],
+    queryFn: async () => (await getAdvisorMeetings())?.data || [],
+    // A confirmation can land while the student is looking at the screen,
+    // and "can_join" flips on the clock rather than on an event.
+    refetchInterval: 60000,
+  });
+
+  /**
+   * The picker names what the student wanted, not just who they chose.
+   * "Book" opens the calendar straight away rather than dropping them on the
+   * advisor's panel to press a second, identical-looking button.
+   */
+  const handlePick = ({ kind, advisor, intent }) => {
+    setSelection({ kind, advisor });
+    setIsBooking(intent === "book");
+  };
+
+  const meetings = meetingsQuery.data || [];
+  const upcoming = useMemo(() => meetings.filter(isOpenMeeting), [meetings]);
+  const past = useMemo(() => meetings.filter((m) => !isOpenMeeting(m)), [meetings]);
+
+  if (openMeeting) {
+    return (
+      <AdvisorMeetingRoom
+        meeting={openMeeting}
+        onClose={() => {
+          setOpenMeeting(null);
+          queryClient.invalidateQueries({ queryKey: ["advisorMeetings"] });
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+      <PortalPageHead
+        title="Ask an advisor"
+        subtitle={
+          selection
+            ? "Ask anything, or book time with a person."
+            : "Choose who you want to talk to. An AI answers right away; a person replies in their own time and can meet you."
+        }
+      />
+
+      {selection ? (
+        <>
+          <div>
+            <PortalButton variant="sec" size="sm" onClick={() => setSelection(null)}>
+              <ArrowLeft className="h-4 w-4" />
+              Choose a different advisor
+            </PortalButton>
+          </div>
+
+          {selection.kind === "ai" ? (
+            <PortalCard className="min-w-0 overflow-hidden">
+              <PortalCardHead title={`${selection.advisor.name} · AI advisor`} />
+              <AiAdvisorChat advisor={selection.advisor} />
+            </PortalCard>
+          ) : (
+            <HumanAdvisorPanel
+              advisor={selection.advisor}
+              onBook={() => setIsBooking(true)}
+            />
+          )}
+        </>
+      ) : (
+        <AdvisorPicker
+          advisors={advisorsQuery.data || []}
+          isLoading={advisorsQuery.isLoading}
+          onPick={handlePick}
+        />
+      )}
+
+      {/* Not while an AI chat is open. Meetings are a human-advisor thing —
+          you cannot book Nova or Atlas — so a meeting card under an AI
+          conversation is about somebody who isn't on this screen, and it
+          pushed the composer up the page for no reason. It stays on the
+          picker and on a human advisor's panel, which is where it belongs. */}
+      {selection?.kind !== "ai" && (upcoming.length > 0 || past.length > 0) && (
+        <section className="grid gap-3">
+          <PortalSectionLabel>Your meetings</PortalSectionLabel>
+          <div className="grid gap-4">
+            {upcoming.map((meeting) => (
+              <MeetingCard key={meeting.id} meeting={meeting} onJoin={setOpenMeeting} />
+            ))}
+            {past.slice(0, 3).map((meeting) => (
+              <MeetingCard key={meeting.id} meeting={meeting} onJoin={setOpenMeeting} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {isBooking && selection?.kind === "human" && (
+        <BookMeetingDialog
+          advisor={selection.advisor}
+          onClose={() => setIsBooking(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * A human advisor: the private thread, and the way to book them.
+ *
+ * The thread is `messaging`'s, not a second chat system — the same
+ * Conversation/Message machinery the rest of the portal uses, filtered to
+ * this one advisor. A student may hold one thread per advisor.
+ */
+function HumanAdvisorPanel({ advisor, onBook }) {
+  const queryClient = useQueryClient();
+  const [justAsked, setJustAsked] = useState(null);
+
+  const conversationQuery = useQuery({
+    queryKey: ["conversations", "advisor", advisor.id],
+    queryFn: async () => {
+      const response = await getConversations({ conversationType: "advisor", pageSize: 50 });
+      const all = response?.data?.results || [];
+      // The list carries every advisor thread this student holds; this panel
+      // is about one of them. `other_participant` is what the serializer
+      // exposes — the raw participant columns never reach the client.
+      return all.find((conversation) => conversation.other_participant?.id === advisor.id) || null;
+    },
+    refetchInterval: 15000,
+  });
+
+  const conversation = justAsked || conversationQuery.data || null;
+
+  return (
+    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <PortalCard className="min-w-0 overflow-hidden">
+        <PortalCardHead title={advisor.name} />
+        {conversationQuery.isError ? (
+          <div className="flex flex-col items-center gap-3 p-10 text-center">
+            <span className="grid h-12 w-12 place-items-center rounded-cn-p-sm bg-cn-p-bad-bg text-cn-p-bad">
+              <AlertCircle className="h-6 w-6" />
+            </span>
+            <p className="text-sm text-cn-p-ink-2">
+              {getApiErrorMessage(conversationQuery.error, "Unable to load this conversation.")}
+            </p>
+            <PortalButton size="sm" onClick={() => conversationQuery.refetch()}>
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </PortalButton>
+          </div>
+        ) : conversationQuery.isLoading ? (
+          <div className="p-10">
+            <Loader fullScreen={false} tone="portal" label="Loading your conversation..." />
+          </div>
+        ) : conversation ? (
+          <div className="flex h-[calc(100vh-26rem)] min-h-[420px] flex-col">
+            <MessageThread conversation={conversation} />
+          </div>
+        ) : (
+          <AskQuestionForm
+            advisor={advisor}
+            onAsked={(created) => {
+              setJustAsked(created);
+              queryClient.invalidateQueries({ queryKey: ["conversations", "advisor"] });
+            }}
+          />
+        )}
+      </PortalCard>
+
+      <div className="grid gap-4">
+        <PortalCard className="flex flex-col gap-3 p-5">
+          <PortalKicker>Meet face to face</PortalKicker>
+          <p className="text-sm text-cn-p-ink-2">
+            Book a video meeting with {advisor.name}. You pick a time from their
+            calendar and they confirm it.
+          </p>
+          <PortalButton onClick={onBook} disabled={!advisor.accepts_meetings}>
+            <CalendarPlus className="h-4 w-4" />
+            Book a meeting
+          </PortalButton>
+          {!advisor.accepts_meetings && (
+            /* The explicit space below is load-bearing: JSX drops the space
+               between an interpolation and text that wraps onto the next line.
+               A JSX-style comment cannot sit here — this is a parenthesised
+               `&&` expression, not JSX children — so it is a plain one. */
+            <p className="text-xs text-cn-p-muted">
+              {advisor.name}{" "}
+              has not opened any times yet. Your question above still reaches
+              them.
+            </p>
+          )}
+        </PortalCard>
+
+        <PortalCard className="flex flex-col gap-3 p-5">
+          <PortalKicker>How this works</PortalKicker>
+          <p className="text-sm text-cn-p-ink-2">
+            Your question goes to {advisor.name}{" "}
+            and their reply lands in this conversation. You&apos;ll get a
+            notification when it does, and it is private — only the two of you
+            can read it.
+          </p>
+          {/* The one line on this screen that has to be right. An advisor
+              reply is not immediate, so anything that cannot wait must not be
+              left sitting in a queue. */}
+          <div className="mt-1 flex items-start gap-2.5 rounded-cn-p-sm bg-cn-p-soft p-3.5 text-sm text-cn-p-soft-ink">
+            <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
+            <span>
+              If something is urgent, or you are worried about your safety or
+              someone else&apos;s, tell a trusted adult at your school now
+              rather than waiting for a reply here.
+            </span>
+          </div>
+        </PortalCard>
+      </div>
+    </div>
+  );
+}
+
+function AskQuestionForm({ advisor, onAsked }) {
   const [body, setBody] = useState("");
 
   const askMutation = useMutation({
-    mutationFn: () => askAdvisor(body.trim()),
+    mutationFn: () => askAdvisor(body.trim(), advisor.id),
     onSuccess: (response) => {
       setBody("");
       onAsked(response?.data);
@@ -52,7 +293,7 @@ function AskQuestionForm({ onAsked }) {
     <form onSubmit={handleSubmit} className="grid gap-4 p-5">
       <div className="grid gap-1">
         <label htmlFor="advisor-question" className="text-sm font-semibold text-cn-p-ink">
-          Your question
+          Your question for {advisor.name}
         </label>
         <p className="text-sm text-cn-p-ink-2">
           Courses, recruiting, NIL, or anything else you are weighing up.
@@ -81,99 +322,5 @@ function AskQuestionForm({ onAsked }) {
         )}
       </PortalButton>
     </form>
-  );
-}
-
-export default function AskAdvisorTab() {
-  const queryClient = useQueryClient();
-  const [justAsked, setJustAsked] = useState(null);
-
-  const conversationQuery = useQuery({
-    queryKey: ["conversations", "advisor"],
-    queryFn: async () => {
-      const response = await getConversations({ conversationType: "advisor", pageSize: 1 });
-      return response?.data?.results || [];
-    },
-    refetchInterval: 15000,
-  });
-
-  const conversation = justAsked || conversationQuery.data?.[0] || null;
-
-  const handleAsked = (newConversation) => {
-    setJustAsked(newConversation);
-    queryClient.invalidateQueries({ queryKey: ["conversations", "advisor"] });
-  };
-
-  let panel;
-  if (conversationQuery.isError) {
-    panel = (
-      <div className="flex flex-col items-center gap-3 p-10 text-center">
-        <span className="grid h-12 w-12 place-items-center rounded-cn-p-sm bg-cn-p-bad-bg text-cn-p-bad">
-          <AlertCircle className="h-6 w-6" />
-        </span>
-        <p className="text-sm text-cn-p-ink-2">
-          {getApiErrorMessage(conversationQuery.error, "Unable to load your advisor conversation.")}
-        </p>
-        <PortalButton size="sm" onClick={() => conversationQuery.refetch()}>
-          <RefreshCw className="h-3.5 w-3.5" />
-          Retry
-        </PortalButton>
-      </div>
-    );
-  } else if (conversationQuery.isLoading) {
-    panel = (
-      <div className="p-10">
-        <Loader fullScreen={false} tone="cobalt" label="Loading your conversation..." />
-      </div>
-    );
-  } else if (conversation) {
-    // The thread brings its own header, scroller and composer, so it needs a
-    // height to fill rather than a card that grows with the transcript.
-    panel = (
-      <div className="flex h-[calc(100vh-22rem)] min-h-[420px] flex-col">
-        <MessageThread conversation={conversation} />
-      </div>
-    );
-  } else {
-    panel = <AskQuestionForm onAsked={handleAsked} />;
-  }
-
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-      <PortalPageHead
-        title="Ask an advisor"
-        subtitle="Questions about courses, recruiting, NIL or anything else. Private between you and your advisor."
-      />
-
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <PortalCard className="min-w-0 overflow-hidden">
-          {conversation && <PortalCardHead title="Your conversation" />}
-          {panel}
-        </PortalCard>
-
-        <PortalCard className="flex flex-col gap-3 p-5">
-          <PortalKicker>How this works</PortalKicker>
-          <p className="text-sm text-cn-p-ink-2">
-            Your question goes to one advisor from the academy, and their reply
-            lands in this conversation. You&apos;ll get a notification when it
-            does.
-          </p>
-          <p className="text-sm text-cn-p-ink-2">
-            It is private — only you and your advisor can read it.
-          </p>
-          {/* The one line here that has to be right. An advisor reply is not
-              immediate, so anything that cannot wait must not be left sitting
-              in a queue. */}
-          <div className="mt-1 flex items-start gap-2.5 rounded-cn-p-sm bg-cn-p-soft p-3.5 text-sm text-cn-p-soft-ink">
-            <ShieldCheck className="mt-0.5 h-4 w-4 flex-none" />
-            <span>
-              If something is urgent, or you are worried about your safety or
-              someone else&apos;s, tell a trusted adult at your school now
-              rather than waiting for a reply here.
-            </span>
-          </div>
-        </PortalCard>
-      </div>
-    </div>
   );
 }

@@ -93,7 +93,7 @@ export default function RolePlayComposer({
           onClick={handleSend}
           disabled={!canSend}
           aria-label="Send reply"
-          className="h-[52px] px-5 inline-flex items-center justify-center gap-2 bg-cn-p-accent hover:bg-cn-p-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold tabular-nums text-xs  rounded-xl shadow-sm transition cursor-pointer shrink-0"
+          className="h-[52px] px-5 inline-flex items-center justify-center gap-2 bg-cn-p-accent hover:bg-cn-p-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold tabular-nums text-xs rounded-xl shadow-sm transition cursor-pointer shrink-0"
         >
           {isSending ? (
             <div className="w-4 h-4 border-2 border-cn-p-card border-t-transparent rounded-full animate-spin" />

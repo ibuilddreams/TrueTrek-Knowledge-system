@@ -87,7 +87,7 @@ export default function StatusBadge({ status, size = "base", tone = "porcelain" 
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded ${size === "lg" ? "text-[11px]" : "text-[10px]"} font-mono uppercase tracking-widest border shrink-0 ${colorClass}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded ${size === "lg" ? "text-[11px]" : "text-[10px]"} uppercase tracking-widest border shrink-0 ${colorClass}`}
     >
       {status || "Unknown"}
     </span>

@@ -8,7 +8,7 @@ export const MAX_LEARNING_OUTCOMES = 12;
 export const MAX_LEARNING_OUTCOME_LENGTH = 300;
 
 const FIELD_CLASS =
-  "w-full px-4 py-3 bg-porcelain border border-line focus:border-pine focus:bg-paper focus:outline-none rounded-xl text-sm font-mono text-ink placeholder:text-muted transition disabled:opacity-60";
+  "w-full px-4 py-3 bg-porcelain border border-line focus:border-pine focus:bg-paper focus:outline-none rounded-xl text-sm text-ink placeholder:text-muted transition disabled:opacity-60";
 
 const ICON_BUTTON_CLASS =
   "shrink-0 p-1.5 rounded-lg text-muted hover:bg-paper transition disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent";
@@ -150,7 +150,7 @@ export default function LearningOutcomesField({
             <li key={index} className="flex items-center gap-2">
               <span
                 aria-hidden="true"
-                className={skin("shrink-0 flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-paper text-[11px] font-mono tabular-nums text-muted")}
+                className={skin("shrink-0 flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-paper text-[11px] tabular-nums text-muted")}
               >
                 {index + 1}
               </span>
@@ -211,7 +211,7 @@ export default function LearningOutcomesField({
           type="button"
           onClick={add}
           disabled={disabled}
-          className={skin("flex w-full items-center gap-2 rounded-xl border border-dashed border-line bg-paper/60 px-4 py-3 text-left text-[11px] font-mono text-muted transition hover:border-pine hover:text-pine disabled:opacity-60 disabled:cursor-not-allowed")}
+          className={skin("flex w-full items-center gap-2 rounded-xl border border-dashed border-line bg-paper/60 px-4 py-3 text-left text-[11px] text-muted transition hover:border-pine hover:text-pine disabled:opacity-60 disabled:cursor-not-allowed")}
         >
           <Plus className="w-3.5 h-3.5 shrink-0" />
           Add your first {itemNoun} — e.g. {placeholderExample}
@@ -222,16 +222,16 @@ export default function LearningOutcomesField({
             type="button"
             onClick={add}
             disabled={disabled || isFull}
-            className={skin("inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[11px] font-mono font-semibold uppercase tracking-wider text-pine transition hover:border-pine hover:bg-sage/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-line disabled:hover:bg-paper")}
+            className={skin("inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-pine transition hover:border-pine hover:bg-sage/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-line disabled:hover:bg-paper")}
           >
             <Plus className="w-3.5 h-3.5" />
             Add {itemNoun}
           </button>
           {droppedNotice ? (
-            <p className={skin("text-[11px] font-mono text-clay")}>{droppedNotice}</p>
+            <p className={skin("text-[11px] text-clay")}>{droppedNotice}</p>
           ) : (
             values.length > 0 && (
-              <p className={skin("text-[11px] font-mono text-muted")}>
+              <p className={skin("text-[11px] text-muted")}>
                 {isFull ? `Maximum of ${max} ${itemNoun}s reached.` : "Press Enter to add another."}
               </p>
             )
@@ -239,7 +239,7 @@ export default function LearningOutcomesField({
         </div>
       )}
 
-      {error && <p className={skin("text-[11px] font-mono text-red-600 mt-2")}>{error}</p>}
+      {error && <p className={skin("text-[11px] text-red-600 mt-2")}>{error}</p>}
     </>
   );
 
@@ -255,12 +255,12 @@ export default function LearningOutcomesField({
         <div className="min-w-0">
           <p className={skin("text-xs font-sans font-semibold uppercase tracking-widest text-ink")}>{label}</p>
           {hint !== null && (
-            <p className={skin("mt-1 text-[11px] font-mono text-muted")}>
+            <p className={skin("mt-1 text-[11px] text-muted")}>
               {hint || "Key takeaways shown on the course page."}
             </p>
           )}
         </div>
-        <span className={skin("shrink-0 rounded-full border border-line bg-paper px-2 py-0.5 text-[10px] font-mono tabular-nums text-muted")}>
+        <span className={skin("shrink-0 rounded-full border border-line bg-paper px-2 py-0.5 text-[10px] tabular-nums text-muted")}>
           {values.length}/{max}
         </span>
       </div>

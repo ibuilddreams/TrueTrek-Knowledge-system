@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Check, CheckCircle2, Clock3, Copy, Link2, LockKeyhole, Mail, TriangleAlert } from "lucide-react";
 import Modal from "@/components/ui/Modal";
+import { formatDateTime } from "@/lib/datetime";
 
 const delivery = {
   SENT: { title: "Invitation email sent", detail: "Accepted by the mail server. You can also share the setup link privately.", success: true },
@@ -17,9 +18,7 @@ export default function InvitationLinkModal({ invitation, onClose }) {
   const input = useRef(null);
   const status = delivery[invitation.email_status] || delivery.NOT_SENT;
   const StatusIcon = status.success ? CheckCircle2 : invitation.email_status === "FAILED" ? TriangleAlert : Mail;
-  const expires = invitation.token_expires_at ? new Date(invitation.token_expires_at).toLocaleString(undefined, {
-    month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
-  }) : "—";
+  const expires = formatDateTime(invitation.token_expires_at) || "—";
 
   async function copyLink() {
     try {

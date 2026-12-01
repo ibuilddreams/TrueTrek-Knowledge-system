@@ -1,6 +1,7 @@
 "use client";
 
 import { BookOpen, Check, Plus } from "lucide-react";
+import { deliveryModeLabel } from "@/lib/courseDeliveryMode";
 import { formatCoursePrice } from "@/lib/store";
 
 // A course tile in the pathway builder's picker. The whole card is the toggle
@@ -62,6 +63,14 @@ export default function BuilderCourseCard({
           <span className="capitalize">
             {(course.difficulty || "beginner").toLowerCase()}
           </span>
+          {deliveryModeLabel(course.delivery_mode) && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">
+                {deliveryModeLabel(course.delivery_mode)}
+              </span>
+            </>
+          )}
           {course.grade_label && (
             <>
               <span aria-hidden="true">·</span>

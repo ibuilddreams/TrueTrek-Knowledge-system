@@ -15,7 +15,8 @@ import CredentialRow from "./CredentialRow";
 import CredentialUploadForm from "./CredentialUploadForm";
 
 /**
-  * Step 3 — the qualification documents.
+  * Step 4 — the documents: a degree certificate or a resume, plus anything
+  * else worth attaching.
    *
    * Unlike the other steps, this one writes as it goes rather than on Continue:
    * a file upload is its own request, so there is nothing for the wizard's save
@@ -61,9 +62,11 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
   return (
     <div className="space-y-5">
       <p className="text-sm text-cn-p-ink-2 font-light leading-relaxed">
-        Upload proof of the qualifications you listed — a degree certificate, a teaching licence,
-        or a recent certification. At least one is required, and you can add up to{" "}
-        {MAX_CREDENTIALS}.
+        Upload <strong className="font-semibold text-cn-p-ink">your degree certificate or
+        your resume</strong> — either one satisfies the application, and both is better. A
+        teaching licence, a certification or an award is worth attaching alongside it, but
+        none of those can stand in for the first two. You can add up to {MAX_CREDENTIALS},
+        and a clear photo of a certificate is as good as a scan.
       </p>
 
       {credentials.length > 0 ? (
@@ -81,7 +84,7 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
         <EmptyState tone="portal"
           icon={FileText}
           label="No documents yet."
-          description="Add your first qualification below."
+          description="Add your degree certificate or your resume below."
           compact
         />
       )}

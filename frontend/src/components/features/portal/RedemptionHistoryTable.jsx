@@ -99,7 +99,7 @@ export default function RedemptionHistoryTable() {
           <tr>
             <PortalTh>Reward</PortalTh>
             <PortalTh>Requested</PortalTh>
-            <PortalTh align="right">Points spent</PortalTh>
+            <PortalTh align="right">Reward points spent</PortalTh>
             <PortalTh>Status</PortalTh>
           </tr>
         </thead>

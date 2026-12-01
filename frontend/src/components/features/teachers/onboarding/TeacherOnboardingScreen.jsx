@@ -18,6 +18,15 @@ import { TEACHER_APPLICATION_QUERY_KEY } from "./queryKeys";
   * What a teacher sees instead of the Faculty Portal until their application is
    * approved: the wizard while it is theirs to edit, and a read-only panel while
    * it is with the review team or after a decision went against them.
+   *
+   * It paints `bg-cn-p-page` over the **whole viewport**, exactly as
+   * `PortalShell` does, because this screen replaces the portal rather than
+   * sitting inside it. Without that the `SiteShell` wrapper underneath shows
+   * through — and its porcelain gradient is a different design system, which
+   * reads as a stray band of colour wherever this screen is shorter than the
+   * window. The loaders on the way here are `tone="portal"` for the same
+   * reason: the cobalt tone reserves 5rem for a site navbar that portal
+   * routes do not render.
    */
 export default function TeacherOnboardingScreen() {
   const router = useRouter();
@@ -27,23 +36,25 @@ export default function TeacherOnboardingScreen() {
   });
 
   if (isLoading) {
-    return <Loader tone="cobalt" label="Loading your application..." />;
+    return <Loader tone="portal" label="Loading your application..." />;
   }
 
   if (isError || !data) {
     return (
-      <div className="max-w-xl mx-auto text-center p-8 bg-cn-p-card border border-cn-p-line rounded-cn-p">
-        <p className="text-sm text-cn-p-ink-2 font-light mb-5">
-          {getApiErrorMessage(error, "Unable to load your application.")}
-        </p>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          className="inline-flex items-center gap-2 px-5 py-3 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white text-sm font-semibold rounded-cn-p-sm transition"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          Try again
-        </button>
+      <div className="min-h-screen bg-cn-p-page px-4 py-16 font-sans">
+        <div className="mx-auto max-w-xl rounded-cn-p border border-cn-p-line bg-cn-p-card p-8 text-center">
+          <p className="mb-5 text-sm font-light text-cn-p-ink-2">
+            {getApiErrorMessage(error, "Unable to load your application.")}
+          </p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="inline-flex items-center gap-2 rounded-cn-p-sm bg-cn-p-accent px-5 py-3 text-sm font-semibold text-white transition hover:bg-cn-p-accent-hover"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
@@ -51,53 +62,52 @@ export default function TeacherOnboardingScreen() {
   const isEditable = EDITABLE_STATUSES.includes(data.status);
 
   return (
-    <div
-      id="teacher-onboarding-view"
-      className="py-10 px-4 sm:px-6 md:px-10 max-w-4xl mx-auto min-h-[85vh] font-sans"
-    >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 pb-8 mb-8 border-b border-cn-p-line">
-        <div className="flex items-center gap-4 min-w-0">
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-cn-p bg-cn-p-soft text-cn-p-soft-ink">
-          <GraduationCap className="h-7 w-7" />
-        </div>
-        <div className="min-w-0">
-          <span className="mb-1.5 block text-xs font-semibold tracking-[0.1em] text-cn-p-ink-2">
-            Faculty onboarding
-          </span>
-          <h1 className="text-[26px] leading-[1.2] font-bold tracking-[-0.015em] text-cn-p-ink">
-            Apply to teach
-          </h1>
-          <p className="text-sm text-cn-p-ink-2 font-light mt-2 leading-snug">
-            Complete your application and our team will review it before your portal opens.
-          </p>
-        </div>
-        </div>
+    <div id="teacher-onboarding-view" className="min-h-screen bg-cn-p-page font-sans">
+      {/* Without this bar the application screen is a room with no door: it
+          replaces the portal, so this is the only place a teacher part-way
+          through can reach their profile, their messages or sign out. The
+          title itself lives on the wizard's rail, where the design puts it. */}
+      <header className="border-b border-cn-p-line bg-cn-p-card">
+        <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-4 px-4 py-3.5 sm:px-6 min-[60rem]:px-14">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="grid h-10 w-10 flex-none place-items-center rounded-cn-p-sm bg-cn-p-soft text-cn-p-soft-ink">
+              <GraduationCap className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <span className="block text-[11px] font-semibold tracking-[0.1em] text-cn-p-ink-2">
+                COOL NERDZ
+              </span>
+              <b className="block truncate text-sm font-semibold text-cn-p-ink">
+                Faculty onboarding
+              </b>
+            </div>
+          </div>
 
-        {/* Without this the application screen is a room with no door: it
-            replaces the portal, so its header is the only place a teacher
-            part-way through can reach their profile or sign out. */}
-        <div className="relative z-40 flex items-center gap-3 shrink-0">
-          <AccountMenu
-            onProfile={() => router.push(ROUTES.PROFILE)}
-            onMessages={() => router.push(ROUTES.MESSAGES)}
-            size="lg"
-          />
+          <div className="relative z-40 flex flex-none items-center gap-3">
+            <AccountMenu
+              onProfile={() => router.push(ROUTES.PROFILE)}
+              onMessages={() => router.push(ROUTES.MESSAGES)}
+              size="lg"
+            />
+          </div>
         </div>
-      </div>
+      </header>
 
-      {isEditable ? (
-        <div className="space-y-6">
-          {data.status === APPLICATION_STATUS.CHANGES_REQUESTED && (
-            <ReviewNotesBanner application={data} />
-          )}
-          <TeacherOnboardingWizard
-            application={data}
-            queryKey={TEACHER_APPLICATION_QUERY_KEY}
-          />
-        </div>
-      ) : (
-        <ApplicationStatusPanel application={data} />
-      )}
+      <main className="mx-auto max-w-[1360px] px-4 py-8 sm:px-6 sm:py-10 min-[60rem]:px-14">
+        {isEditable ? (
+          <div className="space-y-6">
+            {data.status === APPLICATION_STATUS.CHANGES_REQUESTED && (
+              <ReviewNotesBanner application={data} />
+            )}
+            <TeacherOnboardingWizard
+              application={data}
+              queryKey={TEACHER_APPLICATION_QUERY_KEY}
+            />
+          </div>
+        ) : (
+          <ApplicationStatusPanel application={data} />
+        )}
+      </main>
     </div>
   );
 }

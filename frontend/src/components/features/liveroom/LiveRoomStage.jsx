@@ -263,20 +263,20 @@ export default function LiveRoomStage({ session, onClose }) {
 
   return (
     <FullScreenPortal>
-      <div className="flex flex-col h-full min-h-screen bg-pine text-paper">
+      <div className="flex flex-col h-full min-h-screen bg-cn-p-ink text-white">
         {/* No close control up here: leaving a room is the red button in the
             control bar and nothing else. A dismiss-looking "×" in the corner
             of a live call is the one people hit by reflex. */}
-        <header className="flex items-center gap-4 px-4 sm:px-6 py-3 border-b border-paper/10 shrink-0">
+        <header className="flex items-center gap-4 px-4 sm:px-6 py-3 border-b border-white/10 shrink-0">
           <div className="min-w-0 flex items-center gap-3">
-            <span className="w-10 h-10 rounded-2xl bg-clay/20 border border-clay/40 text-rose flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-2xl bg-cn-p-bad/20 border border-cn-p-bad/40 text-red-200 flex items-center justify-center shrink-0">
               <Radio className="w-5 h-5 animate-pulse" />
             </span>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-serif font-bold leading-tight truncate">
+              <h1 className="text-base sm:text-lg font-bold leading-tight truncate">
                 {current.title}
               </h1>
-              <p className="text-[11px] text-paper/60 font-light truncate">
+              <p className="text-[11px] text-white/60 font-light truncate">
                 War room live
                 {current.topic ? ` · ${current.topic}` : ""} · started{" "}
                 {formatSessionTime(current.scheduled_at)}
@@ -286,7 +286,7 @@ export default function LiveRoomStage({ session, onClose }) {
 
           <div className="ml-auto shrink-0 flex items-center gap-2">
             {isFloorOpen && (
-              <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border bg-paper/10 border-paper/20 text-paper/80 text-[11px] font-mono uppercase tracking-wider">
+              <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border bg-white/10 border-white/20 text-white/80 text-[11px] uppercase tracking-wider">
                 <Hand className="w-3 h-3" />
                 <span className="hidden sm:inline">The floor is open</span>
                 <span className="sm:hidden">Floor open</span>
@@ -301,10 +301,10 @@ export default function LiveRoomStage({ session, onClose }) {
                 it off. */}
             {(isTakingNotes || isWritingNotes) && (
               <span
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] font-mono uppercase tracking-wider ${
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-[11px] uppercase tracking-wider ${
                   isTakingNotes
-                    ? "bg-gold/20 border-gold/40 text-gold"
-                    : "bg-paper/10 border-paper/20 text-paper/70"
+                    ? "bg-cn-p-accent/20 border-cn-p-accent/40 text-cn-p-accent-soft"
+                    : "bg-white/10 border-white/20 text-white/70"
                 }`}
               >
                 <NotebookPen className="w-3 h-3" />
@@ -326,7 +326,7 @@ export default function LiveRoomStage({ session, onClose }) {
             {(status === CALL_STATUS.CONNECTING || status === CALL_STATUS.IDLE) && (
               <div className="flex-1 flex flex-col items-center justify-center gap-4">
                 <PingDotSpinner />
-                <p className="text-sm text-paper/70 font-light">
+                <p className="text-sm text-white/70 font-light">
                   Opening the room…
                 </p>
               </div>
@@ -334,14 +334,14 @@ export default function LiveRoomStage({ session, onClose }) {
 
             {status === CALL_STATUS.ERROR && (
               <div className="flex-1 flex items-center justify-center">
-                <div className="max-w-md w-full bg-paper/5 border border-paper/15 rounded-2xl p-6 text-center">
-                  <span className="w-12 h-12 mx-auto mb-4 rounded-xl bg-clay/20 border border-clay/40 text-rose flex items-center justify-center">
+                <div className="max-w-md w-full bg-white/5 border border-white/15 rounded-2xl p-6 text-center">
+                  <span className="w-12 h-12 mx-auto mb-4 rounded-xl bg-cn-p-bad/20 border border-cn-p-bad/40 text-red-200 flex items-center justify-center">
                     <AlertTriangle className="w-6 h-6" />
                   </span>
-                  <h2 className="text-lg font-serif font-bold mb-2">
+                  <h2 className="text-lg font-bold mb-2">
                     Couldn&apos;t open the room
                   </h2>
-                  <p className="text-sm text-paper/70 font-light leading-relaxed mb-6">
+                  <p className="text-sm text-white/70 font-light leading-relaxed mb-6">
                     {call.error}
                   </p>
                   <div className="flex items-center justify-center gap-3">
@@ -351,14 +351,14 @@ export default function LiveRoomStage({ session, onClose }) {
                         call.clearError();
                         join();
                       }}
-                      className="px-5 py-2.5 rounded-xl bg-gold text-ink font-bold font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-gold/85 transition-colors"
+                      className="px-5 py-2.5 rounded-xl bg-cn-p-accent text-white font-bold text-xs uppercase tracking-wider cursor-pointer hover:bg-cn-p-accent/85 transition-colors"
                     >
                       Try again
                     </button>
                     <button
                       type="button"
                       onClick={handleLeave}
-                      className="px-5 py-2.5 rounded-xl border border-paper/20 text-paper/80 font-mono text-xs uppercase tracking-wider cursor-pointer hover:bg-paper/10 transition-colors"
+                      className="px-5 py-2.5 rounded-xl border border-white/20 text-white/80 text-xs uppercase tracking-wider cursor-pointer hover:bg-white/10 transition-colors"
                     >
                       Close
                     </button>
@@ -370,7 +370,7 @@ export default function LiveRoomStage({ session, onClose }) {
             {status === CALL_STATUS.CONNECTED && (
               <>
                 <section className="space-y-3">
-                  <h2 className="text-[11px] font-mono uppercase tracking-[0.2em] text-gold">
+                  <h2 className="text-[11px] uppercase tracking-[0.2em] text-cn-p-accent-soft">
                     On the mic
                   </h2>
                   {onTheMic.length > 0 ? (
@@ -378,7 +378,7 @@ export default function LiveRoomStage({ session, onClose }) {
                       {onTheMic.map((uid) => renderTile(uid, { large: true }))}
                     </div>
                   ) : (
-                    <p className="text-sm text-paper/60 font-light">
+                    <p className="text-sm text-white/60 font-light">
                       Nobody is hosting yet. The room stays open — hang on a
                       moment.
                     </p>
@@ -386,7 +386,7 @@ export default function LiveRoomStage({ session, onClose }) {
                 </section>
 
                 <section className="space-y-3">
-                  <h2 className="text-[11px] font-mono uppercase tracking-[0.2em] text-paper/50">
+                  <h2 className="text-[11px] uppercase tracking-[0.2em] text-white/50">
                     Listening ({listening.length})
                   </h2>
                   {listening.length > 0 ? (
@@ -394,14 +394,14 @@ export default function LiveRoomStage({ session, onClose }) {
                       {listening.map((uid) => renderTile(uid))}
                     </div>
                   ) : (
-                    <p className="text-sm text-paper/60 font-light">
+                    <p className="text-sm text-white/60 font-light">
                       Nobody else is here yet.
                     </p>
                   )}
                 </section>
 
                 {!call.canSpeak && (
-                  <p className="mt-auto text-center text-xs text-paper/50 font-light inline-flex items-center justify-center gap-2">
+                  <p className="mt-auto text-center text-xs text-white/50 font-light inline-flex items-center justify-center gap-2">
                     <Headphones className="w-3.5 h-3.5" />
                     You&apos;re listening in. The host can open the floor if
                     they want questions out loud.
@@ -412,7 +412,7 @@ export default function LiveRoomStage({ session, onClose }) {
           </main>
 
           {isParticipantsOpen && (
-            <aside className="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-paper/10 max-h-72 lg:max-h-none">
+            <aside className="w-full lg:w-80 shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 max-h-72 lg:max-h-none">
               <LiveRoomParticipantsPanel
                 roster={call.roster}
                 presentUids={presentUids}
@@ -423,7 +423,7 @@ export default function LiveRoomStage({ session, onClose }) {
           )}
         </div>
 
-        <footer className="shrink-0 px-4 sm:px-6 py-4 border-t border-paper/10">
+        <footer className="shrink-0 px-4 sm:px-6 py-4 border-t border-white/10">
           <LiveRoomControls
             isMicOn={call.isMicOn}
             canSpeak={call.canSpeak}

@@ -66,6 +66,9 @@ export default function SiteShell({ children }) {
   ];
   const COBALT_TREES = [
     ROUTES.CURRICULUM,
+    // Every course's own page, which moved out of /store when the Store
+    // became the merchandise shop.
+    ROUTES.COURSES,
     ROUTES.STORE,
     ROUTES.AUDIENCES,
     // Covers /pathways and every pathway's own page.

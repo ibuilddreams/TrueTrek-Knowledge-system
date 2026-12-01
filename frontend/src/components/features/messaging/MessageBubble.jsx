@@ -13,10 +13,13 @@ import MessageActionsMenu from "./MessageActionsMenu";
 import MessageAttachment from "./MessageAttachment";
 import MessageCourseCard from "./MessageCourseCard";
 import MessageReactions from "./MessageReactions";
+import { formatTime as formatZonedTime } from "@/lib/datetime";
 
+// The programme's clock (`lib/datetime.js`), with the zone left off the face
+// of each bubble — it would be the same three characters on every line — and
+// carried on the `title` instead, where the full date is wanted anyway.
 function formatTime(isoString) {
-  if (!isoString) return "";
-  return new Date(isoString).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatZonedTime(isoString, { zone: false });
 }
 
 export default function MessageBubble({ conversationId, message, isBeingEdited, onStartEdit }) {

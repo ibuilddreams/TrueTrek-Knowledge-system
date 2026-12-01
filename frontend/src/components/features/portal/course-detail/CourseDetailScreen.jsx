@@ -19,6 +19,9 @@ import { AnimatePresence, motion } from "motion/react";
 import { AUTH_ROLES } from "@/constants/auth";
 import { getStudentEnrolledCourseDetail } from "@/services/studentCoursesService";
 import CourseFeedSection from "@/components/features/portal/course-detail/CourseFeedSection";
+import CourseIntroVideoCard from "@/components/features/portal/course-detail/CourseIntroVideoCard";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
+import VideoLessonPlayer from "./VideoLessonPlayer";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { parseCourseDescription } from "@/lib/courseDescription";
 import {
@@ -46,26 +49,19 @@ import {
 import { portalHref } from "../shell/portalNav";
 import LessonViewScreen from "../lesson-view/LessonViewScreen";
 import LessonViewPending from "../lesson-view/LessonViewPending";
+import { formatDateLong, formatDayMonth } from "@/lib/datetime";
 
-// "Nov 24, 2026" — how the design writes a due date in a module row.
+// "Nov 24, 2026" — how the design writes a due date in a module row. On the
+// programme's clock (`lib/datetime.js`), so a deadline falls on the same day
+// for every student rather than on whichever day their device says.
 function formatDueDate(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDateLong(value) || null;
 }
 
-// "Nov 04" — the design's own short enrolment date, which sits in a 2x4 tile
+// "Nov 4" — the design's own short enrolment date, which sits in a 2x4 tile
 // grid where a full date would wrap.
 function formatEnrolledDate(value) {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString("en-US", { month: "short", day: "2-digit" });
+  return formatDayMonth(value) || null;
 }
 
 function initials(name) {
@@ -110,8 +106,15 @@ function ModuleAccordionItem({
   const completedLessons = lessons.filter((lesson) => lesson.is_completed).length;
   const isLocked = Boolean(module.is_locked);
   const rowsDisabled = isLocked || !canInteract;
+  // The read-and-watch "what's inside this module" video. It is content like
+  // any other, so a module the student has not unlocked yet does not play it —
+  // the row titles underneath stay visible and disabled, exactly as before.
+  const showOverviewVideo = Boolean(module.overview_video_url) && !rowsDisabled;
   const hasDetails =
-    lessons.length > 0 || moduleAssignments.length > 0 || moduleQuizzes.length > 0;
+    showOverviewVideo ||
+    lessons.length > 0 ||
+    moduleAssignments.length > 0 ||
+    moduleQuizzes.length > 0;
 
   return (
     <div className="overflow-hidden rounded-[14px] border border-cn-p-line bg-cn-p-card">
@@ -156,6 +159,20 @@ function ModuleAccordionItem({
             className="overflow-hidden"
           >
             <div className="border-t border-cn-p-line px-5 pt-1.5 pb-3.5">
+              {showOverviewVideo && (
+                <>
+                  <PortalSectionLabel>Module overview</PortalSectionLabel>
+                  <div className="pt-1 pb-3">
+                    <VideoLessonPlayer
+                      lesson={{
+                        title: `${module.title} overview`,
+                        video_url: module.overview_video_url,
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+
               {lessons.length > 0 && (
                 <>
                   <PortalSectionLabel>Lessons</PortalSectionLabel>
@@ -488,6 +505,7 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
             <div className="flex flex-wrap items-center gap-2">
               {course.code && <PortalPill tone="blue">{course.code}</PortalPill>}
               {course.category?.name && <PortalPill>{course.category.name}</PortalPill>}
+              <DeliveryModeBadge tone="cobalt" mode={course.delivery_mode} />
               <PortalPill tone={canInteract || isComplete ? "ok" : "bad"}>
                 {isComplete ? "Completed" : canInteract ? "Active" : detailEnrollment.status}
               </PortalPill>
@@ -533,6 +551,11 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
               </PortalButton>
             </div>
           </PortalCard>
+
+          {/* A teacher-led course's teacher video, or a read-and-watch course's
+              "what's inside" explainer — above the modules, because on both
+              types it is what the student is meant to open first. */}
+          {canInteract && <CourseIntroVideoCard course={course} />}
 
           <div>
             <div className="mb-3 flex items-center justify-between gap-3">

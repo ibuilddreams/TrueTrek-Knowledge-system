@@ -46,6 +46,27 @@ class Course(BaseModel):
         INTERMEDIATE = "INTERMEDIATE", "Intermediate"
         ADVANCED = "ADVANCED", "Advanced"
 
+    class DeliveryMode(models.TextChoices):
+        """How a course is meant to be worked through — the client's three
+        course types, added Nov 2026.
+
+        SELF_PACED is what the whole catalog was before this field existed
+        (AI courses, AI video courses, AI-taught courses), which is why it is
+        the default: every existing row is already one, and no backfill is
+        needed. The other two differ only in the video each carries, never in
+        how lessons, assignments or quizzes behave:
+
+        * TEACHER_LED — the student watches the teacher's own video
+          (`Course.intro_video_url`) and then works through the course.
+        * READ_AND_WATCH — the student reads the course, with a short video
+          explaining what is inside it (`Course.intro_video_url`) and inside
+          each module (`modules.Module.overview_video_url`).
+        """
+
+        SELF_PACED = "SELF_PACED", "Self-paced"
+        TEACHER_LED = "TEACHER_LED", "Teacher-led"
+        READ_AND_WATCH = "READ_AND_WATCH", "Read & watch"
+
     title = models.CharField(max_length=255)
     code = models.CharField(max_length=50, unique=True)
     slug = models.SlugField(max_length=255, unique=True, blank=True)
@@ -59,6 +80,19 @@ class Course(BaseModel):
     )
     duration_minutes = models.PositiveIntegerField(default=0)
     amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    delivery_mode = models.CharField(
+        max_length=20, choices=DeliveryMode.choices, default=DeliveryMode.SELF_PACED
+    )
+    # The one video that introduces the course. What it *is* depends on
+    # `delivery_mode` — the teacher's own video for TEACHER_LED, the "what's
+    # inside this course" explainer for READ_AND_WATCH — which is why the two
+    # modes share one field rather than each carrying a near-duplicate of the
+    # other, and why CourseWriteSerializer clears it when a course is moved
+    # back to SELF_PACED (a self-paced course has no such video, and a stale
+    # one would keep rendering). It is never serialized to an anonymous
+    # visitor: this is course content a student has paid for, so it stays on
+    # the enrolled/admin serializers exactly as lesson media does.
+    intro_video_url = models.URLField(max_length=500, blank=True, default="")
     # "What you'll learn" bullet points shown on the course detail page.
     learning_outcomes = models.JSONField(default=list, blank=True)
     # Inclusive grade range (Pre-K = -1, K = 0, 1-12, then Undergraduate = 13

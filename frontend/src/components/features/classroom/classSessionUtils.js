@@ -4,6 +4,8 @@
 // (class_sessions/services.py::live_state / can_join_now) — nothing here
 // re-derives either, it only formats what the API already decided.
 
+import { formatTime, formatWeekdayDate } from "@/lib/datetime";
+
 export const CLASS_STATE_TONE = {
   LIVE: "bg-rose/35 text-clay border-clay/25",
   UPCOMING: "bg-gold/12 text-gold border-gold/25",
@@ -18,22 +20,17 @@ export const CLASS_STATE_LABEL = {
   CANCELLED: "Cancelled",
 };
 
+// Both of these used to read the *browser's* locale and timezone, which made
+// one class show two different times to two people looking at the same card.
+// They are now one-line wrappers over the app's single clock and US date
+// format (`lib/datetime.js`), kept as names because a timetable reads better
+// saying "class date" than "weekday date".
 export function formatClassDate(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString(undefined, {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  return formatWeekdayDate(isoString);
 }
 
 export function formatClassTime(isoString) {
-  if (!isoString) return "";
-  const date = new Date(isoString);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return formatTime(isoString);
 }
 
 /** "in 3 days" / "in 2 hours" / "in 12 min" — null once the moment has passed. */
@@ -53,14 +50,6 @@ export function formatCountdown(isoString) {
 
   const days = Math.round(hours / 24);
   return `in ${days} day${days === 1 ? "" : "s"}`;
-}
-
-/** The value a <input type="datetime-local"> expects, in local time. */
-export function toDateTimeLocalValue(isoString) {
-  const date = isoString ? new Date(isoString) : new Date();
-  if (Number.isNaN(date.getTime())) return "";
-  const offsetMs = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
 /** Initials for a participant tile with no video. */

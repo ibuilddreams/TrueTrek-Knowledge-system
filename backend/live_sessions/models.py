@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 
 from common.models import BaseModel
+from common.dates import format_datetime, to_display
 
 
 def generate_channel_name():
@@ -212,7 +213,10 @@ class LiveSession(BaseModel):
             "meta": [
                 "War Room Live",
                 self.topic,
-                self.scheduled_at.strftime("%d %B %Y, %H:%M UTC"),
+                # On the platform's own clock, not the row's UTC storage:
+                # this line is printed under the title of a PDF the whole
+                # audience reads (`common/dates.py`).
+                format_datetime(self.scheduled_at),
                 f"Hosted by {host}" if host else "",
                 f"{self.duration_minutes} minutes",
             ],
@@ -228,7 +232,9 @@ class LiveSession(BaseModel):
                 "was said."
             ),
             "document_name": (
-                f"war-room-live-{self.scheduled_at:%Y-%m-%d}-notes.pdf"
+                # A filename sorts, so it keeps ISO ordering while naming
+                # the *display* date — the one the session was advertised on.
+                f"war-room-live-{to_display(self.scheduled_at):%Y-%m-%d}-notes.pdf"
             ),
         }
 

@@ -30,23 +30,23 @@ export default function SpeakerTile({
     <div
       className={`flex flex-col items-center gap-2 rounded-2xl border px-3 py-4 transition-colors ${
         isSpeaking
-          ? "bg-gold/10 border-gold/50"
-          : "bg-paper/5 border-paper/10"
+          ? "bg-cn-p-accent/10 border-cn-p-accent/50"
+          : "bg-white/5 border-white/10"
       }`}
     >
       <span
-        className={`relative rounded-full flex items-center justify-center font-mono border transition-all ${size} ${
+        className={`relative rounded-full flex items-center justify-center border transition-all ${size} ${
           isHost
-            ? "bg-gold/15 border-gold/40 text-gold"
-            : "bg-paper/10 border-paper/20 text-paper"
-        } ${isSpeaking ? "ring-4 ring-gold/40" : ""}`}
+            ? "bg-cn-p-accent/15 border-cn-p-accent/40 text-cn-p-accent-soft"
+            : "bg-white/10 border-white/20 text-white"
+        } ${isSpeaking ? "ring-4 ring-cn-p-accent/40" : ""}`}
       >
         {getInitials(name)}
         <span
           className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full border flex items-center justify-center ${
             isMuted
-              ? "bg-pine border-paper/20 text-paper/50"
-              : "bg-gold border-gold text-ink"
+              ? "bg-cn-p-ink border-white/20 text-white/50"
+              : "bg-cn-p-accent border-cn-p-accent text-white"
           }`}
         >
           {isMuted ? (
@@ -58,12 +58,12 @@ export default function SpeakerTile({
       </span>
 
       <span className="min-w-0 text-center">
-        <span className="block text-xs font-medium text-paper truncate max-w-[9rem]">
+        <span className="block text-xs font-medium text-white truncate max-w-[9rem]">
           {name}
           {isLocal && " (You)"}
         </span>
         {isHost && (
-          <span className="block text-[9px] font-mono uppercase tracking-widest text-gold mt-0.5">
+          <span className="block text-[9px] uppercase tracking-widest text-cn-p-accent-soft mt-0.5">
             Host
           </span>
         )}

@@ -4,7 +4,7 @@ from django.test import TestCase
 from courses.models import Category, Course
 from instructors.models import InstructorProfile
 from notifications.models import Notification
-from teacher_onboarding.models import TeacherOnboarding
+from teacher_onboarding.models import TeacherCredential, TeacherOnboarding
 from teacher_onboarding.permissions import IsApprovedTeacher
 from teacher_onboarding.services import (
     access_state,
@@ -17,7 +17,16 @@ from teacher_onboarding.services import (
 )
 from users.models import UserProfile
 
-from .factories import fill_profile, make_admin, make_student, make_teacher
+from .factories import (
+    TempMediaMixin,
+    add_credential,
+    add_teaching_platform,
+    add_verification_video,
+    fill_profile,
+    make_admin,
+    make_student,
+    make_teacher,
+)
 
 UserModel = get_user_model()
 
@@ -130,34 +139,129 @@ class CanTeachTests(TestCase):
         self.assertFalse(permission.has_permission(FakeRequest(make_admin()), None))
 
 
-class MissingRequirementsTests(TestCase):
+class MissingRequirementsTests(TempMediaMixin, TestCase):
     def setUp(self):
+        super().setUp()
         self.teacher = make_teacher()
         self.onboarding = start_onboarding_for_signup(self.teacher)
 
     def test_empty_application_lists_every_requirement(self):
         missing = missing_requirements(self.onboarding)
-        self.assertEqual(len(missing), 8)
+        self.assertEqual(len(missing), 10)
 
-    def test_only_uploads_remain_once_the_text_is_filled_in(self):
+    def test_only_the_evidence_remains_once_the_text_is_filled_in(self):
         fill_profile(self.onboarding)
         missing = missing_requirements(self.onboarding)
 
-        self.assertEqual(len(missing), 2)
-        self.assertTrue(any("qualification document" in item for item in missing))
-        self.assertTrue(any("intro video" in item for item in missing))
+        # The four pieces of evidence, each asked for separately: where they
+        # teach now, a degree or resume, the video, and the declaration.
+        self.assertEqual(len(missing), 4)
+        self.assertTrue(any("place you teach" in item for item in missing))
+        self.assertTrue(any("degree certificate or your resume" in item for item in missing))
+        self.assertTrue(any("verification video" in item for item in missing))
+        self.assertTrue(any("declaration" in item for item in missing))
 
-    def test_a_video_link_counts_as_an_intro_video(self):
-        fill_profile(self.onboarding, intro_video_url="https://youtu.be/abc123")
-        self.assertFalse(
-            any("intro video" in item for item in missing_requirements(self.onboarding))
+    def test_a_complete_application_has_nothing_left(self):
+        fill_profile(self.onboarding)
+        add_teaching_platform(self.onboarding)
+        add_credential(self.onboarding)
+        add_verification_video(self.onboarding)
+
+        self.assertEqual(missing_requirements(self.onboarding), [])
+
+    def test_somewhere_they_used_to_teach_is_not_somewhere_they_teach_now(self):
+        fill_profile(self.onboarding)
+        add_teaching_platform(self.onboarding, is_current=False)
+
+        missing = missing_requirements(self.onboarding)
+
+        self.assertFalse(any("place you teach" in item for item in missing))
+        self.assertTrue(any("teach right now" in item for item in missing))
+
+    def test_a_resume_satisfies_the_document_requirement_as_a_degree_does(self):
+        fill_profile(self.onboarding)
+        add_credential(
+            self.onboarding,
+            credential_type=TeacherCredential.CredentialType.RESUME,
+            title="My resume",
         )
+
+        self.assertFalse(
+            any("resume" in item for item in missing_requirements(self.onboarding))
+        )
+
+    def test_a_certificate_on_its_own_does_not_satisfy_it(self):
+        # An award or a CPD certificate is worth attaching, but neither says
+        # where somebody studied or where they have worked.
+        fill_profile(self.onboarding)
+        add_credential(
+            self.onboarding,
+            credential_type=TeacherCredential.CredentialType.AWARD,
+            title="Teacher of the year",
+        )
+
+        self.assertTrue(
+            any(
+                "degree certificate or your resume" in item
+                for item in missing_requirements(self.onboarding)
+            )
+        )
+
+    def test_a_link_to_a_public_video_is_not_the_verification_video(self):
+        # The identity check is a recording made for this application, saying
+        # this application's code. A link to something already published is
+        # editorial, and cannot be either of those things.
+        fill_profile(self.onboarding, public_video_url="https://youtu.be/abc123")
+
+        self.assertTrue(
+            any("verification video" in item for item in missing_requirements(self.onboarding))
+        )
+
+    def test_the_declaration_is_asked_for_separately_from_the_video(self):
+        fill_profile(self.onboarding)
+        add_verification_video(self.onboarding)
+        self.onboarding.identity_declaration_accepted = False
+        self.onboarding.save(update_fields=["identity_declaration_accepted"])
+
+        missing = missing_requirements(self.onboarding)
+
+        self.assertFalse(any("verification video" in item for item in missing))
+        self.assertTrue(any("declaration" in item for item in missing))
 
     def test_blank_only_expertise_entries_do_not_count(self):
         fill_profile(self.onboarding, expertise=["  "])
         self.assertTrue(
             any("subject you can teach" in item for item in missing_requirements(self.onboarding))
         )
+
+
+class VerificationCodeTests(TestCase):
+    """The code is what ties one recording to one application, so two
+    applications must never be able to read out the same thing."""
+
+    def test_every_application_gets_its_own_code(self):
+        first = start_onboarding_for_signup(make_teacher("one@example.com"))
+        second = start_onboarding_for_signup(make_teacher("two@example.com"))
+
+        self.assertTrue(first.verification_code)
+        self.assertNotEqual(first.verification_code, second.verification_code)
+
+    def test_the_code_survives_a_decision_and_a_resubmission(self):
+        # Re-rolling it would mean every "please fix your bio" forced a
+        # perfectly good video to be recorded again.
+        onboarding = fill_profile(start_onboarding_for_signup(make_teacher()))
+        original = onboarding.verification_code
+
+        submit_onboarding(onboarding)
+        review_onboarding(
+            onboarding,
+            admin=make_admin(),
+            status=TeacherOnboarding.ApplicationStatus.CHANGES_REQUESTED,
+            notes="Please add your resume.",
+        )
+        onboarding.refresh_from_db()
+
+        self.assertEqual(onboarding.verification_code, original)
 
 
 class SubmissionTests(TestCase):
@@ -234,17 +338,21 @@ class ReviewTests(TestCase):
         )
         self.assertEqual(UserProfile.objects.get(user=self.teacher).bio, "My own bio")
 
-    def test_an_uploaded_video_does_not_travel_to_the_url_field(self):
-        self.onboarding.intro_video.name = "teacher_onboarding/videos/2026/11/intro.mp4"
-        self.onboarding.save(update_fields=["intro_video"])
+    def test_the_verification_video_does_not_travel_to_the_public_profile(self):
+        # It is evidence an admin judged, not a trailer — and the file lives
+        # in our own media directory, which a URL field is not for.
+        self.onboarding.verification_video.name = (
+            "teacher_onboarding/verification/2026/11/verification.mp4"
+        )
+        self.onboarding.save(update_fields=["verification_video"])
 
         apply_to_profiles(self.onboarding)
 
         self.assertEqual(InstructorProfile.objects.get(user=self.teacher).intro_video_url, "")
 
-    def test_a_video_link_does_travel(self):
-        self.onboarding.intro_video_url = "https://youtu.be/abc123"
-        self.onboarding.save(update_fields=["intro_video_url"])
+    def test_the_public_video_link_does_travel(self):
+        self.onboarding.public_video_url = "https://youtu.be/abc123"
+        self.onboarding.save(update_fields=["public_video_url"])
 
         apply_to_profiles(self.onboarding)
 

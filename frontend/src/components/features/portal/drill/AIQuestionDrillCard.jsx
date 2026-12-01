@@ -94,13 +94,15 @@ export default function AIQuestionDrillCard({ data, onSubmit, isSubmitting }) {
         >
           <b className="font-bold">
             {isCorrect
-              ? `Strong move.${data.points_awarded > 0 ? ` +${data.points_awarded} pts.` : ""}`
+              ? `Strong move.${
+                  data.points_awarded > 0 ? ` +${data.points_awarded} reward points.` : ""
+                }`
               : "Not the best move."}
           </b>{" "}
           {data.explanation ||
             (isCorrect
               ? "A new drill arrives tomorrow."
-              : "No points this time — a new drill arrives tomorrow.")}
+              : "No reward points this time — a new drill arrives tomorrow.")}
         </div>
       )}
 

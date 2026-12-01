@@ -20,6 +20,7 @@ import { useTodaysQuests } from "@/hooks/student/useTodaysQuests";
 import { useMyUpcomingClasses } from "@/hooks/student/useStudentClassSessions";
 import { getStudentDashboardStats } from "@/services/studentDashboardService";
 import { getStudentEnrollments } from "@/services/studentCoursesService";
+import { formatDayMonth } from "@/lib/datetime";
 import Loader from "@/components/ui/Loader";
 import PortalCard, {
   PortalBar,
@@ -87,7 +88,7 @@ function formatDue(value) {
     isOverdue,
     label: isOverdue
       ? "Overdue"
-      : date.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+      : formatDayMonth(date),
   };
 }
 

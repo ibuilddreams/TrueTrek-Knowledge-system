@@ -83,7 +83,7 @@ export default function EvaluationReport({
                   <span className="tabular-nums font-bold tabular-nums">
                     +{session.points_awarded}
                   </span>{" "}
-                  points added to your balance
+                  reward points added to your balance
                 </span>
               )}
             </div>
@@ -92,7 +92,8 @@ export default function EvaluationReport({
               <div className="rounded-xl bg-cn-p-bad-bg border border-cn-p-bad-bg p-3.5">
                 <p className="text-xs text-cn-p-ink font-light leading-relaxed">
                   You didn&apos;t clear the {stats?.pass_score_percent ?? 70} pass mark this time,
-                  so no points were awarded. Read the notes below and run it again &mdash; your
+                  so no reward points were awarded. Read the notes below and run it again
+                  &mdash; your
                   best score is the one that counts.
                 </p>
               </div>
@@ -201,7 +202,7 @@ export default function EvaluationReport({
           type="button"
           onClick={onRunAgain}
           disabled={isRestarting}
-          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold tabular-nums text-xs  rounded-xl shadow-sm transition cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 px-6 py-3.5 bg-cn-p-accent hover:bg-cn-p-accent-hover disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold tabular-nums text-xs rounded-xl shadow-sm transition cursor-pointer"
         >
           {isRestarting ? (
             <>
