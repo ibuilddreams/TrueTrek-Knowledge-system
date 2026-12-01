@@ -19,10 +19,12 @@ export const QUEST_CATEGORY_META = {
   REFLECTION: { icon: PenLine, tone: "bg-cn-p-soft text-cn-p-soft-ink border-transparent" },
 };
 
+// `PortalPill` tone names rather than class strings — the drill card labels
+// its own difficulty with the same pill, so the two cannot drift apart.
 export const QUEST_DIFFICULTY_TONE = {
-  EASY: "bg-cn-p-soft text-cn-p-soft-ink border-transparent",
-  MEDIUM: "bg-cn-p-warn-bg text-cn-p-warn border-transparent",
-  HARD: "bg-cn-p-bad-bg text-cn-p-bad border-transparent",
+  EASY: "blue",
+  MEDIUM: "warn",
+  HARD: "bad",
 };
 
 export function getQuestCategoryMeta(category) {

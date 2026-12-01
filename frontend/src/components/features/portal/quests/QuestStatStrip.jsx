@@ -1,5 +1,7 @@
 "use client";
 
+import { PortalKv, PortalKvItem } from "../shell/PortalUI";
+
 /**
  * The four-up stat readout at the top of the quest dashboard — the brief's
  * "progress tracking, completed quests, points, streaks" in one row.
@@ -9,9 +11,11 @@
  * the quest just finished rather than as the balance that buys something
  * out of the rewards catalog, which is the one thing they are for.
  *
- * Mono/uppercase with large numerals rather than the portal's `StatCard`
- * (one card per stat) so the whole set reads as a single progress panel
- * above the task cards.
+ * Rendered with the portal's own `.kv` tiles rather than a bespoke row of
+ * oversized numerals: this is the same kind of readout as the drill tab's
+ * "Your drill record", the two sit behind one tab strip, and a second type
+ * scale across that boundary is what made the two halves of Daily activity
+ * look like two products.
  */
 export default function QuestStatStrip({ stats }) {
   const items = [
@@ -31,17 +35,10 @@ export default function QuestStatStrip({ stats }) {
   ];
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 rounded-xl border border-cn-p-line bg-cn-p-page/60 divide-y divide-x divide-line sm:divide-y-0">
+    <PortalKv columns={4}>
       {items.map((item) => (
-        <div key={item.label} className="px-4 py-3.5 text-center first:border-l-0">
-          <p className="text-2xl sm:text-3xl font-bold text-cn-p-accent tracking-tight tabular-nums">
-            {item.value}
-          </p>
-          <p className="text-[10px] font-semibold text-cn-p-ink-2 mt-1">
-            {item.label}
-          </p>
-        </div>
+        <PortalKvItem key={item.label} label={item.label} value={item.value} />
       ))}
-    </div>
+    </PortalKv>
   );
 }

@@ -8,7 +8,8 @@ import { TODAYS_QUESTS_QUERY_KEY, useTodaysQuests } from "@/hooks/student/useTod
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
-import EmptyState from "@/components/ui/EmptyState";
+import PortalCard from "../shell/PortalCard";
+import { PortalButton, PortalEmpty, PortalPill } from "../shell/PortalUI";
 import QuestStatStrip from "./QuestStatStrip";
 import QuestProgressBar from "./QuestProgressBar";
 import QuestTaskCard from "./QuestTaskCard";
@@ -76,30 +77,26 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
 
   if (isLoading) {
     return (
-      <div className="bg-cn-p-card border border-cn-p-line rounded-2xl p-10">
-        <Loader fullScreen={false} tone="portal" label="Loading today's quests..." />
-      </div>
+      <PortalCard className="p-10">
+        <Loader fullScreen={false} tone="cobalt" label="Loading today's quests..." />
+      </PortalCard>
     );
   }
 
   if (isError) {
     return (
-      <div className="bg-cn-p-card border border-cn-p-line rounded-2xl p-10 flex flex-col items-center gap-3 text-center">
-        <div className="w-10 h-10 bg-cn-p-bad-bg border border-cn-p-bad-bg text-cn-p-bad rounded-xl flex items-center justify-center">
-          <AlertCircle className="w-5 h-5" />
-        </div>
-        <p className="text-sm text-cn-p-ink-2 font-light">
+      <PortalCard className="flex flex-col items-center gap-3 p-10 text-center">
+        <span className="grid h-10 w-10 place-items-center rounded-cn-p-sm bg-cn-p-bad-bg text-cn-p-bad">
+          <AlertCircle className="h-5 w-5" />
+        </span>
+        <p className="text-sm text-cn-p-ink-2">
           {getApiErrorMessage(error, "Unable to load today's quests.")}
         </p>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-cn-p-accent hover:bg-cn-p-accent-hover text-white font-bold text-xs rounded-lg transition cursor-pointer"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
+        <PortalButton size="sm" onClick={() => refetch()}>
+          <RefreshCw className="h-3.5 w-3.5" />
           Retry
-        </button>
-      </div>
+        </PortalButton>
+      </PortalCard>
     );
   }
 
@@ -108,14 +105,13 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
 
   if (quests.length === 0) {
     return (
-      <div className="bg-cn-p-card border border-cn-p-line rounded-2xl p-6">
-        <EmptyState
+      <PortalCard>
+        <PortalEmpty
           icon={Swords}
-          label="No quests available yet."
-          description="Your coaching staff hasn't published any quests. Check back soon."
-          size="lg"
+          title="No quests available yet"
+          text="Your coaching staff hasn't published any quests. Check back soon."
         />
-      </div>
+      </PortalCard>
     );
   }
 
@@ -125,33 +121,34 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
   const isBusy = completeMutation.isPending || skipMutation.isPending;
 
   return (
-    <div className="space-y-5">
-      <div className="relative bg-cn-p-card border border-cn-p-line rounded-2xl shadow-sm p-5 sm:p-6 overflow-hidden space-y-5">
-
+    <div className="grid gap-5">
+      <PortalCard className="relative flex flex-col gap-5 overflow-hidden p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink">Today&apos;s Quests</h2>
-            <p className="text-xs text-cn-p-ink-2 font-light mt-1 leading-relaxed">
+            <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink">
+              Today&apos;s Quests
+            </h2>
+            <p className="mt-1 text-sm leading-relaxed text-cn-p-ink-2">
               Small actions that build your brand in the real world. Do one, log it, earn
               reward points.
             </p>
           </div>
 
           {allDone && (
-            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold font-semibold rounded-lg bg-cn-p-soft text-cn-p-accent border border-cn-p-accent-soft shrink-0">
-              <Check className="w-3.5 h-3.5" />
+            <PortalPill tone="ok" className="flex-none">
+              <Check className="h-3.5 w-3.5" />
               All done today
-            </span>
+            </PortalPill>
           )}
         </div>
 
         <QuestStatStrip stats={stats} />
         <QuestProgressBar completed={resolvedCount} total={quests.length} />
-      </div>
+      </PortalCard>
 
       <QuestRewardsStrip onOpenRewards={onOpenRewards} />
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         {quests.map((assignment) => (
           <QuestTaskCard
             key={assignment.id}
@@ -164,7 +161,7 @@ export default function TodaysQuestBoard({ onNotify, onOpenRewards }) {
       </div>
 
       {allDone && (
-        <p className="text-center text-xs text-cn-p-ink-2 font-light">
+        <p className="text-center text-sm text-cn-p-ink-2">
           {completedCount} of {quests.length} completed · a fresh set lands tomorrow — come back to
           keep your {stats?.current_streak ?? 0} day streak alive.
         </p>

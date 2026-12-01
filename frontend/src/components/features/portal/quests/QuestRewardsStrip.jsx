@@ -3,6 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Gift } from "lucide-react";
 import { getRewardsCatalog } from "@/services/rewardsService";
+import PortalCard, { PortalBar } from "../shell/PortalCard";
+import { PortalButton } from "../shell/PortalUI";
 
 /**
  * The "rewards" element the brief lists alongside task cards and progress:
@@ -35,50 +37,42 @@ export default function QuestRewardsStrip({ onOpenRewards }) {
     : 100;
 
   return (
-    <div className="relative bg-cn-p-card border border-cn-p-line rounded-2xl shadow-sm p-5 overflow-hidden">
-
+    <PortalCard className="relative overflow-hidden p-5">
       <div className="flex items-start gap-4">
-        <div className="w-11 h-11 rounded-2xl bg-cn-p-warn-bg border border-cn-p-warn-bg text-cn-p-warn flex items-center justify-center shrink-0">
-          <Gift className="w-5 h-5" />
-        </div>
+        <span className="grid h-11 w-11 flex-none place-items-center rounded-cn-p-sm bg-cn-p-warn-bg text-cn-p-warn">
+          <Gift className="h-5 w-5" />
+        </span>
 
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <p className="text-[11px] font-semibold text-cn-p-ink-2">
-              Your reward points
-            </p>
-            <p className="text-lg font-bold text-cn-p-ink tabular-nums">
+            <p className="text-sm text-cn-p-ink-2">Your reward points</p>
+            <p className="text-lg font-bold tabular-nums text-cn-p-ink">
               {balance.toLocaleString()}
-              <span className="text-[11px] font-sans font-normal text-cn-p-ink-2 ml-1">
-                reward pts
-              </span>
+              <span className="ml-1 text-sm font-normal text-cn-p-ink-2">reward pts</span>
             </p>
           </div>
 
           {nextReward ? (
             <>
-              <p className="text-xs text-cn-p-ink-2 font-light mt-1.5 leading-relaxed">
+              <p className="mt-1.5 text-sm leading-relaxed text-cn-p-ink-2">
                 <span className="font-semibold text-cn-p-ink">
                   {pointsAway.toLocaleString()} reward points
                 </span>{" "}
                 away from <span className="font-semibold text-cn-p-ink">{nextReward.name}</span>
               </p>
               <div
-                className="h-1.5 w-full rounded-full bg-cn-p-page overflow-hidden mt-2.5"
+                className="mt-2.5"
                 role="progressbar"
                 aria-valuenow={progressPercent}
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-label={`Progress toward ${nextReward.name}`}
               >
-                <div
-                  className="h-full rounded-full bg-cn-p-accent transition-[width] duration-500 ease-out"
-                  style={{ width: `${progressPercent}%` }}
-                />
+                <PortalBar value={progressPercent} />
               </div>
             </>
           ) : (
-            <p className="text-xs text-cn-p-ink-2 font-light mt-1.5 leading-relaxed">
+            <p className="mt-1.5 text-sm leading-relaxed text-cn-p-ink-2">
               {rewards.length > 0
                 ? "You can afford every reward in the catalog — go spend them."
                 : "Earn reward points by completing your daily quests."}
@@ -86,15 +80,11 @@ export default function QuestRewardsStrip({ onOpenRewards }) {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenRewards}
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-[11px] font-semibold font-semibold rounded-lg border border-cn-p-line text-cn-p-ink hover:bg-cn-p-page transition shrink-0 cursor-pointer"
-        >
+        <PortalButton variant="sec" size="sm" onClick={onOpenRewards} className="flex-none">
           Rewards
-          <ArrowRight className="w-3 h-3" />
-        </button>
+          <ArrowRight className="h-3.5 w-3.5" />
+        </PortalButton>
       </div>
-    </div>
+    </PortalCard>
   );
 }
