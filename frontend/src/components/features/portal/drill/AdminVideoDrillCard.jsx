@@ -85,12 +85,12 @@ export default function AdminVideoDrillCard({ data, onNotify }) {
         </span>
       </div>
 
-      {data.description && <p className="text-sm text-cn-p-ink-2 font-light">{data.description}</p>}
+      {data.description && <p className="text-sm text-cn-p-ink-2">{data.description}</p>}
 
       <DrillVideoPlayer src={data.file_url || data.video_url} onProgress={handleVideoProgress} />
 
       {!quizUnlocked && !isCompleted && (
-        <div className="flex items-center gap-2 text-xs text-cn-p-ink-2 bg-cn-p-page border border-cn-p-line rounded-xl p-3">
+        <div className="flex items-center gap-2 rounded-xl border border-cn-p-line bg-cn-p-page p-3 text-sm text-cn-p-ink-2">
           <Lock className="w-3.5 h-3.5" />
           Watch at least {data.video_watch_threshold_percent}% of the video to unlock the quiz
           ({watchedPercent}% watched)
@@ -131,7 +131,7 @@ export default function AdminVideoDrillCard({ data, onNotify }) {
         quizUnlocked && (
           <div className="space-y-4 pt-2 border-t border-cn-p-line">
             <p className="text-sm uppercase text-cn-p-ink-2 tracking-wider">Quick Check</p>
-            <p className="text-xs text-cn-p-ink-2 font-light -mt-2">
+            <p className="-mt-2 text-sm text-cn-p-ink-2">
               You get one submission — answer carefully before you submit.
             </p>
             {data.quiz_questions.map((question) => (

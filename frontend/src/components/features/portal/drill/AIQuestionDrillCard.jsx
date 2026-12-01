@@ -86,7 +86,7 @@ export default function AIQuestionDrillCard({ data, onSubmit, isSubmitting }) {
           tinted green when the move was the strong one. */}
       {attempted && (
         <div
-          className={`rounded-xl px-[18px] py-4 font-medium ${
+          className={`rounded-xl px-[18px] py-4 text-sm leading-relaxed font-medium ${
             isCorrect
               ? "bg-cn-p-ok-bg text-cn-p-ok"
               : "bg-cn-p-soft text-cn-p-soft-ink"

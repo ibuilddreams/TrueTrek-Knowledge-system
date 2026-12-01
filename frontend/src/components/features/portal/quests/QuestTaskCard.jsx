@@ -1,6 +1,8 @@
 "use client";
 
 import { Check, Clock, ExternalLink, Paperclip, SkipForward } from "lucide-react";
+import PortalCard from "../shell/PortalCard";
+import { PortalButton, PortalPill } from "../shell/PortalUI";
 import { getQuestCategoryMeta, QUEST_DIFFICULTY_TONE } from "./questConstants";
 
 /**
@@ -9,6 +11,10 @@ import { getQuestCategoryMeta, QUEST_DIFFICULTY_TONE } from "./questConstants";
  * The primary action is a full-width "I Did This" button rather than a small
  * link: completing a quest is the single thing a student comes to this
  * screen to do, and the earlier compact variant left that unclear.
+ *
+ * Type is the portal's throughout — `PortalPill` for the two chips, `text-sm`
+ * for body copy, `PortalButton` for the actions — so a quest card and the
+ * drill card beside it in the same tab strip read as one screen.
  */
 export default function QuestTaskCard({ assignment, onComplete, onSkip, isBusy = false }) {
   const { quest } = assignment;
@@ -19,53 +25,50 @@ export default function QuestTaskCard({ assignment, onComplete, onSkip, isBusy =
   const CategoryIcon = categoryMeta.icon;
 
   return (
-    <div
-      className={`relative bg-cn-p-card border rounded-2xl shadow-sm p-5 flex flex-col gap-4 overflow-hidden transition-colors ${
-        isCompleted ? "border-cn-p-accent-soft" : "border-cn-p-line"
+    <PortalCard
+      // A ring rather than a second `border-*` class: `PortalCard` already
+      // sets the border, and Tailwind resolves two utilities for one property
+      // by the order the stylesheet emits them, not the order they are written
+      // in (the note `PortalCard` leaves about its own `bg-*`).
+      className={`relative flex flex-col gap-4 overflow-hidden p-5 transition-colors ${
+        isCompleted ? "ring-1 ring-cn-p-accent-soft ring-inset" : ""
       } ${isSkipped ? "opacity-60" : ""}`}
     >
-
       <div className="flex items-start justify-between gap-3">
         <div
-          className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${categoryMeta.tone}`}
+          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-cn-p-sm border ${categoryMeta.tone}`}
         >
-          <CategoryIcon className="w-5 h-5" />
+          <CategoryIcon className="h-5 w-5" />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap justify-end">
-          <span className="text-[10px] font-semibold text-cn-p-ink-2">
-            {quest.category_display}
-          </span>
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold border shrink-0 ${
-              QUEST_DIFFICULTY_TONE[quest.difficulty] || QUEST_DIFFICULTY_TONE.EASY
-            }`}
-          >
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <PortalPill>{quest.category_display}</PortalPill>
+          <PortalPill tone={QUEST_DIFFICULTY_TONE[quest.difficulty] || "blue"}>
             {quest.difficulty_display}
-          </span>
+          </PortalPill>
         </div>
       </div>
 
       <div className="min-w-0">
-        <h3 className="text-base font-bold text-cn-p-ink leading-snug">{quest.title}</h3>
-        <p className="text-xs text-cn-p-ink-2 font-light mt-1.5 leading-relaxed">{quest.instructions}</p>
+        <h3 className="text-base leading-snug font-bold text-cn-p-ink">{quest.title}</h3>
+        <p className="mt-1.5 text-sm leading-relaxed text-cn-p-ink-2">{quest.instructions}</p>
       </div>
 
-      <div className="flex items-center gap-3 text-[11px]">
-        <span className="font-bold text-cn-p-ink tabular-nums">
+      <div className="flex items-center gap-3 text-sm">
+        <span className="font-bold tabular-nums text-cn-p-ink">
           {isCompleted ? `+${assignment.points_awarded}` : `+${quest.points_reward}`}
-          <span className="font-sans font-normal text-cn-p-ink-2 ml-1">reward pts</span>
+          <span className="ml-1 font-normal text-cn-p-ink-2">reward pts</span>
         </span>
-        <span className="inline-flex items-center gap-1 text-cn-p-ink-2 font-light">
-          <Clock className="w-3 h-3" />
+        <span className="inline-flex items-center gap-1 text-cn-p-ink-2">
+          <Clock className="h-3.5 w-3.5" />
           {quest.estimated_minutes} min
         </span>
       </div>
 
       {isCompleted && assignment.reflection && (
-        <div className="rounded-xl bg-cn-p-page border border-cn-p-line p-3">
-          <p className="text-[10px] font-semibold text-cn-p-ink-2 mb-1">Your note</p>
-          <p className="text-xs text-cn-p-ink font-light leading-relaxed">{assignment.reflection}</p>
+        <div className="rounded-cn-p-sm border border-cn-p-line bg-cn-p-page p-3">
+          <p className="mb-1 text-xs font-semibold text-cn-p-ink-2">Your note</p>
+          <p className="text-sm leading-relaxed text-cn-p-ink">{assignment.reflection}</p>
         </div>
       )}
 
@@ -76,9 +79,9 @@ export default function QuestTaskCard({ assignment, onComplete, onSkip, isBusy =
               href={assignment.proof_file_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cn-p-accent hover:text-cn-p-accent transition"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-cn-p-accent hover:underline"
             >
-              <Paperclip className="w-3 h-3" />
+              <Paperclip className="h-3.5 w-3.5" />
               {assignment.proof_original_name || "View proof"}
             </a>
           )}
@@ -87,9 +90,9 @@ export default function QuestTaskCard({ assignment, onComplete, onSkip, isBusy =
               href={assignment.proof_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cn-p-accent hover:text-cn-p-accent transition"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-cn-p-accent hover:underline"
             >
-              <ExternalLink className="w-3 h-3" />
+              <ExternalLink className="h-3.5 w-3.5" />
               Open link
             </a>
           )}
@@ -98,37 +101,36 @@ export default function QuestTaskCard({ assignment, onComplete, onSkip, isBusy =
 
       <div className="mt-auto pt-1">
         {isCompleted ? (
-          <div className="w-full inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold font-semibold rounded-xl bg-cn-p-soft text-cn-p-accent border border-cn-p-accent-soft">
-            <Check className="w-4 h-4" />
+          <div className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-cn-p-sm border border-cn-p-accent-soft bg-cn-p-soft text-sm font-semibold text-cn-p-accent">
+            <Check className="h-4 w-4" />
             Completed
           </div>
         ) : isSkipped ? (
-          <div className="w-full inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold font-semibold rounded-xl bg-cn-p-page text-cn-p-ink-2 border border-cn-p-line">
+          <div className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-cn-p-sm border border-cn-p-line bg-cn-p-page text-sm font-semibold text-cn-p-ink-2">
             Skipped for today
           </div>
         ) : (
           <div className="space-y-2">
-            <button
-              type="button"
+            <PortalButton
               onClick={() => onComplete?.(assignment)}
               disabled={isBusy}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 text-xs font-semibold font-semibold rounded-xl bg-cn-p-accent hover:bg-cn-p-accent-hover text-white shadow-sm transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              className="w-full"
             >
-              <Check className="w-4 h-4" />
+              <Check className="h-4 w-4" />
               I did this
-            </button>
+            </PortalButton>
             <button
               type="button"
               onClick={() => onSkip?.(assignment)}
               disabled={isBusy}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-[11px] font-semibold rounded-lg text-cn-p-ink-2 hover:text-cn-p-ink hover:bg-cn-p-page transition disabled:opacity-50 cursor-pointer"
+              className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-cn-p-sm text-[13px] font-semibold text-cn-p-ink-2 transition-colors duration-150 hover:bg-cn-p-page hover:text-cn-p-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <SkipForward className="w-3 h-3" />
+              <SkipForward className="h-3.5 w-3.5" />
               Skip for today
             </button>
           </div>
         )}
       </div>
-    </div>
+    </PortalCard>
   );
 }

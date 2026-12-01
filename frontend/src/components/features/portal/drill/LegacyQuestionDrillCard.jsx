@@ -1,100 +1,137 @@
 "use client";
 
-import { HelpCircle } from "lucide-react";
+import { PortalKicker, PortalPill } from "../shell/PortalUI";
 
+// The hand-authored drill (`daily_drill.DrillQuestion`), in the same card the
+// AI one uses — one scale, one option button, one closing callout, so a
+// student who gets a legacy drill on Tuesday and an AI one on Wednesday is
+// not handed two designs.
+//
+// The dark scenario panel this card used to open with is gone, for the reason
+// `AIQuestionDrillCard` states: the design puts the case to the reader as
+// plain prose, and inverting it made the thing being thought about look like
+// a decorative banner. The "Recruit & NIL Integrity" heading, the "Dilemma
+// case" badge and the "Governance Scenario" label went with it — all three
+// were typed into the component, and no field behind them is sent (the same
+// rule `DrillTab` follows about the mock's invented figures).
+//
+// Scoring is what genuinely differs from the AI drill and is kept: a legacy
+// option is marked out of 100 rather than right or wrong, so a score short of
+// a perfect one is the warn tone rather than the bad one, and `impact` and
+// `rationale` are shown under the option that earned it. The server only ever
+// sends those three fields for the option the student actually picked (see
+// `DrillQuestionSerializer.get_options`), which is what `isRevealed` reads.
 export default function LegacyQuestionDrillCard({ data, onSubmit, isSubmitting }) {
   const question = data.question;
   const attempted = data.attempted;
+  const isPerfectScore = data.score_awarded === 100;
 
   return (
-    <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p p-6 space-y-6 ">
-      <div className="flex items-center justify-between border-b border-cn-p-line pb-4">
-        <div>
-          <span className="text-cn-p-accent text-sm font-semibold block mb-0.5">
-            Situational drills
-          </span>
-          <h4 className="text-lg font-bold text-cn-p-ink">Recruit & NIL Integrity</h4>
-        </div>
-        <span className="text-sm text-cn-p-ink-2">
-          {attempted ? "Completed Today" : "Today's Exercise"}
+    <div className="flex flex-col gap-[18px] rounded-cn-p border border-cn-p-line bg-cn-p-card p-8">
+      <div className="flex flex-wrap items-center gap-2">
+        <PortalPill tone="blue">Situational drill</PortalPill>
+        <span className="text-sm text-cn-p-muted">
+          {attempted ? "Completed today" : "Today's exercise"}
         </span>
       </div>
 
-      <div className="bg-cn-p-accent text-white p-6 rounded-2xl border border-cn-p-line relative overflow-hidden">
-        <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-cn-p-warn/10 blur-xl" />
-        <div className="flex gap-3 mb-4 relative z-10">
-          <div className="bg-cn-p-warn text-cn-p-accent font-bold px-2.5 py-1 text-[11px] tracking-widest uppercase rounded">
-            Dilemma case
-          </div>
-          <span className="text-xs text-white/60 tracking-wide">Governance Scenario</span>
-        </div>
-        <p className="text-sm md:text-base leading-relaxed font-medium text-white relative z-10">
-          {question.scenario}
-        </p>
-        <p className="text-sm text-cn-p-warn mt-4 flex items-center gap-1.5 bg-cn-p-neutral-bg p-2.5 rounded border border-cn-p-line/50 relative z-10">
-          <HelpCircle className="w-4 h-4 shrink-0" />
-          Guidelines: {question.guidelines}
-        </p>
-      </div>
+      <h3 className="text-[22px] leading-[1.4] font-bold text-cn-p-ink">
+        {question.scenario}
+      </h3>
 
-      <div className="space-y-3.5">
-        <p className="text-sm uppercase text-cn-p-ink-2 tracking-wider">Select Your Action</p>
+      {question.guidelines && (
+        <p className="text-sm text-cn-p-ink-2">
+          <b className="font-semibold text-cn-p-ink">Guidelines:</b> {question.guidelines}
+        </p>
+      )}
+
+      <PortalKicker>Select your action</PortalKicker>
+
+      <div className="flex flex-col gap-2.5">
         {question.options.map((option) => {
           const isRevealed = option.score !== undefined;
-          const isPerfect = isRevealed && option.score === 100;
-          const isSelected = attempted && isRevealed;
+          const isChosen = attempted && isRevealed;
+          const isPerfect = isChosen && option.score === 100;
 
           return (
             <button
               key={option.id}
               type="button"
+              aria-pressed={isChosen}
               disabled={attempted || isSubmitting}
               onClick={() => onSubmit(option.key)}
-              className={`w-full text-left p-4 rounded-xl border flex gap-4 transition-all disabled:cursor-not-allowed ${
-                isSelected
+              className={`flex w-full items-start gap-3.5 rounded-xl border-[1.5px] p-4 text-left transition-[border-color,background-color] duration-150 disabled:cursor-default ${
+                isChosen
                   ? isPerfect
-                    ? "bg-cn-p-ok-bg border-cn-p-ok text-cn-p-ok shadow-xs"
-                    : "bg-orange-50 border-orange-500 text-orange-950 shadow-xs"
-                  : "bg-cn-p-card hover:bg-cn-p-page border-cn-p-line text-cn-p-ink-2 disabled:hover:bg-cn-p-card"
+                    ? "border-cn-p-ok bg-cn-p-ok-bg"
+                    : "border-cn-p-warn bg-cn-p-warn-bg"
+                  : "border-cn-p-line bg-cn-p-card enabled:hover:border-cn-p-accent-soft"
               }`}
             >
               <span
-                className={`w-6 h-6 rounded-full text-sm font-bold flex items-center justify-center shrink-0 ${
-                  isSelected
+                className={`grid h-[30px] w-[30px] flex-none place-items-center rounded-lg font-bold ${
+                  isChosen
                     ? isPerfect
                       ? "bg-cn-p-ok text-white"
-                      : "bg-orange-600 text-white"
-                    : "bg-cn-p-page text-cn-p-ink-2"
+                      : "bg-cn-p-warn text-white"
+                    : "bg-cn-p-neutral-bg text-cn-p-ink"
                 }`}
               >
                 {option.key}
               </span>
-              <div className="space-y-1.5 flex-1">
-                <p className="text-sm font-semibold leading-relaxed">{option.text}</p>
-                {isSelected && (
-                  <div className="border-t border-dotted border-current/20 pt-2 text-xs leading-relaxed">
-                    <p className={`font-bold ${isPerfect ? "text-cn-p-ok" : "text-orange-700"}`}>
-                      Score {option.score}/100 — {isPerfect ? "SUCCESS" : "DILUTED RESULTS"}
-                    </p>
-                    <p className="opacity-90 mt-1 font-light">{option.impact}</p>
-                    <p className="font-medium mt-1">Rationale: {option.rationale}</p>
-                  </div>
+
+              <span className="flex-1 pt-1">
+                <span className="block text-sm leading-relaxed font-medium text-cn-p-ink">
+                  {option.text}
+                </span>
+
+                {isChosen && (
+                  <span className="mt-2.5 block border-t border-dotted border-cn-p-line pt-2.5 text-[13px] leading-relaxed">
+                    <b
+                      className={`block font-bold ${isPerfect ? "text-cn-p-ok" : "text-cn-p-warn"}`}
+                    >
+                      Score {option.score}/100 — {isPerfect ? "strong move" : "diluted result"}
+                    </b>
+                    {option.impact && (
+                      <span className="mt-1 block text-cn-p-ink-2">{option.impact}</span>
+                    )}
+                    {option.rationale && (
+                      <span className="mt-1 block text-cn-p-ink-2">
+                        <b className="font-semibold text-cn-p-ink">Rationale:</b>{" "}
+                        {option.rationale}
+                      </span>
+                    )}
+                  </span>
                 )}
-              </div>
+              </span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex items-center justify-between pt-4 border-t border-cn-p-line gap-4">
-        <span className="text-sm text-cn-p-ink-2">
-          {attempted
-            ? "You've completed today's drill — a new one arrives tomorrow."
-            : isSubmitting
-              ? "Submitting your answer..."
-              : "Drill tracking updates automatically on your scorecard."}
+      {/* The AI card's `.callout`, with this drill's own verdict: a mark out
+          of 100 and whatever it paid, rather than a right/wrong answer. */}
+      {attempted && (
+        <div
+          className={`rounded-xl px-[18px] py-4 text-sm leading-relaxed font-medium ${
+            isPerfectScore ? "bg-cn-p-ok-bg text-cn-p-ok" : "bg-cn-p-soft text-cn-p-soft-ink"
+          }`}
+        >
+          <b className="font-bold">
+            {isPerfectScore ? "Perfect score." : `You scored ${data.score_awarded ?? 0}/100.`}
+            {data.xp_earned > 0 ? ` +${data.xp_earned} reward points.` : ""}
+          </b>{" "}
+          Your scorecard has been updated — a new drill arrives tomorrow.
+        </div>
+      )}
+
+      {!attempted && (
+        <span className="text-sm text-cn-p-muted">
+          {isSubmitting
+            ? "Submitting your answer..."
+            : "Drill tracking updates automatically on your scorecard."}
         </span>
-      </div>
+      )}
     </div>
   );
 }
