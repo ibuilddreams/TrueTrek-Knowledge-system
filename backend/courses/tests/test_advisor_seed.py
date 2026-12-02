@@ -26,6 +26,7 @@ from courses.management.commands._advisor_defs import (
     ADVISOR_DEFS,
     ASSET_DIR,
     advisor_email,
+    legacy_advisor_emails,
     advisor_headline,
     advisor_skills,
     is_seeded_advisor_avatar,
@@ -35,6 +36,11 @@ from instructors.models import InstructorProfile
 from messaging.services import advisor_queryset
 
 User = get_user_model()
+
+#: One advisor to exercise the account-level rules against. The first def is
+#: the co-founder and the roster's order is meaningful, so this names a slug
+#: rather than an index.
+SLUG_UNDER_TEST = "antoine-wade"
 
 COUNCIL_FILE = (
     Path(__file__).resolve().parents[3]
@@ -134,12 +140,25 @@ class CouncilAlignmentTests(SimpleTestCase):
         emails = [advisor_email(slug) for slug in slugs]
         self.assertEqual(len(emails), len(set(emails)))
 
-    def test_the_placeholder_addresses_cannot_reach_anybody(self):
-        """`.invalid` is reserved by RFC 2606 and resolves nowhere. These stand
-        in for addresses the client has not supplied, and the guarantee is that
-        mail to one goes nowhere rather than to a stranger."""
+    def test_the_placeholder_addresses_are_on_our_own_domain(self):
+        """These stand in for addresses the client has not supplied. The
+        guarantee that matters is that mail cannot reach somebody who merely
+        happens to own a domain we invented, so they sit under the
+        programme's own."""
         for definition in ADVISOR_DEFS:
-            self.assertTrue(advisor_email(definition["slug"]).endswith(".invalid"))
+            self.assertTrue(
+                advisor_email(definition["slug"]).endswith("@advisors.coolnerdz.com")
+            )
+
+    def test_an_advisor_is_never_left_behind_on_an_old_domain(self):
+        """A legacy address has to resolve to the same slug as the current
+        one, or the rename in `_seed_advisors` would move the wrong account."""
+        for definition in ADVISOR_DEFS:
+            slug = definition["slug"]
+            for legacy in legacy_advisor_emails(slug):
+                with self.subTest(advisor=slug, legacy=legacy):
+                    self.assertTrue(legacy.startswith(f"{slug}@"))
+                    self.assertNotEqual(legacy, advisor_email(slug))
 
     def test_a_headline_never_states_more_than_the_directory_does(self):
         for definition in ADVISOR_DEFS:
@@ -261,6 +280,67 @@ class AdvisorSeedTests(TestCase):
             advisor = User.objects.get(email=advisor_email(definition["slug"]))
             with self.subTest(advisor=definition["slug"]):
                 self.assertFalse(advisor.profile.avatar)
+
+    def test_an_account_on_the_old_domain_is_moved_rather_than_duplicated(self):
+        """The seed upserts on email, so a domain change would otherwise
+        strand the account holding that advisor's questions and seed an empty
+        one beside it. The primary key is what every inquiry, meeting and
+        notification points at, so keeping it is the whole point."""
+        advisor = User.objects.get(email=advisor_email(SLUG_UNDER_TEST))
+        original_pk = advisor.pk
+        legacy = legacy_advisor_emails(SLUG_UNDER_TEST)[0]
+        advisor.email = legacy
+        advisor.username = legacy
+        advisor.save(update_fields=["email", "username"])
+
+        seed_offline()
+
+        advisor.refresh_from_db()
+        self.assertEqual(advisor.pk, original_pk)
+        self.assertEqual(advisor.email, advisor_email(SLUG_UNDER_TEST))
+        self.assertEqual(advisor.username, advisor_email(SLUG_UNDER_TEST))
+        self.assertFalse(User.objects.filter(email__iexact=legacy).exists())
+
+    def test_a_question_sent_to_the_old_address_follows_the_rename(self):
+        """The reason the rename exists at all."""
+        from advisor.models import AdvisorInquiry
+
+        advisor = User.objects.get(email=advisor_email(SLUG_UNDER_TEST))
+        inquiry = AdvisorInquiry.objects.create(
+            advisor=advisor,
+            asker_name="A Parent",
+            asker_email="parent@example.com",
+            question="Sent before the domain changed.",
+        )
+        legacy = legacy_advisor_emails(SLUG_UNDER_TEST)[0]
+        advisor.email = legacy
+        advisor.username = legacy
+        advisor.save(update_fields=["email", "username"])
+
+        seed_offline()
+
+        inquiry.refresh_from_db()
+        self.assertEqual(inquiry.advisor_id, advisor.pk)
+        self.assertEqual(
+            inquiry.advisor.email, advisor_email(SLUG_UNDER_TEST)
+        )
+
+    def test_the_rename_leaves_an_address_an_admin_already_set_alone(self):
+        """An account already at the current address was not put there by this
+        command, and renaming onto it would collide on the unique constraint
+        anyway."""
+        kept = User.objects.get(email=advisor_email(SLUG_UNDER_TEST))
+        legacy = legacy_advisor_emails(SLUG_UNDER_TEST)[0]
+        stray = User.objects.create(
+            username=legacy, email=legacy, role=User.Roles.TEACHER
+        )
+
+        seed_offline()
+
+        kept.refresh_from_db()
+        stray.refresh_from_db()
+        self.assertEqual(kept.email, advisor_email(SLUG_UNDER_TEST))
+        self.assertEqual(stray.email, legacy)
 
     def test_a_portrait_uploaded_through_the_portal_survives_a_reseed(self):
         """The seeded portrait is written on a reseed as well as on create, so

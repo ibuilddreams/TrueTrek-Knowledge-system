@@ -66,6 +66,7 @@ from ._advisor_defs import (
     advisor_headline,
     advisor_name,
     advisor_skills,
+    legacy_advisor_emails,
     image_file_names as advisor_image_file_names,
     is_seeded_advisor_avatar,
     media_path as advisor_image_media_path,
@@ -3028,11 +3029,12 @@ class Command(BaseCommand):
                 )
             )
 
-            advisors_created, advisors_flagged = self._seed_advisors(assets)
+            advisors_created, advisors_flagged, advisors_renamed = self._seed_advisors(assets)
             self.stdout.write(
                 self.style.SUCCESS(
                     f"Seeded {len(ADVISOR_DEFS)} advisory council member(s) "
-                    f"({advisors_created} new, {advisors_flagged} returned to the roster) — "
+                    f"({advisors_created} new, {advisors_flagged} returned to the roster, "
+                    f"{advisors_renamed} moved off a legacy address) — "
                     "they are the student portal's human advisors"
                 )
             )
@@ -4430,14 +4432,16 @@ class Command(BaseCommand):
           ours (`is_seeded_advisor_avatar`), so an upload through the portal is
           left alone.
 
-        Returns (created, updated).
+        Returns (created, updated, renamed).
         """
         images = assets.get("advisor_images") or {}
         created_count = 0
         updated_count = 0
+        renamed_count = 0
 
         for definition in ADVISOR_DEFS:
             email = advisor_email(definition["slug"])
+            renamed_count += self._move_advisor_off_a_legacy_address(definition, email)
             advisor, created = User.objects.get_or_create(
                 email=email,
                 defaults={
@@ -4475,7 +4479,44 @@ class Command(BaseCommand):
                 },
             )
 
-        return created_count, updated_count
+        return created_count, updated_count, renamed_count
+
+    @staticmethod
+    def _move_advisor_off_a_legacy_address(definition, email):
+        """Carry one advisor's existing account over to its current address.
+
+        The seed upserts on email, so changing `ADVISOR_EMAIL_DOMAIN` would
+        otherwise leave the old account behind — holding the questions people
+        had sent that advisor, and whatever password they had been given —
+        while a second, empty account seeded beside it under the new address.
+        Renaming keeps the primary key, so every `AdvisorInquiry`,
+        `AdvisorMeeting` and notification pointing at them follows along with
+        no FK to rewrite.
+
+        Nothing happens once an environment has been reseeded, and nothing
+        happens if the current address is already taken: an admin who typed
+        the real address in by hand owns that account, and a rename would
+        collide with it on the unique constraint. Returns 1 if it moved one.
+        """
+        if User.objects.filter(email__iexact=email).exists():
+            return 0
+
+        for legacy in legacy_advisor_emails(definition["slug"]):
+            existing = User.objects.filter(email__iexact=legacy).first()
+            if existing is None:
+                continue
+            existing.email = email
+            # `username` was set to the address at creation and is unique too,
+            # so it moves with it — but only while it still *is* the old
+            # address, in case somebody set a real username on the account.
+            fields = ["email", "updated_at"]
+            if (existing.username or "").lower() == legacy.lower():
+                existing.username = email
+                fields.append("username")
+            existing.save(update_fields=fields)
+            return 1
+
+        return 0
 
     @staticmethod
     def _advisor_avatar_is_ours(profile):

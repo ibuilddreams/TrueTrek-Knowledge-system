@@ -25,12 +25,25 @@ which lists people; the homepage rail picks a *topic*, so they are absent there
 until somebody confirms what theirs is, rather than being given an invented one.
 """
 
-#: RFC 2606 reserves `.invalid`, which no resolver will ever answer for. No
-#: real address was supplied for anybody on this roster, so these placeholders
-#: stand in until an admin puts the right one on the account, and the guarantee
-#: meanwhile is that mail to one goes nowhere rather than to a stranger who
-#: happens to own the domain. The address is the key the seed upserts on.
-ADVISOR_EMAIL_DOMAIN = "advisors.coolnerdz.invalid"
+#: The namespace every seeded advisor account is addressed in, until an admin
+#: puts the real address on it. A subdomain of the programme's own domain
+#: (`settings.PRODUCTION_FRONTEND_URL`) rather than a stranger's, which is the
+#: part that matters: these are placeholders, no real address was supplied for
+#: anybody on this roster, and mail must not reach somebody who merely happens
+#: to own the domain we invented. The address is the key the seed upserts on.
+ADVISOR_EMAIL_DOMAIN = "advisors.coolnerdz.com"
+
+#: Domains this roster used to be addressed in.
+#:
+#: The seed matches an account by email, so changing the domain above would
+#: otherwise orphan every account already created and seed a second set beside
+#: it — with the first set still holding the questions people had sent them.
+#: `seeddata._seed_advisors` renames rather than re-creates, which is the same
+#: choice `teacher_onboarding/migrations/0002` made about its video columns and
+#: for the same reason: the rows have history on them.
+#:
+#: An entry here can only be removed once every environment has been reseeded.
+LEGACY_ADVISOR_EMAIL_DOMAINS = ("advisors.coolnerdz.invalid",)
 
 
 #: One row per advisor, in the directory's order.
@@ -158,6 +171,16 @@ HEADLINE_WITHOUT_CATEGORY = "Cool Nerdz advisor"
 def advisor_email(slug):
     """The placeholder address one advisor's account is keyed on."""
     return f"{slug}@{ADVISOR_EMAIL_DOMAIN}"
+
+
+def legacy_advisor_emails(slug):
+    """Addresses this advisor's account may already be under, oldest first.
+
+    What `seeddata._seed_advisors` looks through before creating anything, so
+    a domain change moves the existing account — its primary key, its
+    password, and the questions people have sent it — instead of stranding it.
+    """
+    return [f"{slug}@{domain}" for domain in LEGACY_ADVISOR_EMAIL_DOMAINS]
 
 
 def advisor_name(definition):

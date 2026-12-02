@@ -18,6 +18,7 @@ from advisor.council import (  # noqa: F401  (re-exported for the seed command)
     advisor_headline,
     advisor_name,
     advisor_skills,
+    legacy_advisor_emails,
 )
 
 #: Where the shipped portraits live. Same arrangement as `_assets/course_images`
