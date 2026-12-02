@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
-from django.db.models import Count
+from django.db.models import Count, F
 
 from assignments.models import AssignmentSubmission
 from common.import_files import (
@@ -10,12 +10,14 @@ from common.import_files import (
     parse_tabular_file,
 )
 from common.models import Status
+from courses.levels import parse_level_label
 from courses.models import Course, CourseInstructor
 from courses.serializers import CourseDetailSerializer
 from lessons.models import Lesson
 from modules.models import Module
 from progress.models import CourseProgress, LearningActivity, LessonProgress, ModuleProgress
 from progress.services import get_module_lock_map
+from pathways.models import PathwayCourse
 from quizzes.models import Quiz, QuizAttempt
 
 from .models import Enrollment
@@ -455,11 +457,31 @@ def can_view_student_in_course(user, student_id, course):
 
 
 def get_student_certificates(student):
-    completed = (
+    """The courses this student has finished, as the certificate prints them.
+
+    Every field here is a fact about this student's own run through this
+    course. A certificate is a claim about a person, so nothing is invented to
+    fill a gap in the layout -- a course outside the client's pathways carries
+    no pathway and no level, and `CertificateSheet` closes that gap rather
+    than printing a placeholder.
+
+    The date is `CourseProgress.completed_at`, stamped once by
+    `progress.services._recompute_course_progress` the first time the course
+    was finished and never moved afterwards -- not `updated_at`, which this
+    used to send and which moves every time progress is recomputed, so a
+    certificate's "date of completion" drifted forward each time the student
+    opened a lesson. `updated_at` is kept only as the fallback for a row
+    finished before that column was maintained.
+    """
+    completed = list(
         CourseProgress.objects.filter(student=student, is_completed=True)
         .select_related("course", "course__category")
-        .order_by("-updated_at")
+        .order_by(F("completed_at").desc(nulls_last=True), "-updated_at")
     )
+    course_ids = [progress.course_id for progress in completed]
+    pathways = _certificate_pathway_names(course_ids)
+    instructors = _certificate_instructor_names(student, course_ids)
+
     return [
         {
             "id": progress.id,
@@ -470,12 +492,74 @@ def get_student_certificates(student):
                 "category": progress.course.category.name
                 if progress.course.category_id
                 else None,
+                "pathway": pathways.get(progress.course_id, ""),
+                "level": parse_level_label(progress.course.description),
             },
+            "instructor": instructors.get(progress.course_id, ""),
             "completion_percentage": float(progress.completion_percentage),
-            "completed_at": progress.updated_at,
+            "completed_at": progress.completed_at or progress.updated_at,
         }
         for progress in completed
     ]
+
+
+def _certificate_pathway_names(course_ids):
+    """course id -> the catalog pathway it sits in.
+
+    Read through `catalog_pathways()` like every other pathway-listing
+    surface, so a student's own "build your own" bundle can never be printed
+    on a certificate as though the programme had awarded it. A course that
+    belongs to more than one pathway is named under the first in alphabetical
+    order, which is arbitrary but stable -- the same certificate must not
+    change its wording between two reads.
+    """
+    # Imported here rather than at module scope: `pathways.services` imports
+    # `assign_teacher_for_course` from this module, so the two only resolve
+    # one way round at import time.
+    from pathways.services import catalog_pathways
+
+    names = {}
+    links = (
+        PathwayCourse.objects.filter(
+            course_id__in=course_ids, pathway__in=catalog_pathways()
+        )
+        .select_related("pathway")
+        .order_by("pathway__name", "pathway_id")
+    )
+    for link in links:
+        names.setdefault(link.course_id, link.pathway.name)
+    return names
+
+
+def _certificate_instructor_names(student, course_ids):
+    """course id -> the name to print as instructor of record.
+
+    The student's own enrolment names the teacher who was assigned to them,
+    which is the person who actually taught this student and so the honest
+    answer. A course enrolled before a teacher was assigned falls back to its
+    lead instructor, and a course with neither prints a blank signature line
+    rather than a name nobody can stand behind.
+    """
+    names = {}
+    enrollments = Enrollment.objects.filter(
+        student=student, course_id__in=course_ids, teacher__isnull=False
+    ).select_related("teacher")
+    for enrollment in enrollments:
+        teacher = enrollment.teacher
+        names[enrollment.course_id] = teacher.name or teacher.username
+
+    missing = [course_id for course_id in course_ids if course_id not in names]
+    if missing:
+        links = (
+            CourseInstructor.objects.filter(course_id__in=missing)
+            .select_related("instructor")
+            .order_by("-is_lead", "id")
+        )
+        for link in links:
+            names.setdefault(
+                link.course_id, link.instructor.name or link.instructor.username
+            )
+    return names
 
 
 def purchase_courses(student, course_ids):

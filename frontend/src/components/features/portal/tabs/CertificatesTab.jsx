@@ -9,58 +9,22 @@ import Loader from "@/components/ui/Loader";
 import PortalCard from "../shell/PortalCard";
 import { PortalButton, PortalEmpty, PortalPageHead } from "../shell/PortalUI";
 import CertificateModal from "../certificates/CertificateModal";
+import CertificateSheet from "../certificates/CertificateSheet";
 
 // The design's `SP.certificates`: a grid of cards, each previewing the
 // certificate itself rather than describing it in a row of metadata. The
 // preview is the point — it is the thing being awarded, so the card shows it.
-
-/**
- * A thumbnail of the certificate itself — the cobalt masthead, the recipient's
- * name, the course — in the same language as `CertificateSheet`, which is what
- * the "View" button opens.
- *
- * It is a scaled-down likeness rather than a reuse of `CertificateSheet`: that
- * component carries a score plate, a fact strip and an issuer line that are
- * illegible at card width, and rendering it at 1056px behind a CSS transform
- * costs a resize observer to earn a preview nobody reads the small print of.
- * The pieces drawn here are the ones that survive the size. Keep the two in
- * step when the sheet's masthead or type changes, or the card stops looking
- * like the thing it opens.
- */
-function CertificateFace({ courseTitle, studentName }) {
-  return (
-    <div className="overflow-hidden rounded-cn-p-sm border border-cn-p-line bg-white">
-      <div className="flex items-center justify-between gap-3 bg-cn-p-accent px-4 py-3">
-        <img
-          src="/images/coolnerdz-wordmark-white.png"
-          alt=""
-          aria-hidden="true"
-          width={480}
-          height={115}
-          className="h-[15px] w-auto object-contain"
-        />
-        <span className="text-[10px] font-bold tracking-[0.16em] text-white uppercase">
-          Certificate
-        </span>
-      </div>
-
-      <div className="px-4 pt-3.5 pb-4">
-        <span className="text-[10px] font-bold tracking-[0.16em] text-cn-p-muted uppercase">
-          Awarded to
-        </span>
-        {studentName && (
-          <b className="mt-1 block truncate text-base leading-tight font-extrabold tracking-[-0.02em] text-cn-p-ink">
-            {studentName}
-          </b>
-        )}
-        <div aria-hidden="true" className="mt-2 h-[2px] w-10 bg-cn-p-accent" />
-        <span className="mt-2.5 line-clamp-2 block text-xs leading-snug font-semibold text-cn-p-ink-2">
-          {courseTitle}
-        </span>
-      </div>
-    </div>
-  );
-}
+//
+// It is the real `CertificateSheet`, not a likeness of one. That used to be a
+// second component drawing a smaller version of the same masthead, because
+// the sheet was laid out in page-sized type that could not survive card
+// width; the sheet now scales off its own container (`.cn-cert` in
+// `globals.css`), so rendering it here costs one more SVG and guarantees the
+// card looks like the document it opens. It is marked `aria-hidden`:
+// the certificate's words are already on the card beside it, and a
+// screen reader reading each thumbnail in full would bury the View button.
+// It holds nothing focusable, so `aria-hidden` alone is enough to take it out
+// of the accessibility tree.
 
 export default function CertificatesTab({ studentName }) {
   const [openCertificate, setOpenCertificate] = useState(null);
@@ -121,10 +85,15 @@ export default function CertificatesTab({ studentName }) {
             const course = certificate.course || {};
             return (
               <PortalCard key={certificate.id} className="flex flex-col gap-3 p-5">
-                <CertificateFace
-                  courseTitle={course.title}
-                  studentName={studentName}
-                />
+                <div
+                  aria-hidden="true"
+                  className="overflow-hidden rounded-cn-p-sm border border-cn-p-line"
+                >
+                  <CertificateSheet
+                    certificate={certificate}
+                    studentName={studentName}
+                  />
+                </div>
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <b className="block truncate text-sm font-semibold text-cn-p-ink">

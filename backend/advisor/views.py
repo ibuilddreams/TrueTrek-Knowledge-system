@@ -1,7 +1,9 @@
+from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from common.response import error_response, success_response
+from users.views import PUBLIC_AUTH_AUTHENTICATION_CLASSES
 
 from . import meetings as meeting_services
 from .exceptions import (
@@ -11,9 +13,13 @@ from .exceptions import (
     MeetingNotJoinableError,
     MeetingTransitionError,
 )
+from .models import AdvisorInquiry
 from .permissions import IsActiveAdvisor
 from .serializers import (
     AdvisorChatRequestSerializer,
+    AdvisorInquiryCreateSerializer,
+    AdvisorInquirySerializer,
+    AdvisorInquiryStatusSerializer,
     AdvisorMeetingSerializer,
     AdvisorSummarySerializer,
     AvailabilityWindowSerializer,
@@ -23,7 +29,7 @@ from .serializers import (
     MeetingRespondSerializer,
 )
 from .services import AdvisorReplyError, get_advisor_reply
-from .throttling import AdvisorChatThrottle
+from .throttling import AdvisorChatThrottle, AdvisorInquiryThrottle
 
 
 class AdvisorChatView(APIView):
@@ -255,4 +261,108 @@ class AdvisorAvailabilityView(APIView):
                 "windows": AvailabilityWindowSerializer(windows, many=True).data,
             },
             message="Availability saved successfully",
+        )
+
+
+class AdvisorInquiryCreateView(APIView):
+    """A question from the public homepage to one named advisor.
+
+    **This is what the homepage's advisory section does instead of answering
+    with AI.** The question is stored and the advisor is notified; they read
+    it in their own portal and reply to the address the visitor gave. Nothing
+    is generated, and no answer is ever printed under a real advisor's name.
+
+    `AllowAny`, because asking is the first thing a visitor does and a signup
+    in front of it would lose most of them — so the asker is a name and a reply
+    address rather than an account. `authentication_classes` is cleared for the
+    same reason `users`' four public endpoints clear theirs: a developer signed
+    into `/admin/` carries a `sessionid`, `apiClient` sends cookies
+    cross-origin, and DRF would otherwise authenticate this anonymous POST as
+    that admin and enforce CSRF on it, which fails from the SPA's origin.
+
+    The throttle is the abuse guard in place of authentication, and it is far
+    tighter than the chat one because every request through here writes a row
+    and notifies a real person.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = PUBLIC_AUTH_AUTHENTICATION_CLASSES
+    throttle_classes = [AdvisorInquiryThrottle]
+    throttle_scope = "advisor-inquiry"
+
+    def post(self, request, *args, **kwargs):
+        serializer = AdvisorInquiryCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        advisor = meeting_services.advisor_for_slug(data["advisorSlug"])
+        if advisor is None:
+            # The same answer a slug that never existed gets. Who is and is
+            # not on the roster is not something a public form reports on.
+            return error_response(
+                "That advisor is not taking questions right now.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        inquiry = meeting_services.record_inquiry(
+            advisor=advisor,
+            asker_name=data["name"],
+            asker_email=data["email"],
+            question=data["question"],
+            topic=data.get("topic", ""),
+            advisor_name=data.get("advisorName", ""),
+            kind=data["kind"],
+            preferred_at=data.get("preferredAt"),
+        )
+        return success_response(
+            {"id": inquiry.pk, "kind": inquiry.kind},
+            message=(
+                "Your meeting request has been sent."
+                if inquiry.kind == AdvisorInquiry.Kind.MEETING
+                else "Your question has been sent."
+            ),
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class AdvisorInquiryListView(APIView):
+    """The advisor's own inbox of homepage questions.
+
+    Scoped to `request.user` rather than to an id in the path: an advisor's
+    inbox holds strangers' names and email addresses, and there is no reason
+    for one advisor's request ever to be able to name another's.
+    """
+
+    permission_classes = [IsActiveAdvisor]
+
+    def get(self, request, *args, **kwargs):
+        inquiries = meeting_services.inquiries_for(request.user)
+        return success_response(
+            AdvisorInquirySerializer(inquiries, many=True).data,
+            message="Questions fetched successfully",
+        )
+
+
+class AdvisorInquiryStatusView(APIView):
+    """Mark one of the advisor's own questions read or answered.
+
+    Status is the only writable thing: the question, the asker and the
+    timestamps are a record of something somebody really sent.
+    """
+
+    permission_classes = [IsActiveAdvisor]
+
+    def patch(self, request, pk, *args, **kwargs):
+        serializer = AdvisorInquiryStatusSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        inquiry = meeting_services.inquiries_for(request.user).filter(pk=pk).first()
+        if inquiry is None:
+            # Another advisor's question is a 404, never a 403 — the same rule
+            # the custom-pathway endpoints follow.
+            return error_response("Question not found.", status_code=status.HTTP_404_NOT_FOUND)
+
+        meeting_services.set_inquiry_status(inquiry, serializer.validated_data["status"])
+        return success_response(
+            AdvisorInquirySerializer(inquiry).data, message="Question updated successfully"
         )

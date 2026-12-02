@@ -20,13 +20,19 @@ import CertificateSheet from "./CertificateSheet";
  * which is only expressible because this dialog is portalled to `document.body`
  * and is therefore a direct child of it.
  *
- * **The sheet is landscape.** `@page` is a document-level rule, so it cannot
- * come from a utility class; it is scoped in time instead — this `<style>`
- * exists only while the dialog is open.
+ * **The sheet is a full-bleed landscape page.** `@page` is a document-level
+ * rule, so it cannot come from a utility class; it is scoped in time instead
+ * — this `<style>` exists only while the dialog is open. The margin is zero
+ * and the sheet fills the paper, because the design carries its own frame
+ * and its artwork runs to the edge: a printer margin around it would put a
+ * second, white border outside the blue one. Nothing here resizes the sheet,
+ * which it used to have to do — `.cn-cert` holds the design's own aspect
+ * ratio and scales off its container, so filling the page is the dialog
+ * being full width and nothing more.
  */
 const PRINT_STYLES = `
 @media print {
-  @page { size: landscape; margin: 12mm; }
+  @page { size: letter landscape; margin: 0; }
   html, body { background: #ffffff !important; }
   body > *:not([data-certificate-print]) { display: none !important; }
   [data-certificate-print] {
@@ -47,22 +53,6 @@ const PRINT_STYLES = `
     box-shadow: none !important;
     background: none !important;
   }
-  /* Fill the sheet. The certificate is sized by its content, so on paper it
-     otherwise occupies the top half of a landscape page and the bottom half
-     comes out blank. 7.3in is Letter's 8.5in less the 12mm margins set above,
-     kept a little short so a rounding difference cannot tip it onto a second
-     page; the body grows and the issuer line is pushed to the foot. */
-  [data-certificate-dialog] article {
-    min-height: 7.3in !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-  [data-certificate-body] {
-    flex: 1 1 auto !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-  [data-certificate-footer] { margin-top: auto !important; }
 }
 `;
 

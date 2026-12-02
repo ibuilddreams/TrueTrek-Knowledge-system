@@ -554,3 +554,134 @@ def issue_meeting_credentials(*, meeting, user, now=None):
         "room_closes_at": meeting_window(meeting)[2]
         + timedelta(minutes=GRACE_MINUTES_AFTER),
     }
+
+
+# ---------------------------------------------------------------------------
+# Questions sent from the public homepage
+# ---------------------------------------------------------------------------
+
+
+def advisor_for_slug(slug):
+    """The account behind one of the homepage's advisor slugs, or None.
+
+    Resolves through `human_advisors()` rather than `CustomUser.objects`, so
+    an advisor an admin un-flagged or suspended is indistinguishable from one
+    who never existed — the rule `get_advisor` above already follows, and the
+    reason the public form answers a removed advisor exactly as it answers a
+    made-up slug.
+
+    The slug is matched to the seeded account by the address
+    `advisor.council` keys the roster on. That is the one link between the
+    static homepage and the database, which is why the roster lives in the
+    live app rather than beside the seed command: a slug must mean the same
+    person on both sides.
+    """
+    from .council import definition_for, advisor_email
+
+    if definition_for(slug) is None:
+        return None
+    return human_advisors().filter(email__iexact=advisor_email(slug)).first()
+
+
+def record_inquiry(
+    *,
+    advisor,
+    asker_name,
+    asker_email,
+    question,
+    topic="",
+    advisor_name="",
+    kind=None,
+    preferred_at=None,
+):
+    """Store a homepage question or meeting request and tell the advisor.
+
+    The notification is sent on commit, so an advisor is never told about a
+    question a rolled-back transaction did not keep — the rule the recording
+    and notes fan-outs in `class_sessions` follow. It is in-app only: the
+    advisor's own address may still be the seeded placeholder (see
+    `advisor.council`), and a mail that silently goes nowhere is worse than a
+    bell they will see when they open the portal.
+    """
+    from django.db import transaction
+
+    from common.dates import format_datetime
+    from notifications.services import create_notifications_for_users
+    from .models import AdvisorInquiry
+
+    kind = kind or AdvisorInquiry.Kind.QUESTION
+    is_meeting = kind == AdvisorInquiry.Kind.MEETING
+
+    inquiry = AdvisorInquiry.objects.create(
+        advisor=advisor,
+        asker_name=asker_name,
+        asker_email=asker_email,
+        question=question,
+        topic=topic or "",
+        advisor_name=advisor_name or "",
+        kind=kind,
+        preferred_at=preferred_at if is_meeting else None,
+    )
+
+    def _notify():
+        # The two kinds are named apart in the bell, because one needs reading
+        # and the other needs a decision about a particular hour. The time
+        # itself is written on the programme's clock (`common/dates.py`) — a
+        # UTC string in a notification would contradict every other time the
+        # advisor is shown.
+        if is_meeting:
+            title = "New meeting request from the website"
+            message = (
+                f"{asker_name} asked to meet you on "
+                f"{format_datetime(preferred_at)}."
+            )
+        else:
+            title = "New question from the website"
+            message = f"{asker_name} asked you a question about {topic or 'Cool Nerdz'}."
+
+        create_notifications_for_users(
+            [advisor.pk],
+            verb="advisor_inquiry",
+            title=title,
+            message=message,
+            related_object_type="advisor_inquiry",
+            related_object_id=inquiry.pk,
+        )
+
+    transaction.on_commit(_notify)
+    return inquiry
+
+
+def inquiries_for(advisor):
+    """One advisor's own inbox, newest first (the model's own ordering)."""
+    from .models import AdvisorInquiry
+
+    return AdvisorInquiry.objects.filter(advisor=advisor)
+
+
+def set_inquiry_status(inquiry, new_status):
+    """Mark a question read or answered, stamping the matching timestamp once.
+
+    The stamps record when each state was *first* reached, so going back to
+    READ after ANSWERED does not erase when it was answered and re-reading a
+    question does not move its read time. Both are the advisor's own
+    bookkeeping; nothing is derived from either.
+    """
+    from django.utils import timezone
+
+    from .models import AdvisorInquiry
+
+    fields = ["status", "updated_at"]
+    inquiry.status = new_status
+
+    now = timezone.now()
+    if new_status in (AdvisorInquiry.Status.READ, AdvisorInquiry.Status.ANSWERED):
+        if inquiry.read_at is None:
+            inquiry.read_at = now
+            fields.append("read_at")
+    if new_status == AdvisorInquiry.Status.ANSWERED and inquiry.answered_at is None:
+        inquiry.answered_at = now
+        fields.append("answered_at")
+
+    inquiry.save(update_fields=fields)
+    return inquiry

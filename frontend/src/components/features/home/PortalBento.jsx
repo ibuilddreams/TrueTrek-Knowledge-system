@@ -231,7 +231,10 @@ export default function PortalBento() {
           Quests and drills earn points for mentorship, merch and access.
         </p>
         <div className={MINI}>
-          <span className="text-cn-xs text-cn-muted">Points balance</span>
+          {/* "Reward points" is what the portal calls them — the rewards tab's
+              own history view is "Reward points history" and the quest strip
+              reads "Reward points today". */}
+          <span className="text-cn-xs text-cn-muted">Reward points</span>
           <CountUp
             value={240}
             className="text-[clamp(2.5rem,3vw+1rem,3.5rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums text-cn-ink"

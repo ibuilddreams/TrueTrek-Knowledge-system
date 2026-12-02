@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Brain, Lightbulb, Package, Plus, Send, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { ADVISOR_PERSONAS } from "@/data/curriculum";
+import { ADVISORY_TOPICS, getCouncilAdvisor } from "@/data/advisoryCouncil";
 import { requestAdvisorAdvice } from "@/services/advisorService";
 import MarkdownMiniRenderer from "@/components/ui/MarkdownMiniRenderer";
 import PingDotSpinner from "@/components/ui/PingDotSpinner";
@@ -59,7 +59,7 @@ const ADVISOR_DEMO_CATALOG = [
 ];
 
 export default function StoreAdvisorSuite({ onAcquireAsset = () => {} }) {
-  const [selectedAIAdvisorId, setSelectedAIAdvisorId] = useState("legal");
+  const [selectedAIAdvisorId, setSelectedAIAdvisorId] = useState(ADVISORY_TOPICS[0].id);
   const [userQuery, setUserQuery] = useState("");
   const [advisorFeedback, setAdvisorFeedback] = useState("");
   const [isAIRecommending, setIsAIRecommending] = useState(false);
@@ -71,9 +71,7 @@ export default function StoreAdvisorSuite({ onAcquireAsset = () => {} }) {
     setAdvisorFeedback("");
     setMatchedProducts([]);
 
-    const advisor =
-      ADVISOR_PERSONAS.find((a) => a.id === selectedAIAdvisorId) ||
-      ADVISOR_PERSONAS[0];
+    const advisor = getCouncilAdvisor(selectedAIAdvisorId);
 
     const customizedSystemPrompt = `${advisor.systemPrompt}
 
@@ -90,7 +88,7 @@ Official Depository Catalog:
 - "Executive Cognitive Strategy Workbook" (Price: $65) - Linen-hardbound gold-debossed journal for charting cap-table distributions, decision matrices, and daily logging. Best for leaders, venture directors, or active scholars. (Product ID: prod-workbook)
 
 Instructions:
-- Keep your tone completely in-character as ${advisor.name} (${advisor.title}).
+- You are the Cool Nerdz store desk, not the named advisor. Never claim to be them and never speak in their voice.
 - Review the user's specific query and deliver structured, high-IQ feedback.
 - Explicitly recommend at least one and up to three specific matching products list from above. Write out their exact names in your explanation so the customer recognizes them.
 - Explain clearly and in bullet points why those products perfectly match their current developmental track.
@@ -100,7 +98,7 @@ Instructions:
       const data = await requestAdvisorAdvice({
         scenario: `User Specific Goals & Query:\n"${userQuery}"\n\nAdvisor, please evaluate my case and advise which items from our Strategic Store inventory I should acquire.`,
         systemPrompt: customizedSystemPrompt,
-        advisorName: advisor.name,
+        advisorName: `Cool Nerdz ${advisor.topic} desk`,
       });
       if (data.advice) {
         setAdvisorFeedback(data.advice);
@@ -211,7 +209,7 @@ Instructions:
             Select Your Strategic Advisor
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {ADVISOR_PERSONAS.map((advisor) => (
+            {ADVISORY_TOPICS.map((advisor) => (
               <button
                 id={`store-advisor-btn-${advisor.id}`}
                 key={advisor.id}
@@ -229,7 +227,7 @@ Instructions:
                 <div className="flex items-center gap-3 mb-2.5">
                   <AdvisorAvatar
                     name={advisor.name}
-                    src={advisor.avatar}
+                    src={advisor.photo}
                     className="w-10 h-10 rounded-full border object-cover border-stone-700 shrink-0 text-xs"
                     fallbackClassName="bg-stone-900 text-stone-300"
                   />
@@ -238,12 +236,15 @@ Instructions:
                       {advisor.name}
                     </p>
                     <p className="text-[10px] text-stone-450 truncate uppercase mt-0.5">
-                      {advisor.title.split("&")[0]}
+                      {advisor.topic}
                     </p>
                   </div>
                 </div>
-                <p className="text-[10.5px] text-stone-400 font-light line-clamp-2 italic leading-normal">
-                  &quot;{advisor.quote}&quot;
+                {/* The council are real people, so a card carries their name,
+                    their topic and nothing written for them — the invented
+                    quote that used to sit here went with the personas. */}
+                <p className="text-[10.5px] text-stone-400 font-light line-clamp-2 leading-normal">
+                  {advisor.role}
                 </p>
               </button>
             ))}
@@ -324,11 +325,8 @@ Instructions:
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-500 animate-pulse" />
                   <span className="text-sm font-bold uppercase tracking-wider text-stone-205">
-                    Analysis Report from{" "}
-                    {
-                      ADVISOR_PERSONAS.find((a) => a.id === selectedAIAdvisorId)
-                        ?.name
-                    }
+                    Written by AI ·{" "}
+                    {getCouncilAdvisor(selectedAIAdvisorId).topic} desk
                   </span>
                 </div>
                 <span className="text-[10px] uppercase bg-stone-850 px-2 py-0.5 rounded text-stone-400">

@@ -9,7 +9,7 @@ from .meetings import (
     live_state,
     meeting_window,
 )
-from .models import AdvisorAvailability, AdvisorMeeting
+from .models import AdvisorAvailability, AdvisorInquiry, AdvisorMeeting
 
 # Generous but bounded — this is a single chat turn (persona system prompt +
 # user query), not a document upload. Keeps a malicious/broken client from
@@ -262,3 +262,120 @@ class SlotListSerializer(serializers.Serializer):
 
     slot_minutes = serializers.IntegerField(default=SLOT_MINUTES)
     slots = serializers.ListField(child=serializers.DateTimeField())
+
+
+# ---------------------------------------------------------------------------
+# Questions sent from the public homepage
+# ---------------------------------------------------------------------------
+
+#: A question, not a document. Long enough for somebody to explain a real
+#: situation and short enough that a form cannot be used to post a payload at
+#: an advisor's inbox.
+MAX_QUESTION_LENGTH = 2000
+
+
+class AdvisorInquiryCreateSerializer(serializers.Serializer):
+    """What the homepage's advisory card sends.
+
+    The advisor is named by **slug**, never by primary key: the homepage is a
+    static page that knows the roster by the same slugs `advisor/council.py`
+    holds, and an id would have to be fetched before the form could be drawn.
+    The view resolves the slug against the live roster, so a slug for somebody
+    who is not a bookable advisor is rejected rather than stored.
+
+    `topic` and `advisorName` are what the card was showing when the visitor
+    wrote. They are snapshotted onto the row rather than trusted as facts —
+    see `AdvisorInquiry`'s docstring — which is also why neither is used to
+    decide anything.
+    """
+
+    advisorSlug = serializers.SlugField(max_length=60)
+    name = serializers.CharField(max_length=120, trim_whitespace=True)
+    email = serializers.EmailField()
+    question = serializers.CharField(max_length=MAX_QUESTION_LENGTH, trim_whitespace=True)
+    kind = serializers.ChoiceField(
+        choices=AdvisorInquiry.Kind.choices,
+        required=False,
+        default=AdvisorInquiry.Kind.QUESTION,
+    )
+    preferredAt = serializers.DateTimeField(required=False, allow_null=True)
+    topic = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, trim_whitespace=True
+    )
+    advisorName = serializers.CharField(
+        max_length=160, required=False, allow_blank=True, trim_whitespace=True
+    )
+
+    def validate_question(self, value):
+        # `trim_whitespace` already stripped it; this catches the all-spaces
+        # submit that would otherwise store an empty question.
+        if not value.strip():
+            raise serializers.ValidationError("Please write your question.")
+        return value
+
+    def validate(self, attrs):
+        """A meeting request needs a time, and it has to be in the future.
+
+        The model's own check constraint holds the first half (it is the
+        shape the inbox renders from), and this is where it becomes a
+        sentence the visitor can act on rather than a database error. The
+        second half is only enforceable here: "in the future" depends on when
+        the request arrives, which a constraint cannot know.
+        """
+        kind = attrs.get("kind", AdvisorInquiry.Kind.QUESTION)
+        preferred_at = attrs.get("preferredAt")
+
+        if kind == AdvisorInquiry.Kind.MEETING:
+            if preferred_at is None:
+                raise serializers.ValidationError(
+                    {"preferredAt": "Please choose when you'd like to meet."}
+                )
+            if preferred_at <= timezone.now():
+                raise serializers.ValidationError(
+                    {"preferredAt": "Please choose a time in the future."}
+                )
+        else:
+            # A time on a plain question is a field nothing reads, and storing
+            # one would violate the model's constraint. Dropped rather than
+            # rejected: the caller asked for a question and gets one.
+            attrs["preferredAt"] = None
+
+        return attrs
+
+
+class AdvisorInquirySerializer(serializers.ModelSerializer):
+    """One question, as the advisor reads it in their portal.
+
+    Carries the asker's email, because answering is emailing them — this is
+    the advisor's own inbox and nobody else can read it (`AdvisorInquiryView`
+    filters on `request.user`).
+    """
+
+    class Meta:
+        model = AdvisorInquiry
+        fields = [
+            "id",
+            "kind",
+            "preferred_at",
+            "asker_name",
+            "asker_email",
+            "question",
+            "topic",
+            "advisor_name",
+            "status",
+            "read_at",
+            "answered_at",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class AdvisorInquiryStatusSerializer(serializers.Serializer):
+    """The advisor's own bookkeeping, and the only thing they may write.
+
+    The question, the asker and the timestamps are a record of something
+    somebody really sent; marking it read or answered is the whole of what
+    this inbox supports.
+    """
+
+    status = serializers.ChoiceField(choices=AdvisorInquiry.Status.choices)

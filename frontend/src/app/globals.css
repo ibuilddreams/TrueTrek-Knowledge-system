@@ -205,6 +205,31 @@
     var(--color-porcelain);
 }
 
+/* The browser canvas — what is painted outside the document's own box, which
+   is the strip an overscroll "rubber band" reveals above the navbar and below
+   the footer. <body> used to carry `bg-porcelain` and, because a background on
+   <body> propagates to the canvas when <html> has none, every cobalt page
+   bounced to a cream band over its white page.
+
+   The colour therefore has to follow the same choice SiteShell already makes
+   for the wrapper it paints, so the two can never disagree. SiteShell writes
+   `data-page-skin` onto <html> and these three rules answer it; the default is
+   the cobalt paper most pages are on, so a page rendered before hydration
+   bounces to the right colour too. Keep this in step with SiteShell's
+   `isCobaltPage` / `isPortalRoute` branch — a skin added there needs a rule
+   here, or it inherits the cobalt white. */
+html {
+  background-color: var(--color-cn-paper);
+}
+
+html[data-page-skin="porcelain"] {
+  background-color: var(--color-porcelain);
+}
+
+html[data-page-skin="portal"] {
+  background-color: var(--color-cn-p-page);
+}
+
 .cn-page-bg-vault {
   background:
     linear-gradient(135deg, rgba(217, 111, 95, 0.18), transparent 44%),
@@ -897,3 +922,222 @@ details[open] > summary .cn-accordion-plus {
 .cn-p-scroll:hover::-webkit-scrollbar-thumb {
   background: var(--color-cn-p-muted);
 }
+/* ==========================================================================
+   The certificate of completion (`.cn-cert-*`).
+
+   The printed design is a fixed Letter-landscape document: every element sits
+   at a measured coordinate on a 1421 x 1107 artboard rather than in a flow.
+   Reproducing that with utilities would mean an arbitrary value on each of
+   forty rules, so it is written here as CSS, in the `.cn-p-select` /
+   `.cn-p-scroll` precedent.
+
+   `--cn-cert-u` is one artboard pixel. It is derived from the element's own
+   container width (`100cqw / 1421`), so the whole document scales as one
+   piece -- type, rules, frame, seal and artwork together -- from a card
+   thumbnail to a full page without a resize observer and without a transform
+   that would blur the text. Everything below is therefore written in
+   artboard pixels: `calc(417 * var(--cn-cert-u))` is "417px down the design".
+
+   The palette is the brand's two colours and nothing else: `--color-cn-p-ink`
+   is the navy the wordmark is set in and `--color-cn-p-accent` the blue of
+   its flask and its "z", so the seal, the rules and the course title match
+   the logo printed above them.
+   ========================================================================== */
+.cn-cert {
+  container-type: inline-size;
+  aspect-ratio: 1421 / 1107;
+  position: relative;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+/* A container cannot query itself, so every measured rule hangs off this
+   child rather than off `.cn-cert`. */
+.cn-cert-canvas {
+  --cn-cert-u: calc(100cqw / 1421);
+  --cn-cert-ink: var(--color-cn-p-ink, #111827);
+  --cn-cert-accent: var(--color-cn-p-accent, #2450e6);
+  /* The frame's own blue. It is a step deeper than the accent on purpose:
+     at 4.5px it is a rule rather than a graphic, and the accent at that
+     weight competes with the seal and the course title. */
+  --cn-cert-frame: #2a5bb8;
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-sans, Inter, system-ui, sans-serif);
+  color: var(--cn-cert-ink);
+  /* The artwork, the frame and the seal are all colour. A browser drops
+     background and SVG fills from print output unless the reader happens to
+     have ticked "Background graphics", which would print this certificate as
+     text on blank paper. */
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.cn-cert-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* The double frame: a heavy rule inset 37px and a hairline 13px inside it. */
+.cn-cert-frame {
+  position: absolute;
+  inset: calc(37 * var(--cn-cert-u));
+  border: calc(4.5 * var(--cn-cert-u)) solid var(--cn-cert-frame);
+}
+
+.cn-cert-frame-inner {
+  position: absolute;
+  inset: calc(48 * var(--cn-cert-u));
+  border: calc(1.5 * var(--cn-cert-u)) solid var(--cn-cert-frame);
+}
+
+/* Every line of the document is a full-width centred row pinned to the
+   artboard row it was measured at, so a long name or a two-line course title
+   grows about its own anchor instead of pushing the rest of the page down
+   into the seal. */
+.cn-cert-row {
+  position: absolute;
+  left: calc(114 * var(--cn-cert-u));
+  width: calc(1193 * var(--cn-cert-u));
+  text-align: center;
+  margin: 0;
+}
+
+.cn-cert-logo {
+  position: absolute;
+  left: 50%;
+  top: calc(83 * var(--cn-cert-u));
+  height: calc(101 * var(--cn-cert-u));
+  width: auto;
+  transform: translateX(-50%);
+}
+
+.cn-cert-kicker {
+  top: calc(214 * var(--cn-cert-u));
+  font-size: calc(27 * var(--cn-cert-u));
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: calc(8.4 * var(--cn-cert-u));
+  /* Tracked-out capitals carry their space on the right of the last letter,
+     which would shift the line left of centre; this takes it back. */
+  text-indent: calc(8.4 * var(--cn-cert-u));
+  text-transform: uppercase;
+}
+
+.cn-cert-divider {
+  position: absolute;
+  left: 50%;
+  top: calc(264 * var(--cn-cert-u));
+  width: calc(98 * var(--cn-cert-u));
+  height: calc(7 * var(--cn-cert-u));
+  transform: translateX(-50%);
+  background: var(--cn-cert-accent);
+}
+
+.cn-cert-lede {
+  top: calc(368 * var(--cn-cert-u));
+  font-size: calc(27 * var(--cn-cert-u));
+  line-height: 1;
+  font-weight: 400;
+}
+
+.cn-cert-name {
+  top: calc(401 * var(--cn-cert-u));
+  /* `--cn-cert-scale` is set by `CertificateSheet` for a name too long to
+     fit the margins; the measured size is what everything else reads. */
+  font-size: calc(88 * var(--cn-cert-u) * var(--cn-cert-scale, 1));
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: calc(-1.8 * var(--cn-cert-u));
+}
+
+.cn-cert-name-rule {
+  position: absolute;
+  left: 50%;
+  top: calc(512 * var(--cn-cert-u));
+  width: calc(856 * var(--cn-cert-u));
+  height: calc(2.5 * var(--cn-cert-u));
+  transform: translateX(-50%);
+  background: #b6bcc6;
+}
+
+.cn-cert-body {
+  top: calc(543 * var(--cn-cert-u));
+  font-size: calc(26 * var(--cn-cert-u));
+  line-height: 1;
+  font-weight: 600;
+}
+
+.cn-cert-course {
+  top: calc(587 * var(--cn-cert-u));
+  font-size: calc(39 * var(--cn-cert-u) * var(--cn-cert-scale, 1));
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: calc(-0.4 * var(--cn-cert-u));
+  color: var(--cn-cert-accent);
+}
+
+.cn-cert-meta {
+  top: calc(649 * var(--cn-cert-u));
+  font-size: calc(24.5 * var(--cn-cert-u));
+  line-height: 1.2;
+  font-weight: 400;
+}
+
+.cn-cert-seal {
+  position: absolute;
+  left: 50%;
+  top: calc(763 * var(--cn-cert-u));
+  width: calc(144 * var(--cn-cert-u));
+  height: calc(144 * var(--cn-cert-u));
+  transform: translateX(-50%);
+}
+
+/* The two feet of the document. Each is its own column so the signature rule,
+   the name under it and its caption share one centre. */
+.cn-cert-foot {
+  position: absolute;
+  top: calc(832 * var(--cn-cert-u));
+  width: calc(337 * var(--cn-cert-u));
+  text-align: center;
+}
+
+.cn-cert-foot-left {
+  left: calc(114 * var(--cn-cert-u));
+}
+
+.cn-cert-foot-right {
+  left: calc(970 * var(--cn-cert-u));
+}
+
+.cn-cert-foot-rule {
+  height: calc(2.5 * var(--cn-cert-u));
+  background: var(--cn-cert-ink);
+}
+
+.cn-cert-foot-value {
+  margin: calc(15 * var(--cn-cert-u)) 0 0;
+  font-size: calc(21 * var(--cn-cert-u));
+  line-height: 1;
+  font-weight: 700;
+}
+
+.cn-cert-foot-label {
+  margin: calc(16 * var(--cn-cert-u)) 0 0;
+  font-size: calc(18 * var(--cn-cert-u));
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: calc(3.1 * var(--cn-cert-u));
+  text-indent: calc(3.1 * var(--cn-cert-u));
+  text-transform: uppercase;
+}
+
+.cn-cert-id {
+  top: calc(972 * var(--cn-cert-u));
+  font-size: calc(20.4 * var(--cn-cert-u));
+  line-height: 1;
+  font-weight: 400;
+}
+

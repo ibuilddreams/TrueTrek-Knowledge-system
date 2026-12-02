@@ -41,6 +41,19 @@ from wargamer.models import RolePlayScenario, RolePlaySession, RolePlayTurn
 User = get_user_model()
 
 
+def demo_teachers():
+    """The nine instructors `TEACHER_NAMES` seeds, and not the advisory council.
+
+    The council is seeded as flagged teachers too (`_seed_advisors` — being on
+    the student portal's advisor roster *is* being a teacher an admin flagged),
+    but they are a different population: they teach no course, so they get no
+    generated bio, no student feedback and no instructor avatar, and only the
+    ones whose photograph the client confirmed carry one at all. Every
+    assertion below about "an instructor" means one of these nine.
+    """
+    return User.objects.filter(role=User.Roles.TEACHER, is_advisor=False)
+
+
 def seed_offline(**kwargs):
     """Seeds without touching the network — the thumbnail/lesson-file downloads
     are the only part of the command that reaches out, and they degrade to
@@ -62,7 +75,7 @@ class SeedDataCommandTests(TestCase):
         self.assertEqual(Tier.objects.count(), len(seed.TIER_DEFS))
         self.assertEqual(OnboardingQuestion.objects.count(), len(seed.QUESTIONNAIRE))
         self.assertEqual(DrillQuestion.objects.count(), len(seed.DRILL_DEFS))
-        self.assertEqual(User.objects.filter(role=User.Roles.TEACHER).count(), len(seed.TEACHER_NAMES))
+        self.assertEqual(demo_teachers().count(), len(seed.TEACHER_NAMES))
         self.assertEqual(
             User.objects.filter(role=User.Roles.STUDENT).count(),
             len(seed.STUDENT_NAMES) + len(seed.REVIEWER_NAMES),
@@ -573,9 +586,7 @@ class SeedDataCommandTests(TestCase):
         self.assertEqual(Tier.objects.count(), len(seed.TIER_DEFS))
         self.assertEqual(OnboardingQuestion.objects.count(), len(seed.QUESTIONNAIRE))
         self.assertEqual(DrillQuestion.objects.count(), len(seed.DRILL_DEFS))
-        self.assertEqual(
-            User.objects.filter(role=User.Roles.TEACHER).count(), len(seed.TEACHER_NAMES)
-        )
+        self.assertEqual(demo_teachers().count(), len(seed.TEACHER_NAMES))
         self.assertEqual(
             sorted(Category.objects.values_list("name", flat=True)), sorted(seed.CATEGORY_NAMES)
         )
@@ -670,7 +681,7 @@ class SeedDataCommandTests(TestCase):
     def test_every_instructor_gets_profile_details_and_enrolled_feedback(self):
         seed_offline()
 
-        teachers = User.objects.filter(role=User.Roles.TEACHER)
+        teachers = demo_teachers()
         for teacher in teachers:
             self.assertTrue(teacher.instructor_profile.headline)
             self.assertTrue(teacher.instructor_profile.skills)
@@ -971,7 +982,7 @@ class SeedDataAssetTests(TestCase):
                 course = Course.objects.get(code=course_def["code"])
                 self.assertTrue(course.thumbnail, course.code)
 
-        for teacher in User.objects.filter(role=User.Roles.TEACHER):
+        for teacher in demo_teachers():
             self.assertTrue(teacher.profile.avatar, teacher.email)
 
         # The shared demo files back a course that has no written curriculum.

@@ -59,6 +59,18 @@ from ._course_images import (
     media_path as course_image_media_path,
     source_path as course_image_source_path,
 )
+from advisor.models import AdvisorInquiry
+from ._advisor_defs import (
+    ADVISOR_DEFS,
+    advisor_email,
+    advisor_headline,
+    advisor_name,
+    advisor_skills,
+    image_file_names as advisor_image_file_names,
+    is_seeded_advisor_avatar,
+    media_path as advisor_image_media_path,
+    source_path as advisor_image_source_path,
+)
 from ._retired_courses import RETIRED_COURSE_CODES
 from ._product_defs import (
     PRODUCT_CATEGORY_DEFS,
@@ -3016,6 +3028,15 @@ class Command(BaseCommand):
                 )
             )
 
+            advisors_created, advisors_flagged = self._seed_advisors(assets)
+            self.stdout.write(
+                self.style.SUCCESS(
+                    f"Seeded {len(ADVISOR_DEFS)} advisory council member(s) "
+                    f"({advisors_created} new, {advisors_flagged} returned to the roster) — "
+                    "they are the student portal's human advisors"
+                )
+            )
+
             self._seed_instructor_profiles(teachers_by_code, assets["instructor_avatars"])
             feedback_count = self._seed_instructor_feedback(teachers, reviewers)
             self.stdout.write(
@@ -3038,6 +3059,7 @@ class Command(BaseCommand):
         assets = {
             "provider_thumbnails": {},
             "course_images": {},
+            "advisor_images": {},
             "lessons": {},
             "instructor_avatars": [],
             "handouts": {},
@@ -3051,6 +3073,7 @@ class Command(BaseCommand):
 
         assets["handouts"] = self._build_handouts()
         assets["course_images"] = self._store_course_images()
+        assets["advisor_images"] = self._store_advisor_images()
 
         for name, url in LESSON_ASSET_URLS.items():
             path = self._store_asset(LESSON_ASSET_PATHS[name], url)
@@ -3079,8 +3102,9 @@ class Command(BaseCommand):
                 f"Prepared {len(assets['instructor_avatars'])} instructor photo(s), "
                 f"{len(assets['lessons'])} shared lesson file(s), "
                 f"{len(assets['handouts'])} course handout(s) and "
-                f"{len(assets['provider_thumbnails'])} provider thumbnail(s) and "
-                f"{len(assets['course_images'])} course photograph(s) in media storage"
+                f"{len(assets['provider_thumbnails'])} provider thumbnail(s), "
+                f"{len(assets['course_images'])} course photograph(s) and "
+                f"{len(assets['advisor_images'])} advisor portrait(s) in media storage"
             )
         )
         return assets
@@ -3122,6 +3146,44 @@ class Command(BaseCommand):
                     f"{len(missing)} course photograph(s) missing from the repository "
                     f"({', '.join(missing[:3])}{'...' if len(missing) > 3 else ''}) — "
                     "those courses seed without one."
+                )
+            )
+        return stored
+
+    def _store_advisor_images(self):
+        """Copies the shipped advisory-council portraits into MEDIA_ROOT.
+
+        Shaped exactly like `_store_course_images`, and shipped rather than
+        downloaded for the same reason: a seed on a server with no outbound
+        network still ends with a roster that has faces. An advisor whose file
+        is missing from the working tree seeds without an avatar and renders
+        their initials, which is what `AdvisorPicker` is built to do — a
+        missing photograph is a blemish, never a reason to abort a seed.
+
+        Returns {file name: stored media name}.
+        """
+        stored = {}
+        missing = []
+
+        for file_name in advisor_image_file_names():
+            target = advisor_image_media_path(file_name)
+            if default_storage.exists(target):
+                stored[file_name] = target
+                continue
+
+            source = advisor_image_source_path(file_name)
+            if not source.exists():
+                missing.append(file_name)
+                continue
+
+            with source.open("rb") as handle:
+                stored[file_name] = default_storage.save(target, ContentFile(handle.read()))
+
+        if missing:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(missing)} advisor portrait(s) missing from the repository "
+                    f"({', '.join(missing)}) — those advisors seed without one."
                 )
             )
         return stored
@@ -3479,10 +3541,15 @@ class Command(BaseCommand):
         their owners (`created_by` cascades) and the `Pathway` sweep catches any
         an admin built.
 
-        Order matters: Category is PROTECTed by both Course.category and
-        Tier.category, so every course and tier has to be gone before the
-        categories can be cleared.
+        Order matters twice over. Category is PROTECTed by both Course.category
+        and Tier.category, so every course and tier has to be gone before the
+        categories can be cleared. And `AdvisorInquiry.advisor` is PROTECTed —
+        a question somebody really asked is a record, and the model keeps it
+        when an advisor leaves — so the inquiries have to go before the users,
+        or `--fresh` raises ProtectedError on the first server where anybody
+        has used the homepage's advisory card.
         """
+        AdvisorInquiry.objects.all().delete()
         User.objects.exclude(role=User.Roles.ADMIN).exclude(is_superuser=True).delete()
 
         # Learner-activity tables — anything still here belongs to an admin account.
@@ -4326,6 +4393,100 @@ class Command(BaseCommand):
                 user=teacher,
                 defaults={"headline": details["headline"], "skills": details["skills"]},
             )
+
+    def _seed_advisors(self, assets):
+        """The Cool Nerdz advisory council, as accounts the portal can list.
+
+        The student portal's "Talk to a person" roster is every active teacher
+        an admin flagged `is_advisor` (`messaging.services.advisor_queryset`,
+        the single definition the picker and the Q&A thread both read), so
+        putting the council in front of students means putting them in that
+        queryset — there is no second table of advisors and there should not
+        be one. The public homepage is served from
+        `frontend/src/data/advisoryCouncil.js` instead, because it is static;
+        `_advisor_defs` documents why the list exists in both places and
+        `courses/tests/test_advisor_seed.py` keeps the two in step.
+
+        Four rules, each of which exists because these are real people:
+
+        * **Created with an unusable password**, never `DEFAULT_PASSWORD`. A
+          seeded roster is a roster, not a set of credentials to somebody's
+          real identity; an advisor who is going to use the portal is invited
+          through `users.invitations`, which is the path that lets them choose
+          a password.
+        * **Nothing on an existing account is overwritten except the two
+          fields this command owns.** A name an admin corrected, an email they
+          replaced with the real one, a password the advisor set and an
+          `account_status` they changed all survive, exactly as every other
+          upsert here preserves admin edits.
+        * **`is_advisor` is only ever turned on.** An admin who un-flagged
+          somebody meant it, and flipping it back would quietly return a
+          person to a roster they had been taken off. The same goes for
+          `account_status`: a suspended advisor stays suspended.
+        * **The portrait is written on a reseed as well as on create**, for
+          the reason `_assign_course_thumbnail` is — an environment seeded
+          before a photograph arrived would otherwise hold that advisor
+          blank forever — but only while the stored avatar is absent or one of
+          ours (`is_seeded_advisor_avatar`), so an upload through the portal is
+          left alone.
+
+        Returns (created, updated).
+        """
+        images = assets.get("advisor_images") or {}
+        created_count = 0
+        updated_count = 0
+
+        for definition in ADVISOR_DEFS:
+            email = advisor_email(definition["slug"])
+            advisor, created = User.objects.get_or_create(
+                email=email,
+                defaults={
+                    "username": email,
+                    "first_name": definition["first_name"],
+                    "last_name": definition["last_name"],
+                    "role": User.Roles.TEACHER,
+                    "is_verified": True,
+                    "is_advisor": True,
+                },
+            )
+
+            if created:
+                # Deliberately not DEFAULT_PASSWORD: see the docstring.
+                advisor.set_unusable_password()
+                advisor.save(update_fields=["password"])
+                created_count += 1
+            elif not advisor.is_advisor:
+                advisor.is_advisor = True
+                advisor.save(update_fields=["is_advisor", "updated_at"])
+                updated_count += 1
+
+            file_name = definition.get("image")
+            stored = images.get(file_name) if file_name else None
+            profile, _ = UserProfile.objects.get_or_create(user=advisor)
+            if stored and self._advisor_avatar_is_ours(profile) and profile.avatar.name != stored:
+                profile.avatar = stored
+                profile.save(update_fields=["avatar"])
+
+            InstructorProfile.objects.update_or_create(
+                user=advisor,
+                defaults={
+                    "headline": advisor_headline(definition),
+                    "skills": advisor_skills(definition),
+                },
+            )
+
+        return created_count, updated_count
+
+    @staticmethod
+    def _advisor_avatar_is_ours(profile):
+        """Whether this command may write the profile's avatar.
+
+        True when there is none, or when the one there was put there by a
+        previous run of this command. A photograph uploaded through the portal
+        lands directly in `avatars/` and is left exactly as it is.
+        """
+        current = profile.avatar.name if profile.avatar else ""
+        return not current or is_seeded_advisor_avatar(current)
 
     def _seed_instructor_feedback(self, teachers, reviewers):
         """A few reviews per instructor from demo reviewers, each enrolled in one of

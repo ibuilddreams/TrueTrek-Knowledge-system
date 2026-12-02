@@ -1,11 +1,12 @@
 /**
  * The two AI advisors in the portal's "Ask an advisor" picker.
  *
- * These are **not** `ADVISOR_PERSONAS` in `curriculum.js`. Those five are the
- * marketing site's senior advisory council — named characters with
- * biographies, written to sell the academy. These two are a utility a signed-in
- * student uses to get an answer at midnight, and they are built to a different
- * rule: **they never pretend to be a person.** Each one says it is an AI in
+ * These are **not** `ADVISORY_COUNCIL` in `advisoryCouncil.js`. Those are the
+ * marketing site's senior advisory council — **real people**, whose cards
+ * carry a name, a category and a photograph and nothing invented. These two
+ * are a utility a signed-in student uses to get an answer at midnight, and
+ * they are built to a rule the council's AI desk now shares:
+ * **they never pretend to be a person.** Each one says it is an AI in
  * its own first line, the picker labels it as one, and nothing here carries a
  * surname, a job title or a photograph of a human being. A student who
  * believes they are talking to staff will tell it things they would only tell

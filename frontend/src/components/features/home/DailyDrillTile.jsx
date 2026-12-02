@@ -151,8 +151,13 @@ export default function DailyDrillTile({ className = "" }) {
   return (
     <>
       <article data-cn-reveal className={`cn-reveal ${className}`}>
+        {/* "Daily drill" is the product's own name for this, as the portal's
+            nav and tab both spell it (`portalConstants`, `portalNav`). The
+            homepage used to describe it instead ("A drill every morning"),
+            which left a visitor hunting for something called that once they
+            were signed in. */}
         <h3 className="text-cn-xl font-bold tracking-[-0.015em] text-cn-ink">
-          A drill every morning
+          Daily drill
         </h3>
         <p className="max-w-[42ch] text-cn-ink-2">
           One real dilemma a day, with the best move explained.
