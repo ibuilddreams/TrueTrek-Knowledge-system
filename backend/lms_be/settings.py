@@ -189,6 +189,13 @@ REST_FRAMEWORK = {
         'ai-content-suggestions': '30/minute',
         'testimonial-submit': '5/hour',
         'media-kit-review': '10/hour',
+        # Building a media kit from the questionnaire. Lower than
+        # media-kit-review's 10/hour because each run is a longer answer
+        # and the hard ceiling either way is the one-at-a-time check in
+        # brand_validator.kit_services.start_kit_generation.
+        'brand-kit-build': '6/hour',
+        # Finding sponsor matches for a kit that already passed review.
+        'sponsor-match': '10/hour',
         # One chat turn in the Tactical Wargamer role-play. Higher than
         # advisor-chat's 15/minute because a role-play is a back-and-forth
         # the student is actively typing through, not one-off questions.

@@ -9,3 +9,15 @@ class MediaKitReviewThrottle(ScopedRateThrottle):
     backed and therefore is."""
 
     scope = "media-kit-review"
+
+
+class BrandKitBuildThrottle(ScopedRateThrottle):
+    """Burst guard on building a kit. Same LocMemCache caveat as above — the
+    authoritative ceiling is the DB-backed in-flight check in
+    `kit_services.start_kit_generation`."""
+
+    scope = "brand-kit-build"
+
+
+class SponsorMatchThrottle(ScopedRateThrottle):
+    scope = "sponsor-match"

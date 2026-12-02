@@ -21,6 +21,9 @@ const DESTINATIONS = {
     // Both sides land on their own "Ask an advisor" screen, which is where
     // the meeting cards and the Join button live.
     advisor_meeting: { slug: "advisor" },
+    // The team's answer on a sponsor introduction they asked for. The kit and
+    // its status strip live on their own Brand validator screen.
+    brand_kit: { slug: "brand-validator" },
   },
   [AUTH_ROLES.FACULTY]: {
     class_session: { slug: "classes" },
@@ -35,6 +38,7 @@ const DESTINATIONS = {
     student_concern: { slug: "student-concerns", param: "concern" },
     teacher_onboarding: { slug: "teacher-applications", param: "application" },
     live_session: { slug: "live-sessions" },
+    brand_kit: { slug: "brand-kits", param: "kit" },
   },
 };
 

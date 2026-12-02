@@ -8,6 +8,7 @@ described in CLAUDE.md applies only to course generation.
 """
 
 import base64
+import datetime
 import json
 import logging
 import threading
@@ -49,12 +50,85 @@ TRANSPORT_BACKOFF_SECONDS = (2, 5)
 
 _ACTIVE_STATUSES = (MediaKitReview.ReviewStatus.PENDING, MediaKitReview.ReviewStatus.PROCESSING)
 
+#: The longest a review can legitimately be running.
+#:
+#: **Derived from the work it is watching** rather than chosen: every attempt
+#: timing out, plus the backoff between them, plus a minute for reading the
+#: file and writing the row. Past this the thread is gone, not slow.
+REVIEW_DEADLINE_SECONDS = (
+    MAX_TRANSPORT_ATTEMPTS * REVIEW_TIMEOUT_SECONDS + sum(TRANSPORT_BACKOFF_SECONDS) + 60
+)
+
+STALE_REVIEW_MESSAGE = (
+    "This review stopped before it finished — the server restarted while it was running. "
+    "Please try again."
+)
+
 
 class MediaKitReviewError(Exception):
     """Message is safe to show the student."""
 
 
+def _stale_cutoff():
+    return timezone.now() - datetime.timedelta(seconds=REVIEW_DEADLINE_SECONDS)
+
+
+def reap_stale_reviews(student=None):
+    """Fails any review whose worker died, and returns how many.
+
+    **There is no scheduler in this codebase**, so the backstop is the next
+    request that asks — the arrangement `class_sessions._ensure_notes_progress`
+    and `ai_courses.reap_stale_jobs` already use. A daemon thread does not run
+    its `finally` when the process goes: a deploy, a gunicorn worker recycling
+    on `--max-requests`, an OOM kill and the dev server's autoreload all leave
+    the row on PROCESSING for ever.
+
+    That is worse than a spinner that never stops. `has_review_in_flight` is a
+    hard one-at-a-time gate, so a single dead thread locks the student out of
+    the whole feature until somebody edits the database by hand.
+
+    Keyed on `created_at` rather than `started_at`, because a row killed while
+    still PENDING never got a `started_at` at all.
+    """
+    queryset = MediaKitReview.objects.filter(
+        status__in=_ACTIVE_STATUSES, created_at__lt=_stale_cutoff()
+    )
+    if student is not None:
+        queryset = queryset.filter(student=student)
+
+    reaped = queryset.update(
+        status=MediaKitReview.ReviewStatus.FAILED,
+        error_message=STALE_REVIEW_MESSAGE,
+        completed_at=timezone.now(),
+    )
+    if reaped:
+        logger.warning("Failed %s media kit review(s) whose worker had gone", reaped)
+    return reaped
+
+
+def ensure_review_not_stale(review):
+    """The single-row form, for the poll that already holds the row.
+
+    Writes nothing on the common path — a review that is running normally, or
+    one that has already finished, costs this function one comparison.
+    """
+    if review is None or review.status not in _ACTIVE_STATUSES:
+        return review
+    if review.created_at >= _stale_cutoff():
+        return review
+
+    review.status = MediaKitReview.ReviewStatus.FAILED
+    review.error_message = STALE_REVIEW_MESSAGE
+    review.completed_at = timezone.now()
+    review.save(update_fields=["status", "error_message", "completed_at", "updated_at"])
+    logger.warning("Media kit review %s failed: its worker had gone", review.pk)
+    return review
+
+
 def has_review_in_flight(student):
+    # Reaped first, or one dead thread is a permanent lockout rather than a
+    # one-at-a-time rule.
+    reap_stale_reviews(student)
     return (
         MediaKitReview.objects.filter(student=student, status__in=_ACTIVE_STATUSES).count()
         >= MAX_IN_FLIGHT_PER_STUDENT
@@ -107,7 +181,7 @@ def _run_review_safe(review_id, mime_type):
         close_old_connections()
 
 
-def _call_provider(provider, prompt, file_part, review_id):
+def call_provider_with_retry(provider, prompt, response_schema, *, timeout, files=None, label=""):
     """Calls the model, retrying a transport failure.
 
     Only `ProviderTransportError` is retried — it means the request never got
@@ -116,25 +190,38 @@ def _call_provider(provider, prompt, file_part, review_id):
     a `ProviderQuotaError` means this model's quota is spent; re-sending
     either would just bill the same failure twice, so both propagate
     immediately.
+
+    Shared with the Brand Kit builder (`kit_services`), which runs on a
+    background thread for the same reason and therefore wants the same
+    patience — one copy of the retry rule rather than two that drift.
     """
     last_error = None
 
     for attempt in range(MAX_TRANSPORT_ATTEMPTS):
         try:
-            return provider.generate_course(
-                prompt, RESPONSE_SCHEMA, timeout=REVIEW_TIMEOUT_SECONDS, files=[file_part]
-            )
+            return provider.generate_course(prompt, response_schema, timeout=timeout, files=files)
         except ProviderTransportError as exc:
             last_error = exc
             if attempt < MAX_TRANSPORT_ATTEMPTS - 1:
                 backoff = TRANSPORT_BACKOFF_SECONDS[attempt]
                 logger.warning(
-                    "Media kit review %s transport error (attempt %s/%s): %s — retrying in %ss",
-                    review_id, attempt + 1, MAX_TRANSPORT_ATTEMPTS, exc, backoff,
+                    "%s transport error (attempt %s/%s): %s — retrying in %ss",
+                    label or "Provider call", attempt + 1, MAX_TRANSPORT_ATTEMPTS, exc, backoff,
                 )
                 time.sleep(backoff)
 
     raise last_error
+
+
+def _call_provider(provider, prompt, file_part, review_id):
+    return call_provider_with_retry(
+        provider,
+        prompt,
+        RESPONSE_SCHEMA,
+        timeout=REVIEW_TIMEOUT_SECONDS,
+        files=[file_part],
+        label=f"Media kit review {review_id}",
+    )
 
 
 def _run_review(review_id, mime_type):
