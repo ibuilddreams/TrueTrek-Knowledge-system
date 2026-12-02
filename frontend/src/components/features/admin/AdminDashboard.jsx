@@ -26,6 +26,7 @@ import {
   Swords,
   Tag,
   UserCheck,
+  Handshake,
   Theater,
   UserPlus,
   Users,
@@ -67,6 +68,7 @@ import StudentPointsTab from "@/components/features/admin/tabs/StudentPointsTab"
 import DailyDrillsTab from "@/components/features/admin/tabs/DailyDrillsTab";
 import QuestsTab from "@/components/features/admin/tabs/QuestsTab";
 import WargamerTab from "@/components/features/admin/tabs/WargamerTab";
+import BrandKitsTab from "@/components/features/admin/tabs/BrandKitsTab";
 import LiveSessionsTab from "@/components/features/admin/tabs/LiveSessionsTab";
 import InvitationsTab from "@/components/features/admin/tabs/InvitationsTab";
 import TestimonialsTab from "@/components/features/admin/tabs/TestimonialsTab";
@@ -95,6 +97,7 @@ const TABS = [
   { id: "daily-drills", label: "Daily drills", icon: Calendar },
   { id: "quests", label: "Daily quests", icon: Swords },
   { id: "wargamer", label: "Tactical wargamer", icon: Theater },
+  { id: "brand-kits", label: "Sponsor introductions", icon: Handshake },
   { id: "live-sessions", label: "War room live", icon: Mic },
   { id: "products", label: "Store products", icon: Package },
   { id: "store-orders", label: "Store orders", icon: ShoppingCart },
@@ -124,6 +127,7 @@ const TAB_COMPONENTS = {
   "daily-drills": DailyDrillsTab,
   quests: QuestsTab,
   wargamer: WargamerTab,
+  "brand-kits": BrandKitsTab,
   "live-sessions": LiveSessionsTab,
   products: ProductsTab,
   "store-orders": ProductOrdersTab,

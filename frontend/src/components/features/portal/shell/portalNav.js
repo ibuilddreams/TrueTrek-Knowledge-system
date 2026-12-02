@@ -10,6 +10,7 @@ import {
   Flag,
   Folder,
   Gift,
+  Handshake,
   GraduationCap,
   Headphones,
   Inbox,
@@ -174,6 +175,15 @@ const ADMIN_NAV = [
       { slug: "daily-drills", label: "Daily drills", icon: CalendarCheck, title: "Daily drills" },
       { slug: "quests", label: "Daily quests", icon: Check, title: "Daily quests" },
       { slug: "wargamer", label: "Tactical wargamer", icon: Target, title: "Tactical wargamer" },
+      // Students whose media kit passed review and who asked us to put them
+      // in front of businesses. Under Engagement rather than Support: it is a
+      // queue of opportunities, not of problems.
+      {
+        slug: "brand-kits",
+        label: "Sponsor introductions",
+        icon: Handshake,
+        title: "Sponsor introductions",
+      },
       { slug: "live-sessions", label: "War room live", icon: Headphones, title: "War room live" },
       { slug: "questionnaire", label: "Onboarding questions", icon: List, title: "Onboarding questions" },
     ],

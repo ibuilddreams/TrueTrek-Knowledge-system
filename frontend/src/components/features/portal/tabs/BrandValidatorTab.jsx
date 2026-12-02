@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, History, RotateCcw, ShieldCheck } from "lucide-react";
+import { AlertCircle, RotateCcw } from "lucide-react";
 import {
   getLatestMediaKitReview,
   uploadMediaKit,
@@ -12,15 +12,35 @@ import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
 import PortalCard from "../shell/PortalCard";
-import { PortalButton, PortalPageHead } from "../shell/PortalUI";
+import { PortalButton, PortalPageHead, PortalTabs } from "../shell/PortalUI";
+import BrandKitScreen from "../brand/BrandKitScreen";
 import MediaKitUploader from "../brand/MediaKitUploader";
 import ReviewProgressPanel from "../brand/ReviewProgressPanel";
 import MediaKitReviewResult from "../brand/MediaKitReviewResult";
 import NotAMediaKitPanel from "../brand/NotAMediaKitPanel";
 import MediaKitHistoryList from "../brand/MediaKitHistoryList";
 
+/**
+ * Two ways into the same scorecard.
+ *
+ * **Build one** is the guided questionnaire: an athlete who has never made a
+ * media kit answers about twenty questions, the model writes the page, and
+ * the review starts on it by itself. **Check mine** is the original uploader,
+ * for an athlete who already has a kit.
+ *
+ * They are tabs of one screen rather than two sidebar entries because they end
+ * in the same place — a sponsor-readiness score and the fixes behind it — and
+ * a student should be able to move between them without losing either.
+ */
+const SECTIONS = [
+  { value: "builder", label: "Build my kit" },
+  { value: "validator", label: "Check a kit I made" },
+];
+
 export default function BrandValidatorTab() {
   const queryClient = useQueryClient();
+  const [activeSection, setActiveSection] = useState("builder");
+
   // `null` means "show the uploader"; an id means "show that review". Kept
   // separate from the latest-review query so "Review a new version" can
   // return to the uploader without discarding the completed review.
@@ -149,21 +169,32 @@ export default function BrandValidatorTab() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PortalPageHead
         title="Brand validator"
-        subtitle="Upload your one-page media kit and get an AI critique before a sponsor sees it."
+        subtitle="Build a sponsor-ready media kit from a few questions, or upload the one you already have — either way a local business owner reads it and tells you straight."
       />
 
-      {/* Same stable-position rule as the wargamer screen: one wrapper whose
-          columns change, never two different trees holding the same child. */}
-      <div
-        className={
-          isResultView
-            ? "grid grid-cols-[minmax(0,1fr)] gap-6"
-            : "grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
-        }
-      >
-        <div className="min-w-0">{renderValidator()}</div>
-        {!isResultView && <MediaKitHistoryList onOpenReview={handleOpenReview} />}
-      </div>
+      <PortalTabs
+        options={SECTIONS}
+        value={activeSection}
+        onChange={setActiveSection}
+        ariaLabel="Brand validator sections"
+      />
+
+      {activeSection === "builder" ? (
+        <BrandKitScreen />
+      ) : (
+        // Same stable-position rule as the wargamer screen: one wrapper whose
+        // columns change, never two different trees holding the same child.
+        <div
+          className={
+            isResultView
+              ? "grid grid-cols-[minmax(0,1fr)] gap-6"
+              : "grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
+          }
+        >
+          <div className="min-w-0">{renderValidator()}</div>
+          {!isResultView && <MediaKitHistoryList onOpenReview={handleOpenReview} />}
+        </div>
+      )}
     </div>
   );
 }
