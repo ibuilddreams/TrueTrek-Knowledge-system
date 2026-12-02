@@ -5,33 +5,44 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import {
+  // Layers,
+  // Restore with the Learning Pathways Showcase.,
+  AlertCircle,
   ArrowRight,
   Award,
   BookOpen,
   Check,
-  Flame,
-  ShieldCheck,
-  Zap,
-  MessageSquare,
-  Send,
-  X,
-  RefreshCw,
-  Sparkles,
-  HelpCircle,
+  CheckCircle2,
   ChevronDown,
+  Flame,
+  HelpCircle,
   Lock,
-  // Layers, // Restore with the Learning Pathways Showcase.
+  MessageSquare,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  X,
+  Zap,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import AudienceCard from "@/components/features/audiences/AudienceCard";
 import MarkdownMiniRenderer from "@/components/ui/MarkdownMiniRenderer";
 import AdvisorAvatar, { advisorInitial } from "@/components/ui/AdvisorAvatar";
-import { ADVISOR_PERSONAS } from "@/data/curriculum";
+import DateTimePicker from "@/components/ui/DateTimePicker";
+import { dateTimeInputValueToIso } from "@/lib/datetime";
+import {
+  ADVISORY_TOPICS,
+  getCouncilAdvisor,
+} from "@/data/advisoryCouncil";
 import { AUDIENCE_PROFILES } from "@/data/audiences";
 import { INDEX_FAQ_ITEMS } from "@/constants/faq";
 import { ROUTES } from "@/constants/routes";
-import { requestAdvisorAdvice } from "@/services/advisorService";
+import {
+  requestAdvisorAdvice,
+  sendAdvisorInquiry,
+} from "@/services/advisorService";
 import {
   getPublicPathwayById,
   getPublicPathways,
@@ -150,88 +161,46 @@ function PathwayFact({ label, children }) {
   );
 }
 
-// The advisory council's four topics, in the design's order. `id` is the
-// `ADVISOR_PERSONAS` id, so choosing a topic chooses the persona the AI call
-// already ran against — the topic rail is a second way into the same
-// selection, not a second list of advisors. The portraits are the design's
-// own, and `firstName` is what the submit button says ("Send to Richard"),
-// derived exactly as the design derives it: drop the honorific, take the
-// first word of the name before any comma.
-const ADVISORY_TOPICS = [
-  {
-    id: "recruiter",
-    topic: "Recruiting",
-    name: "Tahir Awan",
-    firstName: "Tahir",
-    role: "Executive of recruiting",
-    focus: "Collegiate recruitment",
-    photo: "/images/design/adv-miller.webp",
-    prompts: [
-      "When should my son start contacting college coaches?",
-      "How do I make a highlight reel coaches will watch?",
-      "Is a D2 scholarship better than a D1 walk-on spot?",
-    ],
-  },
-  {
-    id: "legal",
-    topic: "NIL and contracts",
-    name: "Amanda Ross, Esq.",
-    firstName: "Amanda",
-    role: "Lead NIL specialist",
-    focus: "Trademark governance",
-    photo: "/images/design/adv-ross.webp",
-    prompts: [
-      "My son has an NIL offer from a local dealership. What should we check before signing?",
-      "Can my daughter trademark her nickname?",
-      "Can NIL income affect eligibility?",
-    ],
-  },
-  {
-    id: "psychology",
-    topic: "Wellbeing",
-    name: "Dr. Simone Chen",
-    firstName: "Simone",
-    role: "Head of high-performance neurobiology",
-    focus: "Circadian stabilization",
-    photo: "/images/design/adv-chen.webp",
-    prompts: [
-      "How do I sleep well around early-morning practices?",
-      "How can I tell burnout from a normal slump?",
-      "What should a calm game-day routine look like?",
-    ],
-  },
-  {
-    id: "legacy",
-    topic: "Money",
-    name: "Oumar Hill",
-    firstName: "Oumar",
-    role: "Co-founder",
-    focus: "Generational philanthropy",
-    photo: "/images/design/adv-oumar.webp",
-    prompts: [
-      "What should a teenager do with a first NIL payment?",
-      "How does a family start giving in a structured way?",
-      "When does it make sense to set up a trust?",
-    ],
-  },
-  {
-    id: "tech",
-    topic: "Tech",
-    name: "Muhammad Waqar",
-    // The one name the "first word" rule above doesn't fit: "Muhammad" is the
-    // customary prefix rather than the name he goes by, so the submit button
-    // reads "Send to Waqar".
-    firstName: "Waqar",
-    role: "Technology advisor",
-    focus: "Software and product",
-    photo: "/images/design/adv-sterling.webp",
-    prompts: [
-      "How do I start learning to code with no background?",
-      "What should a student build to show employers?",
-      "Is a computer science degree still worth it?",
-    ],
-  },
-];
+// The advisory council's topic rail reads the council directly: one chip per
+// advisor whose category the client has confirmed, in the directory's order.
+// `id` is also the id the AI desk prompt is selected by, so choosing a topic
+// chooses both the face beside the form and the prompt behind it — the rail is
+// a second way into one selection, not a second list of advisors. The list, the
+// photographs and the rule that nothing about a real advisor may be invented
+// all live in `@/data/advisoryCouncil`.
+
+/**
+ * The two things a homepage visitor can send an advisor.
+ *
+ * The values are the server's own `AdvisorInquiry.Kind` spellings, so the
+ * toggle's state travels straight into the payload with nothing to map.
+ */
+const CONSULT_KINDS = { QUESTION: "QUESTION", MEETING: "MEETING" };
+
+/**
+ * The floating desk's opening line for one topic.
+ *
+ * Written once and read by both the mount effect and the reset button, which
+ * previously each carried their own copy of the greeting and so each had to
+ * be corrected separately. It introduces the **desk** and says in its first
+ * sentence that it is an AI: the council are real people, and a greeting in
+ * the first person as one of them would be a stranger's words under their
+ * name and photograph (see `@/data/advisoryCouncil`).
+ */
+function buildChatWelcome(advisorId) {
+  const advisor = getCouncilAdvisor(advisorId);
+  return {
+    id: "welcome-" + advisorId,
+    sender: "advisor",
+    text: `### Cool Nerdz advisory desk
+
+You're talking to an **AI assistant**, not to an advisor. Topic: **${advisor.topic}**.
+
+**${advisor.name}** is the ${advisor.role.toLowerCase()} for this area and replies personally — ask here for something to go on in the meantime, or send a private question from the advisory council section below.
+
+What's going on?`,
+  };
+}
 
 // The cobalt design system's section head (new-design.html `.head.center`):
 // an accent eyebrow, a tight 800-weight display line and a 46ch lead. Passed
@@ -340,42 +309,46 @@ export default function Home() {
     ADVISORY_TOPICS[0].id,
   );
   const [consultQuery, setConsultQuery] = useState("");
+  const [consultName, setConsultName] = useState("");
   const [consultEmail, setConsultEmail] = useState("");
-  const [consultAdvice, setConsultAdvice] = useState("");
+  // `sent` is the receipt, `error` the reason it was not. Never an answer:
+  // nothing on this card is generated. See `handleSpeakToConsultAdvisor`.
+  // The address the question actually went to. Kept separately because the
+  // form is emptied on success — the confirmation still has to be able to
+  // say where the reply is coming, and reading the (now blank) input would
+  // show nothing.
+  const [consultSentTo, setConsultSentTo] = useState("");
+  // "QUESTION" or "MEETING". The card is one form with two shapes rather than
+  // two forms: everything but the time is identical, and an advisor who takes
+  // questions takes meetings from the same place.
+  const [consultKind, setConsultKind] = useState(CONSULT_KINDS.QUESTION);
+  // The picker's own `YYYY-MM-DDTHH:mm` string, read on the programme's clock.
+  // Converted with `dateTimeInputValueToIso` on submit and never with
+  // `new Date(...)`, which would read it on the browser's (see
+  // `components/ui/DateTimePicker.jsx`).
+  const [consultMeetingAt, setConsultMeetingAt] = useState("");
+  // Which of the two was actually sent, so the confirmation describes the
+  // thing that happened rather than whatever the toggle says now.
+  const [consultSentKind, setConsultSentKind] = useState(CONSULT_KINDS.QUESTION);
+  const [consultSent, setConsultSent] = useState(false);
+  const [consultError, setConsultError] = useState("");
   const [isConsulting, setIsConsulting] = useState(false);
   const isConsultReplySlow = useDelayedFlag(isConsulting, 6000);
 
   // Floating chatbot states
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [selectedChatAdvisorId, setSelectedChatAdvisorId] =
-    useState("recruiter");
+  const [selectedChatAdvisorId, setSelectedChatAdvisorId] = useState(
+    ADVISORY_TOPICS[0].id,
+  );
   const [chatMessages, setChatMessages] = useState([]);
   const [chatInput, setChatInput] = useState("");
   const [isChatLoading, setIsChatLoading] = useState(false);
   const isChatReplySlow = useDelayedFlag(isChatLoading, 6000);
   const messagesEndRef = useRef(null);
 
-  // Hot reset welcome message for selected chat advisor
+  // The opening line, rewritten whenever the topic changes.
   useEffect(() => {
-    const advisor =
-      ADVISOR_PERSONAS.find((a) => a.id === selectedChatAdvisorId) ||
-      ADVISOR_PERSONAS[0];
-    setChatMessages([
-      {
-        id: "welcome-" + selectedChatAdvisorId,
-        sender: "advisor",
-        text: `### Academic Security Briefing
-
-Hello! I am **${advisor.name}**, serving as your **${advisor.title}**.
-
-"${advisor.quote}"
-
-**My Strategic Specialities:**
-- ${advisor.specialty.split(", ").join("\n- ")}
-
-How can I help you map out your high-compliance curriculum track or resolve specific training/academic bottlenecks today?`,
-      },
-    ]);
+    setChatMessages([buildChatWelcome(selectedChatAdvisorId)]);
   }, [selectedChatAdvisorId]);
 
   // Handle auto scroll inside active chat window
@@ -385,42 +358,82 @@ How can I help you map out your high-compliance curriculum track or resolve spec
     }
   }, [chatMessages, isChatLoading, isChatOpen]);
 
-  // Speak to Advisor on the Inline consultation Board
+  /**
+   * Send the question to the advisor. Nothing is generated here.
+   *
+   * This card used to hand the question to a model and print the answer
+   * under the advisor's name and photograph. The council are **real
+   * people**, so it now does what it always said it did: `sendAdvisorInquiry`
+   * stores the question against that advisor, they are notified, and they
+   * reply themselves to the address below. The floating widget is still the
+   * AI desk, and it says so in its own first line.
+   */
   const handleSpeakToConsultAdvisor = async () => {
-    if (!consultQuery.trim()) return;
+    // The form carries `noValidate`, so the `required` attributes below
+    // never fire — without this the button appears to do nothing at all.
+    if (!consultQuery.trim()) {
+      setConsultSent(false);
+      setConsultError("Please write your question first.");
+      return;
+    }
+    if (!consultName.trim() || !consultEmail.trim()) {
+      setConsultSent(false);
+      setConsultError(
+        `Please add your name and email so ${getCouncilAdvisor(selectedConsultAdvisorId).firstName} can reply.`,
+      );
+      return;
+    }
+
+    const isMeeting = consultKind === CONSULT_KINDS.MEETING;
+    // The picker only offers today onwards, so this catches the empty field
+    // rather than a past date — but the server checks the instant as well,
+    // since a form left open overnight can submit a time that has passed.
+    if (isMeeting && !consultMeetingAt) {
+      setConsultSent(false);
+      setConsultError("Please choose when you'd like to meet.");
+      return;
+    }
+
     setIsConsulting(true);
-    setConsultAdvice("");
+    setConsultSent(false);
+    setConsultError("");
 
-    const advisor =
-      ADVISOR_PERSONAS.find((a) => a.id === selectedConsultAdvisorId) ||
-      ADVISOR_PERSONAS[0];
-    const systemPrompt = `${advisor.systemPrompt}
-
-You are serving as the Senior Advisor on the Cool Nerdz Academy Home Screen.
-Your goal is to guide prospective or active students, parents, and partners.
-Analyze their query, provide a professional, specific analysis report, and recommend:
-- At least one specific **Curriculum Tier** (Tiers 1 to 9) that matches their goals. Explain specifically why.
-- Provide 2 or 3 hyper-targeted high-compliance action checklist items.
-
-Formatting: Keep your response elegant, structured with crystal-clear headers, and keep your tone completely in-character. Use Markdown headers and bullets. Do not make up facts; explain things cleanly and authoritatively.`;
+    const advisor = getCouncilAdvisor(selectedConsultAdvisorId);
 
     try {
-      const data = await requestAdvisorAdvice({
-        scenario: `User Consultation Query:\n"${consultQuery}"`,
-        systemPrompt,
+      await sendAdvisorInquiry({
+        advisorSlug: advisor.slug,
+        name: consultName.trim(),
+        email: consultEmail.trim(),
+        question: consultQuery.trim(),
+        topic: advisor.topic,
         advisorName: advisor.name,
+        kind: consultKind,
+        preferredAt: isMeeting
+          ? dateTimeInputValueToIso(consultMeetingAt)
+          : null,
       });
-      if (data.advice) {
-        setConsultAdvice(data.advice);
-      } else if (data.error) {
-        setConsultAdvice(
-          `### Advisory Outage\n\nFailed to receive a direct secure dispatch from ${advisor.name}.\n\nDetails: *${data.error}*`,
-        );
-      }
+      // Everything the visitor typed goes, not just the question: the card
+      // becomes a confirmation and the form behind it has to be empty when
+      // they come back to it for a second question.
+      setConsultSentTo(consultEmail.trim());
+      setConsultSentKind(consultKind);
+      setConsultSent(true);
+      setConsultQuery("");
+      setConsultName("");
+      setConsultEmail("");
+      setConsultMeetingAt("");
     } catch (err) {
-      console.error("Advisor consult exception:", err);
-      setConsultAdvice(
-        `### Operational Interrupt\n\nUnable to establish direct satellite link with ${advisor.name}. Reason: "${err.message || err}".`,
+      console.error("Advisor inquiry failed:", err);
+      // A throttled caller gets our own sentence, not DRF's. Its default
+      // ("Request was throttled. Expected available in 2677 seconds.") is
+      // written for an API client, and a visitor reading it on a marketing
+      // page cannot tell a rate limit from a broken site.
+      setConsultError(
+        err?.status === 429
+          ? "You've sent a few questions already. Give it a little while before sending another one — the ones you already sent are on their way."
+          : err?.message ||
+              "We couldn't send your question just now. Please try again in a moment.",
       );
     } finally {
       setIsConsulting(false);
@@ -441,21 +454,16 @@ Formatting: Keep your response elegant, structured with crystal-clear headers, a
     if (!presetText) setChatInput("");
     setIsChatLoading(true);
 
-    const advisor =
-      ADVISOR_PERSONAS.find((a) => a.id === selectedChatAdvisorId) ||
-      ADVISOR_PERSONAS[0];
+    const advisor = getCouncilAdvisor(selectedChatAdvisorId);
     const systemPrompt = `${advisor.systemPrompt}
 
-You are speaking on our live floating Concierge desk on the Academy Home page.
-Keep your response concise but highly tailored and strategic (approx 150-250 words is optimal. Use clean line breaks).
-Always remain strictly in character as **${advisor.name}**, **${advisor.title}**.
-Guide them, explain how the curriculum tiers relate to their query, and propose concrete physical/mental/legal protocols.`;
+You are on the floating desk widget on the Cool Nerdz homepage, so this is a short back-and-forth rather than a written reply. Keep it to roughly 120-200 words with clean line breaks, answer the question that was actually asked, and point at the Cool Nerdz pathway behind it only where one genuinely fits.`;
 
     try {
       const data = await requestAdvisorAdvice({
-        scenario: `Live Chat Consultation. Message history ending in user query:\n"${textToSend}"`,
+        scenario: `Live chat on the ${advisor.topic} desk. Latest message:\n"${textToSend}"`,
         systemPrompt,
-        advisorName: advisor.name,
+        advisorName: `Cool Nerdz ${advisor.topic} desk`,
       });
       const responseText =
         data.advice ||
@@ -476,7 +484,7 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
         {
           id: "chk-err-" + Date.now(),
           sender: "advisor",
-          text: `### Connection Timeout\n\nUnable to reach ${advisor.name}. Let's re-establish the connection in a moment. Try sending again.`,
+          text: `### The desk is offline\n\nWe couldn't reach it just then — try sending again in a moment, or send ${advisor.name} a private question from the advisory council section of this page.`,
         },
       ]);
     } finally {
@@ -554,12 +562,8 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
   const recommendedParagraphs = toPathwayParagraphs(
     recommended.description || recommended.summary,
   );
-  const activeAdvisoryTopic =
-    ADVISORY_TOPICS.find((topic) => topic.id === selectedConsultAdvisorId) ||
-    ADVISORY_TOPICS[0];
-  const activeChatAdvisor =
-    ADVISOR_PERSONAS.find((advisor) => advisor.id === selectedChatAdvisorId) ||
-    ADVISOR_PERSONAS[0];
+  const activeAdvisoryTopic = getCouncilAdvisor(selectedConsultAdvisorId);
+  const activeChatAdvisor = getCouncilAdvisor(selectedChatAdvisorId);
 
   // Every `data-cn-reveal` element below rises in once as it is scrolled to.
   // The sweep is re-run when the pathway list arrives, since that section's
@@ -1267,7 +1271,7 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
           <CobaltSectionHead
             headingId="advisory-council-heading"
             heading="Ask the senior advisory council."
-            lead="Choose what you need help with. The right specialist reads your question and replies to you privately."
+            lead="Choose what you need help with. The advisor for that area reads your question themselves and replies to you privately."
           />
 
           <form
@@ -1304,7 +1308,10 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                         checked={isActive}
                         onChange={() => {
                           setSelectedConsultAdvisorId(option.id);
-                          setConsultAdvice("");
+                          // The receipt belongs to the advisor it was
+                          // sent to, so picking a different one clears it.
+                          setConsultSent(false);
+                          setConsultError("");
                         }}
                         className="pointer-events-none absolute opacity-0"
                       />
@@ -1362,148 +1369,296 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
             {/* The question card. */}
             <div className="grid content-start rounded-cn-lg border border-cn-rule bg-white shadow-cn-1">
               <div className="flex items-center gap-3 border-b border-cn-rule px-4 py-4 text-cn-sm md:px-10">
-                <span className="text-cn-sm text-cn-muted">To</span>
+                <span className="text-cn-sm text-cn-muted">Advisor</span>
                 <b className="font-semibold">{activeAdvisoryTopic.name}</b>
                 <span className="ml-auto rounded-full bg-cn-paper-3 px-2.5 py-[3px] text-cn-xs font-semibold text-cn-accent-3">
                   {activeAdvisoryTopic.topic}
                 </span>
               </div>
 
-              <label className="sr-only" htmlFor="consult-query-input-box">
-                Your question
-              </label>
-              <textarea
-                id="consult-query-input-box"
-                rows={6}
-                required
-                value={consultQuery}
-                onChange={(event) => setConsultQuery(event.target.value)}
-                placeholder="Describe your situation the way you’d explain it to a friend."
-                className="min-h-[180px] resize-y border-0 bg-transparent p-4 text-cn-lg leading-[1.5] text-cn-ink placeholder:text-cn-muted focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-cn-accent)] md:px-10 md:py-6"
-              />
-
-              <div className="grid gap-3 px-4 pb-6 md:px-10">
-                <span className="text-cn-sm text-cn-muted">
-                  Not sure how to start? Try one of these
-                </span>
-                <div className="flex flex-wrap gap-2">
-                  {activeAdvisoryTopic.prompts.map((prompt, index) => (
-                    <button
-                      id={`consult-preset-btn-${index}`}
-                      key={prompt}
-                      type="button"
-                      onClick={() => setConsultQuery(prompt)}
-                      className="rounded-full border border-cn-rule bg-cn-paper-2 px-3.5 py-[7px] text-left text-cn-sm text-cn-ink-2 transition-[background-color,border-color,color] duration-200 ease-cn-out hover:border-cn-accent hover:bg-white hover:text-cn-accent-3"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-col items-stretch gap-3 border-t border-cn-rule bg-white px-4 pt-6 pb-3 sm:flex-row sm:items-center md:px-10">
-                <div className="min-w-0 flex-1">
-                  <label className="sr-only" htmlFor="consult-email-input">
-                    Email for the reply
-                  </label>
-                  <input
-                    id="consult-email-input"
-                    type="email"
-                    autoComplete="email"
-                    value={consultEmail}
-                    onChange={(event) => setConsultEmail(event.target.value)}
-                    placeholder="Your email for the reply"
-                    className="h-[52px] w-full rounded-cn border border-cn-rule bg-white px-4 text-cn-ink placeholder:text-cn-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent"
-                  />
-                </div>
-                <button
-                  id="consult-submit-query-btn"
-                  type="submit"
-                  disabled={isConsulting}
-                  className="inline-flex h-[50px] shrink-0 items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+              {/* Ask, or ask to meet. One form with two shapes rather than two
+                  forms: everything but the time is identical, and an advisor
+                  who takes questions takes meetings from the same place.
+                  Hidden on the confirmation, which has its own two buttons. */}
+              {!consultSent && (
+                <div
+                  role="radiogroup"
+                  aria-label="What would you like to do?"
+                  className="flex flex-wrap gap-2 border-b border-cn-rule px-4 py-3 md:px-10"
                 >
-                  {isConsulting
-                    ? "Sending..."
-                    : `Send to ${activeAdvisoryTopic.firstName}`}
-                  <ArrowRight className="w-[18px] h-[18px]" />
-                </button>
-              </div>
+                  {[
+                    { kind: CONSULT_KINDS.QUESTION, label: "Ask a question" },
+                    { kind: CONSULT_KINDS.MEETING, label: "Request a meeting" },
+                  ].map((option) => {
+                    const isActive = consultKind === option.kind;
+                    return (
+                      <button
+                        key={option.kind}
+                        id={`consult-kind-${option.kind.toLowerCase()}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        onClick={() => {
+                          setConsultKind(option.kind);
+                          setConsultError("");
+                        }}
+                        className={`rounded-full border px-4 py-[7px] text-cn-sm font-semibold transition-[background-color,border-color,color] duration-200 ease-cn-out ${
+                          isActive
+                            ? "border-cn-ink bg-cn-ink text-white"
+                            : "border-cn-rule bg-white text-cn-ink hover:border-cn-rule-strong"
+                        }`}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-              <p className="flex items-center gap-1.5 px-4 pb-6 text-cn-xs text-cn-muted md:px-10">
-                <ShieldCheck
-                  aria-hidden="true"
-                  className="h-[15px] w-[15px] shrink-0 text-cn-accent"
-                />
-                Private reply, usually within two working days.
-              </p>
+              {/* Sent, or the form. The confirmation **replaces** the form
+                  rather than sitting under it: a filled-in question with a
+                  "sent" note beneath it reads as though it is still waiting
+                  to be sent, and the visitor's name and email are cleared on
+                  success, so leaving the form on screen would show three
+                  empty boxes under a success message. Pressing "Ask another
+                  question" brings the empty form back. */}
+              {consultSent ? (
+                <motion.div
+                  key="consult-sent"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  id="consult-sent-panel"
+                  role="status"
+                  aria-live="polite"
+                  className="flex flex-col items-center gap-4 px-4 py-14 text-center md:px-10"
+                >
+                  <span className="grid h-14 w-14 place-items-center rounded-full bg-cn-paper-3 text-cn-accent">
+                    <CheckCircle2 aria-hidden="true" className="h-7 w-7" />
+                  </span>
 
-              {/* The specialist's answer, in the card it was asked from. */}
-              <AnimatePresence>
-                {(isConsulting || consultAdvice) && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 12 }}
-                    id="consult-output-result"
-                    className="mx-4 mb-6 flex flex-col overflow-hidden rounded-cn border border-cn-rule bg-cn-paper-2 p-5 text-left md:mx-10"
-                  >
-                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-cn-rule pb-3">
-                      <p className="flex items-center gap-2 text-cn-xs font-semibold text-cn-muted">
-                        <Award
-                          aria-hidden="true"
-                          className="h-4 w-4 text-cn-accent"
-                        />
-                        Reply from {activeAdvisoryTopic.name}
-                      </p>
-                      <span className="rounded-full bg-cn-paper-3 px-2.5 py-[3px] text-cn-xs font-semibold text-cn-accent-3">
-                        {activeAdvisoryTopic.topic}
-                      </span>
+                  <div className="grid gap-2">
+                    <h3 className="text-cn-xl font-extrabold tracking-[-0.03em] text-cn-ink">
+                      {consultSentKind === CONSULT_KINDS.MEETING
+                        ? `Your meeting request is with ${activeAdvisoryTopic.firstName}`
+                        : `Your question is with ${activeAdvisoryTopic.firstName}`}
+                    </h3>
+                    <p className="mx-auto max-w-[46ch] leading-relaxed text-pretty text-cn-ink-2">
+                      {consultSentKind === CONSULT_KINDS.MEETING ? (
+                        <>
+                          {activeAdvisoryTopic.name} confirms the time with you
+                          at{" "}
+                          <b className="font-semibold text-cn-ink">
+                            {consultSentTo}
+                          </b>
+                          . Nothing is booked until they reply — the time you
+                          picked is a preference, not a held slot.
+                        </>
+                      ) : (
+                        <>
+                          {activeAdvisoryTopic.name} reads it themselves and
+                          replies to{" "}
+                          <b className="font-semibold text-cn-ink">
+                            {consultSentTo}
+                          </b>
+                          . No AI wrote anything here, and nothing was answered
+                          on their behalf.
+                        </>
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="mt-2 flex flex-col items-center gap-3 sm:flex-row">
+                    <button
+                      id="consult-ask-another-btn"
+                      type="button"
+                      onClick={() => {
+                        setConsultSent(false);
+                        setConsultError("");
+                      }}
+                      className="inline-flex h-[50px] items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
+                    >
+                      {consultSentKind === CONSULT_KINDS.MEETING
+                        ? "Send something else"
+                        : "Ask another question"}
+                      <ArrowRight className="w-[18px] h-[18px]" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onExploreTiers}
+                      className="inline-flex h-[50px] items-center justify-center gap-2 rounded-cn-sm border border-cn-rule bg-white px-6 text-cn-base font-semibold text-cn-ink transition-[background-color,border-color] duration-150 ease-cn-out hover:border-cn-rule-strong"
+                    >
+                      Browse the curriculum
+                    </button>
+                  </div>
+                </motion.div>
+              ) : (
+                <>
+                  <label className="sr-only" htmlFor="consult-query-input-box">
+                    Your question
+                  </label>
+                  <textarea
+                    id="consult-query-input-box"
+                    rows={6}
+                    required
+                    value={consultQuery}
+                    onChange={(event) => setConsultQuery(event.target.value)}
+                    placeholder={
+                      consultKind === CONSULT_KINDS.MEETING
+                        ? "What would you like to cover? A sentence or two is enough."
+                        : "Describe your situation the way you’d explain it to a friend."
+                    }
+                    className="min-h-[180px] resize-y border-0 bg-transparent p-4 text-cn-lg leading-[1.5] text-cn-ink placeholder:text-cn-muted focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--color-cn-accent)] md:px-10 md:py-6"
+                  />
+
+                  <div className="grid gap-3 px-4 pb-6 md:px-10">
+                    <span className="text-cn-sm text-cn-muted">
+                      Not sure how to start? Try one of these
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {activeAdvisoryTopic.prompts.map((prompt, index) => (
+                        <button
+                          id={`consult-preset-btn-${index}`}
+                          key={prompt}
+                          type="button"
+                          onClick={() => setConsultQuery(prompt)}
+                          className="rounded-full border border-cn-rule bg-cn-paper-2 px-3.5 py-[7px] text-left text-cn-sm text-cn-ink-2 transition-[background-color,border-color,color] duration-200 ease-cn-out hover:border-cn-accent hover:bg-white hover:text-cn-accent-3"
+                        >
+                          {prompt}
+                        </button>
+                      ))}
                     </div>
+                  </div>
 
-                    {isConsulting ? (
-                      <div className="flex flex-col items-center justify-center gap-3 py-10">
-                        <PingDotSpinner />
-                        <p className="animate-pulse text-cn-sm text-cn-ink-2">
-                          {isConsultReplySlow
-                            ? "Still reaching the desk..."
-                            : "Reading your question..."}
-                        </p>
-                      </div>
-                    ) : (
-                      <>
-                        {/* The answer scrolls inside the card rather than
-                            growing it. A long reply otherwise pushed the card
-                            past a thousand pixels, and the portrait beside it
-                            — which stretches to match — became a face blown up
-                            two and a half times. `overscroll-contain` keeps a
-                            flick inside the panel from scrolling the page on
-                            once it reaches the end. */}
-                        <div className="max-h-[min(55vh,420px)] overflow-y-auto overscroll-contain pr-1">
-                          <MarkdownMiniRenderer
-                            text={consultAdvice}
-                            size="lg"
-                            tone="light"
-                          />
-                        </div>
+                  {/* When. `DateTimePicker` rather than a native
+                      `datetime-local`, for the reason that component
+                      documents: a native input renders in the *browser's*
+                      locale and hands back a naive wall clock, so the same
+                      field reads dd/mm/yyyy on one machine and mm/dd/yyyy on
+                      another and a visitor abroad proposes an hour nobody
+                      expected. This one always renders MM/DD/YYYY on the
+                      programme's clock with the zone on its face. */}
+                  {consultKind === CONSULT_KINDS.MEETING && (
+                    <div className="grid gap-2 px-4 pb-6 md:px-10">
+                      <DateTimePicker
+                        id="consult-meeting-at"
+                        label="When would suit you?"
+                        tone="cobalt"
+                        value={consultMeetingAt}
+                        onChange={setConsultMeetingAt}
+                        min="today"
+                        placeholder="Pick a date and time"
+                        hint={`${activeAdvisoryTopic.firstName} confirms the time with you by email — nothing is booked yet.`}
+                      />
+                    </div>
+                  )}
 
-                        <div className="mt-4 flex flex-col items-center justify-between gap-3 border-t border-cn-rule pt-4 text-cn-sm sm:flex-row">
-                          <span className="text-cn-ink-2">
-                            Need the curriculum behind this answer?
-                          </span>
-                          <button
-                            type="button"
-                            onClick={onExploreTiers}
-                            className="inline-flex h-10 shrink-0 items-center gap-2 rounded-cn-sm bg-cn-accent px-4 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
-                          >
-                            Browse the tiers
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </>
+                  {/* Who the reply goes to. Both are required, because this
+                      card posts a real question to a real person and an
+                      advisor cannot answer a stranger with no address. */}
+                  <div className="grid gap-3 border-t border-cn-rule bg-white px-4 pt-6 md:px-10 sm:grid-cols-2">
+                    <div>
+                      <label className="sr-only" htmlFor="consult-name-input">
+                        Your name
+                      </label>
+                      <input
+                        id="consult-name-input"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        value={consultName}
+                        onChange={(event) => setConsultName(event.target.value)}
+                        placeholder="Your name"
+                        className="h-[52px] w-full rounded-cn border border-cn-rule bg-white px-4 text-cn-ink placeholder:text-cn-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent"
+                      />
+                    </div>
+                    <div>
+                      <label className="sr-only" htmlFor="consult-email-input">
+                        Email for the reply
+                      </label>
+                      <input
+                        id="consult-email-input"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={consultEmail}
+                        onChange={(event) => setConsultEmail(event.target.value)}
+                        placeholder="Your email for the reply"
+                        className="h-[52px] w-full rounded-cn border border-cn-rule bg-white px-4 text-cn-ink placeholder:text-cn-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-stretch gap-3 bg-white px-4 pt-4 pb-3 sm:flex-row sm:items-center sm:justify-end md:px-10">
+                    <button
+                      id="consult-submit-query-btn"
+                      type="submit"
+                      disabled={isConsulting}
+                      className="inline-flex h-[50px] shrink-0 items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+                    >
+                      {isConsulting
+                        ? "Sending..."
+                        : consultKind === CONSULT_KINDS.MEETING
+                          ? `Request a meeting with ${activeAdvisoryTopic.firstName}`
+                          : `Send to ${activeAdvisoryTopic.firstName}`}
+                      <ArrowRight className="w-[18px] h-[18px]" />
+                    </button>
+                  </div>
+
+                  <p className="flex items-center gap-1.5 px-4 pb-6 text-cn-xs text-cn-muted md:px-10">
+                    <ShieldCheck
+                      aria-hidden="true"
+                      className="h-[15px] w-[15px] shrink-0 text-cn-accent"
+                    />
+                    {consultKind === CONSULT_KINDS.MEETING
+                      ? `${activeAdvisoryTopic.firstName} confirms the time with you by email. No AI answers here.`
+                      : `${activeAdvisoryTopic.firstName} reads this and replies to you by email. No AI answers here.`}
+                  </p>
+
+                  {/* Sending, or why it did not send. Never an answer —
+                      nothing on this card is generated. */}
+                  <AnimatePresence>
+                    {(isConsulting || consultError) && (
+                      <motion.div
+                        initial={{ opacity: 0, y: 12 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: 12 }}
+                        id="consult-output-result"
+                        role="status"
+                        aria-live="polite"
+                        className="mx-4 mb-6 flex flex-col overflow-hidden rounded-cn border border-cn-rule bg-cn-paper-2 p-5 text-left md:mx-10"
+                      >
+                        {isConsulting ? (
+                          <div className="flex flex-col items-center justify-center gap-3 py-6">
+                            <PingDotSpinner />
+                            <p className="animate-pulse text-cn-sm text-cn-ink-2">
+                              {isConsultReplySlow
+                                ? "Still sending..."
+                                : consultKind === CONSULT_KINDS.MEETING
+                                  ? `Sending your request to ${activeAdvisoryTopic.firstName}...`
+                                  : `Sending your question to ${activeAdvisoryTopic.firstName}...`}
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            <p className="flex items-center gap-2 text-cn-sm font-semibold text-cn-ink">
+                              <AlertCircle
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0 text-cn-accent"
+                              />
+                              {consultKind === CONSULT_KINDS.MEETING
+                                ? "Your request was not sent"
+                                : "Your question was not sent"}
+                            </p>
+                            <p className="mt-2 text-cn-sm leading-relaxed text-cn-ink-2">
+                              {consultError}
+                            </p>
+                          </>
+                        )}
+                      </motion.div>
                     )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                  </AnimatePresence>
+                </>
+              )}
             </div>
           </form>
         </div>
@@ -1674,7 +1829,9 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                       Academy AI Desk
                     </p>
                     <p className="truncate text-cn-xs text-cn-on-ink-2">
-                      Live dispatch connection
+                      {/* The topic, not a person: the desk is an AI, and the
+                          advisor behind the topic is named in the greeting. */}
+                      {activeChatAdvisor.topic}
                     </p>
                   </div>
                 </div>
@@ -1682,20 +1839,10 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     id="reset-concierge-chat-btn"
-                    onClick={() => {
-                      const advisor =
-                        ADVISOR_PERSONAS.find(
-                          (a) => a.id === selectedChatAdvisorId,
-                        ) || ADVISOR_PERSONAS[0];
-                      setChatMessages([
-                        {
-                          id: "welcome-" + selectedChatAdvisorId,
-                          sender: "advisor",
-                          text: `### Academic Security Briefing\n\nHello! I am **${advisor.name}**, serving as your **${advisor.title}**.\n\n"${advisor.quote}"\n\n**My Strategic Specialities:**\n- ${advisor.specialty.split(", ").join("\n- ")}\n\nHow can I help you map out your high-compliance curriculum track or resolve specific training/academic bottlenecks today?`,
-                        },
-                      ]);
-                    }}
-                    title="Reset advisor briefing channel"
+                    onClick={() =>
+                      setChatMessages([buildChatWelcome(selectedChatAdvisorId)])
+                    }
+                    title="Start this conversation again"
                     className="grid h-8 w-8 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-white/5 text-cn-on-ink-2 transition-colors duration-150 hover:bg-white/10 hover:text-white"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -1712,11 +1859,12 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
 
               {/* Chat Advisor Tab strip selector */}
               <div className="flex shrink-0 items-center justify-start gap-1.5 overflow-x-auto border-b border-cn-ink-line bg-white/5 p-2 scrollbar-none">
-                {ADVISOR_PERSONAS.map((adv) => (
+                {ADVISORY_TOPICS.map((adv) => (
                   <button
                     id={`chat-strip-btn-${adv.id}`}
                     key={adv.id}
                     onClick={() => setSelectedChatAdvisorId(adv.id)}
+                    title={`${adv.topic} — ${adv.name}`}
                     className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-cn-sm border px-2 py-1 text-cn-xs font-semibold transition-colors duration-150 ${
                       selectedChatAdvisorId === adv.id
                         ? "border-cn-accent-soft/40 bg-cn-accent/25 text-white"
@@ -1725,11 +1873,14 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                   >
                     <AdvisorAvatar
                       name={adv.name}
-                      src={adv.avatar}
+                      src={adv.photo}
                       className="h-5 w-5 shrink-0 rounded-full object-cover text-[9px]"
                       fallbackClassName="bg-cn-accent/30 text-white"
                     />
-                    <span>{adv.name.split(" ")[1] || adv.name}</span>
+                    {/* The strip picks a topic, so it is labelled with one.
+                        Labelling it with a surname made nine faces and nine
+                        names the visitor has no way to choose between. */}
+                    <span className="whitespace-nowrap">{adv.topic}</span>
                   </button>
                 ))}
               </div>
@@ -1794,55 +1945,17 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
 
               {/* Chat footer layout */}
               <div className="shrink-0 space-y-2.5 border-t border-cn-ink-line bg-black/20 p-3 text-left">
-                {/* suggested pills shortcut */}
+                {/* Suggested openers, read off the selected topic rather than
+                    written out per id here: with nine topics, a hardcoded
+                    block each is nine places to forget when the roster
+                    changes, and the eight advisors added in December had no
+                    block at all. */}
                 <div className="flex gap-1.5 overflow-x-auto scrollbar-none py-0.5 items-center justify-start">
-                  {selectedChatAdvisorId === "legal" && (
-                    <PresetPromptPills
-                      idPrefix="chat-preset-legal"
-                      prompts={[
-                        "What NIL traps exist in contracts?",
-                        "How do I protect my trademark?",
-                        "What should I redline in a non-compete?",
-                      ]}
-                      onSelect={handleSendChatMessage}
-                    />
-                  )}
-
-                  {selectedChatAdvisorId === "recruiter" && (
-                    <PresetPromptPills
-                      idPrefix="chat-preset-recruiter"
-                      prompts={[
-                        "What do D1 scouts look for?",
-                        "How do I get more scout exposure?",
-                        "How do I audit my team culture fit?",
-                      ]}
-                      onSelect={handleSendChatMessage}
-                    />
-                  )}
-
-                  {selectedChatAdvisorId === "psychology" && (
-                    <PresetPromptPills
-                      idPrefix="chat-preset-psych"
-                      prompts={[
-                        "How do I stabilize my sleep cycle?",
-                        "How does sleep impact my focus?",
-                        "How do I lower stress before exams?",
-                      ]}
-                      onSelect={handleSendChatMessage}
-                    />
-                  )}
-
-                  {selectedChatAdvisorId === "legacy" && (
-                    <PresetPromptPills
-                      idPrefix="chat-preset-legacy"
-                      prompts={[
-                        "How do family offices structure trusts?",
-                        "What is a family values charter?",
-                        "How do I steward my venture reserves?",
-                      ]}
-                      onSelect={handleSendChatMessage}
-                    />
-                  )}
+                  <PresetPromptPills
+                    idPrefix={`chat-preset-${activeChatAdvisor.id}`}
+                    prompts={activeChatAdvisor.prompts}
+                    onSelect={handleSendChatMessage}
+                  />
                 </div>
 
                 {/* text input form bar */}
@@ -1857,7 +1970,7 @@ Guide them, explain how the curriculum tiers relate to their query, and propose 
                         handleSendChatMessage();
                       }
                     }}
-                    placeholder={`Query ${ADVISOR_PERSONAS.find((a) => a.id === selectedChatAdvisorId)?.name}...`}
+                    placeholder={`Ask about ${activeChatAdvisor.topic.toLowerCase()}...`}
                     className="flex-1 rounded-cn-sm border border-cn-ink-line bg-white/5 px-3 py-2.5 text-cn-sm text-white placeholder-white/35 focus:border-cn-accent-soft focus:bg-white/10 focus:outline-none"
                   />
                   <button

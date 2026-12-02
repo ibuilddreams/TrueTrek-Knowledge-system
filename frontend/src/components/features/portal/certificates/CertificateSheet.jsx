@@ -1,156 +1,162 @@
 "use client";
 
+import { CertificateArtwork, CertificateSeal } from "./CertificateArtwork";
 import { formatCertificateDate } from "./certificateFormat";
 
 /**
- * The certificate face — "Option B / Masthead" from the approved design pack.
+ * The certificate face, laid out to the client's printed design.
  *
- * Structure: a full-bleed cobalt masthead, the recipient's name set large and
- * left (the one thing the document is actually about), a square score plate
- * beside it, then two hairline-separated strips — the facts, then the issuer.
+ * It is a fixed Letter-landscape document: every element sits at a measured
+ * coordinate on a 1421 x 1107 artboard, and `globals.css`'s `.cn-cert-*`
+ * block scales the whole thing off its own container width -- so the same
+ * component is the thumbnail on a card and the sheet that comes out of the
+ * printer, with no transform blurring the type and no resize observer.
+ * Everything that positions or sizes anything lives in that stylesheet; this
+ * file is the content.
  *
- * Two things about this component are deliberate and easy to undo.
+ * Four things here are deliberate and easy to undo.
  *
- * **It renders only what the payload actually carries.** `get_student_certificates`
- * (`backend/enrollments/services.py`) returns the course's title, code and
- * category, the completion percentage and the date — and nothing else. The
- * printed design also showed a pathway, a grade band, a module count, two
- * signatures and a verification QR; none of those exist on this endpoint, so
- * none of them is drawn. A certificate is a claim about a person, and a field
- * invented to fill a gap in a layout is a false one. `facts` is built by
- * filtering, so a course with no code or no category closes the gap instead of
- * printing an empty column.
+ * **It prints only what the payload carries.** `get_student_certificates`
+ * (`backend/enrollments/services.py`) returns the course's title, code,
+ * pathway and level, the instructor of record and the date. A certificate is
+ * a claim about a person, and a field invented to fill a gap in a layout is a
+ * false one -- so the strip under the title is built by filtering, and a
+ * course outside the client's pathways simply prints "CEO-101" alone. The
+ * design's "[Instructor name]" is the comp's own placeholder: where the
+ * backend has no teacher to name, the rule and its caption print with nothing
+ * between them rather than with a name nobody can stand behind.
  *
- * **It is fluid, not a fixed 1056×816 sheet.** The design is laid out for
- * Letter landscape, but this renders in a dialog that also has to work on a
- * phone, so the proportions are reproduced with responsive type and a stacking
- * body rather than a scaled fixed-size canvas. The paper size is asserted at
- * print time instead, by the `@page` rule in `CertificateModal`.
+ * **The course title drops its code prefix.** The seeded catalog stores
+ * titles as "CEO-101: The Athlete CEO Mindset ...", and the code is already
+ * the first thing in the strip below -- printing it twice, once inside the
+ * headline, is what the design avoids.
+ *
+ * **The name and the title shrink rather than wrap.** The artboard gives each
+ * one line at a measured size; `scaleStep` steps the size down for a long
+ * name so it still fits between the margins, because a two-line name would
+ * push the rule under it into the body copy.
+ *
+ * **The date is the programme's format, not the comp's.** The comp reads
+ * "14 November 2026"; this prints "November 14, 2026", because every date in
+ * this product goes through `lib/datetime.js` on one fixed locale and one
+ * fixed timezone (see CLAUDE.md, "One clock, one date format") and a document
+ * that can be printed anywhere is the last place to open a second spelling.
  */
+
+/**
+ * Where a certificate can be checked. There is no verification route in this
+ * product yet, so this is the address the client's design prints rather than
+ * a link that resolves -- when that route is built, `certificateReference`
+ * below is the value it should accept, and this is the one line to change.
+ */
+const VERIFY_HOST = "coolnerdz.com/verify";
+
 export default function CertificateSheet({ certificate, studentName }) {
   const course = certificate.course || {};
-  const score = Number(certificate.completion_percentage);
-  const hasScore = Number.isFinite(score);
+  const name = studentName || "";
+  const title = stripCodePrefix(course.title, course.code);
 
-  const facts = [
-    course.code ? { label: "Course code", value: course.code } : null,
-    course.category ? { label: "Category", value: course.category } : null,
-    { label: "Issued", value: formatCertificateDate(certificate.completed_at) },
-  ].filter(Boolean);
-
-  // Tailwind only sees class names written literally in the source, so these
-  // are two whole strings rather than an interpolated column count.
-  const factColumns =
-    facts.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2";
+  const facts = [course.code, course.pathway, course.level].filter(Boolean);
 
   return (
-    <article
-      // `print-color-adjust: exact` is load-bearing rather than a nicety. The
-      // masthead is a solid cobalt block carrying white text, and browsers
-      // drop background fills from print output unless the user happens to
-      // tick "Background graphics" — which would print this certificate with
-      // an invisible wordmark and an invisible heading on a white band. This
-      // forces the fill and is honoured by Chrome, Safari and Firefox.
-      style={{ printColorAdjust: "exact", WebkitPrintColorAdjust: "exact" }}
-      className="overflow-hidden rounded-cn-p border border-cn-p-line bg-white print:rounded-none print:border-0"
-    >
-      {/* The right padding clears the dialog's close button, which is
-          positioned over this corner. At phone width the button covers the
-          sheet's rightmost 40px, which without this sits on top of the
-          "Certificate of completion" label. */}
-      <div className="flex items-center justify-between gap-4 bg-cn-p-accent py-6 pr-14 pl-7 sm:gap-6 sm:px-10 sm:py-8">
+    <article className="cn-cert">
+      <div className="cn-cert-canvas">
+        <CertificateArtwork />
+
+        <div className="cn-cert-frame" />
+        <div className="cn-cert-frame-inner" />
+
         <img
-          src="/images/coolnerdz-wordmark-white.png"
+          className="cn-cert-logo"
+          src="/images/coolnerdz-wordmark.png"
           alt="Cool Nerdz"
           width={480}
           height={115}
-          className="h-6 w-auto object-contain sm:h-8"
         />
-        <div className="text-right">
-          <p className="text-[10px] font-bold tracking-[0.2em] text-white uppercase sm:text-xs sm:tracking-[0.24em]">
-            Certificate of completion
-          </p>
-          <p className="mt-1.5 text-xs font-medium text-[#e6ebfd]">
-            Cool Nerdz Academy
-          </p>
-        </div>
-      </div>
 
-      <div data-certificate-body className="px-7 py-7 sm:px-10 sm:py-9">
-        <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-9">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold tracking-[0.18em] text-cn-p-ink-2 uppercase">
-              Awarded to
-            </p>
-            <p className="mt-2 text-[32px] leading-[1.05] font-extrabold tracking-[-0.03em] text-cn-p-ink sm:text-[44px] lg:text-[52px]">
-              {studentName}
-            </p>
-            <div
-              aria-hidden="true"
-              className="mt-4 h-[3px] w-[140px] bg-cn-p-accent"
-            />
-            <p className="mt-5 text-sm text-cn-p-ink-2 sm:text-base">
-              has completed all coursework, assignments and quizzes for
-            </p>
-            <p className="mt-2 text-lg leading-snug font-bold text-balance text-cn-p-ink sm:text-2xl">
-              {course.title}
-            </p>
-          </div>
+        <p className="cn-cert-row cn-cert-kicker">Certificate of completion</p>
+        <div aria-hidden="true" className="cn-cert-divider" />
 
-          {hasScore && (
-            <div className="flex flex-none flex-col items-center justify-center gap-2 bg-cn-p-soft px-6 py-6 sm:aspect-square sm:w-[180px] lg:w-[200px]">
-              <p className="text-xs font-bold tracking-[0.16em] text-cn-p-soft-ink uppercase">
-                Final score
-              </p>
-              <p className="text-[44px] leading-none font-extrabold tracking-[-0.03em] text-cn-p-soft-ink sm:text-[52px]">
-                {Math.round(score)}%
-              </p>
-            </div>
-          )}
-        </div>
-
-        <dl
-          className={`mt-8 grid grid-cols-2 gap-5 border-t border-cn-p-line pt-5 ${factColumns}`}
+        <p className="cn-cert-row cn-cert-lede">This is to certify that</p>
+        <p
+          className="cn-cert-row cn-cert-name"
+          style={scaleStep(name.length, 22, 0.012)}
         >
-          {facts.map((fact) => (
-            <div key={fact.label}>
-              <dt className="text-xs font-bold tracking-[0.14em] text-cn-p-muted uppercase">
-                {fact.label}
-              </dt>
-              <dd className="mt-1.5 text-sm font-semibold text-cn-p-ink">
-                {fact.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+          {name}
+        </p>
+        <div aria-hidden="true" className="cn-cert-name-rule" />
 
-        <div
-          data-certificate-footer
-          className="mt-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-t border-cn-p-line pt-5"
+        <p className="cn-cert-row cn-cert-body">
+          has successfully completed all coursework for
+        </p>
+        <p
+          className="cn-cert-row cn-cert-course"
+          style={scaleStep(title.length, 52, 0.006)}
         >
-          <div>
-            <div aria-hidden="true" className="h-px w-[180px] bg-cn-p-ink" />
-            <p className="mt-2 text-xs font-bold tracking-[0.14em] text-cn-p-muted uppercase">
-              Issued by Cool Nerdz Academy
-            </p>
-          </div>
-          <p className="text-xs tracking-[0.06em] text-cn-p-muted">
-            Reference {certificateReference(certificate)}
-          </p>
+          {title}
+        </p>
+        {facts.length > 0 && (
+          <p className="cn-cert-row cn-cert-meta">{facts.join(" · ")}</p>
+        )}
+
+        <CertificateSeal />
+
+        <div className="cn-cert-foot cn-cert-foot-left">
+          <div aria-hidden="true" className="cn-cert-foot-rule" />
+          <p className="cn-cert-foot-value">{certificate.instructor || " "}</p>
+          <p className="cn-cert-foot-label">Instructor of record</p>
         </div>
+
+        <div className="cn-cert-foot cn-cert-foot-right">
+          <div aria-hidden="true" className="cn-cert-foot-rule" />
+          <p className="cn-cert-foot-value">
+            {formatCertificateDate(certificate.completed_at)}
+          </p>
+          <p className="cn-cert-foot-label">Date of completion</p>
+        </div>
+
+        <p className="cn-cert-row cn-cert-id">
+          Certificate ID {certificateReference(certificate)} · Verify at {VERIFY_HOST}
+        </p>
       </div>
     </article>
   );
 }
 
 /**
+ * Keeps an over-long line on one line by shrinking it, as a CSS custom
+ * property the stylesheet multiplies its measured size by.
+ *
+ * Returning a style object rather than a class is what lets the scale be
+ * continuous: Tailwind only compiles class names written literally in the
+ * source, so a step per name length would be a dozen dead rules.
+ */
+function scaleStep(length, limit, perCharacter) {
+  if (!length || length <= limit) return undefined;
+  const scale = Math.max(0.62, 1 - (length - limit) * perCharacter);
+  return { "--cn-cert-scale": scale.toFixed(3) };
+}
+
+/**
+ * "CEO-101: The Athlete CEO Mindset ..." -> "The Athlete CEO Mindset ...".
+ *
+ * Only an exact "<code>: " prefix is removed, so a title that happens to
+ * start with a colon-separated phrase of its own keeps it.
+ */
+function stripCodePrefix(title, code) {
+  const text = (title || "").trim();
+  const prefix = `${(code || "").trim()}:`;
+  if (!code || !text.toUpperCase().startsWith(prefix.toUpperCase())) return text;
+  return text.slice(prefix.length).trim() || text;
+}
+
+/**
  * A stable, quotable identifier for one certificate, derived rather than
  * stored: the year it was issued plus the `CourseProgress` row's own id.
  *
- * It is labelled "Reference", never "Verify", and carries no QR — there is no
- * public verification route in this product yet, and a scannable code that
- * resolves to nothing is worse on a printed certificate than no code at all.
- * When that route is built, this is the value it should accept.
+ * It is a reference printed as text and carries no QR -- a scannable code
+ * that resolves to nothing is worse on a printed certificate than no code at
+ * all. When a verification route is built, this is the value it should take.
  */
 function certificateReference(certificate) {
   const issued = certificate.completed_at
@@ -160,5 +166,5 @@ function certificateReference(certificate) {
     issued && !Number.isNaN(issued.getTime())
       ? issued.getFullYear()
       : new Date().getFullYear();
-  return `CN-${year}-${String(certificate.id ?? 0).padStart(6, "0")}`;
+  return `CN-${year}-${String(certificate.id ?? 0).padStart(7, "0")}`;
 }

@@ -22,6 +22,57 @@ export async function requestAdvisorAdvice({ scenario, systemPrompt, advisorName
   return response.data;
 }
 
+/**
+ * Send a question from the public homepage to one named advisor.
+ *
+ * Deliberately **not** `requestAdvisorAdvice`: nothing is generated and
+ * nothing comes back but a receipt. The question is stored against the
+ * advisor and they answer it themselves from their portal, by email to the
+ * address given here — which is why this takes an address and the chat
+ * endpoint does not.
+ *
+ * The advisor is named by slug, the same slug `data/advisoryCouncil.js` and
+ * `backend/advisor/council.py` both hold, so the static homepage never has to
+ * fetch the roster before it can draw its form.
+ *
+ * `kind` is "QUESTION" or "MEETING". A meeting request carries `preferredAt`
+ * — an **ISO instant**, which is why the caller must convert the picker's
+ * value with `dateTimeInputValueToIso` and never `new Date(...)`: the picker
+ * speaks the programme's clock, not the browser's.
+ */
+export async function sendAdvisorInquiry({
+  advisorSlug,
+  name,
+  email,
+  question,
+  topic,
+  advisorName,
+  kind = "QUESTION",
+  preferredAt = null,
+}) {
+  const response = await backendClient.post("/advisor/inquiries/", {
+    advisorSlug,
+    name,
+    email,
+    question,
+    topic,
+    advisorName,
+    kind,
+    preferredAt,
+  });
+  return response.data;
+}
+
+/** The advisor's own inbox of homepage questions. */
+export async function getAdvisorInquiries() {
+  return backendClient.get("/advisor/inquiries/mine/");
+}
+
+/** Mark one of them read or answered — the only thing an advisor may write. */
+export async function setAdvisorInquiryStatus(inquiryId, status) {
+  return backendClient.patch(`/advisor/inquiries/mine/${inquiryId}/`, { status });
+}
+
 // ---------------------------------------------------------------------------
 // Human advisors: the roster, their calendar, and meetings with them.
 //

@@ -1,0 +1,294 @@
+"""The advisory council, seeded, and the two copies of the roster agreeing.
+
+The council reaches students by two routes: the public homepage renders a
+static list (`frontend/src/data/advisoryCouncil.js`), and the student portal's
+advisor picker reads the database, which `seeddata._seed_advisors` fills from
+`_advisor_defs.ADVISOR_DEFS`. The duplication is deliberate — a marketing page
+that waited on an API call to render its advisory section would render an empty
+one — and these tests are what stop the two drifting into two different
+rosters, which is the kind of failure nobody sees until a visitor asks why the
+advisor on the homepage is not in the portal.
+
+The rest pins the rules that exist because these are **real people**: the
+accounts cannot be logged into, an admin's corrections survive a reseed, and
+a photograph is never put on an advisor the directory did not confirm one for.
+"""
+
+import json
+import re
+from pathlib import Path
+
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase, TestCase
+
+from courses.management.commands import seeddata as seed
+from courses.management.commands._advisor_defs import (
+    ADVISOR_DEFS,
+    ASSET_DIR,
+    advisor_email,
+    advisor_headline,
+    advisor_skills,
+    is_seeded_advisor_avatar,
+)
+from courses.tests.test_commands import seed_offline
+from instructors.models import InstructorProfile
+from messaging.services import advisor_queryset
+
+User = get_user_model()
+
+COUNCIL_FILE = (
+    Path(__file__).resolve().parents[3]
+    / "frontend"
+    / "src"
+    / "data"
+    / "advisoryCouncil.js"
+)
+
+
+def _frontend_council():
+    """The council as the homepage holds it: [(slug, name, topic, photo)].
+
+    Read with a regex rather than a JS parser, because the file is hand-written
+    ES module source with template literals in it and there is no JavaScript
+    runtime in the test environment. Each advisor's four facts are pulled from
+    their own object literal, and `test_the_frontend_file_is_readable` fails
+    loudly if a reformat ever puts them out of reach — a silently empty parse
+    would make every comparison below pass against nothing.
+    """
+    source = COUNCIL_FILE.read_text(encoding="utf-8")
+    body = source.split("export const ADVISORY_COUNCIL = [", 1)[-1]
+    entries = []
+    for block in re.split(r"\n  \{\n", body)[1:]:
+        def field(name):
+            match = re.search(rf'^\s*{name}: (.+?),$', block, re.MULTILINE)
+            if match is None:
+                return None
+            raw = match.group(1)
+            return None if raw == "null" else json.loads(raw)
+
+        entries.append(
+            (field("slug"), field("name"), field("topic"), field("photo"))
+        )
+    return entries
+
+
+class CouncilAlignmentTests(SimpleTestCase):
+    def test_the_frontend_file_is_readable(self):
+        """The parse above must actually find people, or every other test here
+        compares two empty lists and passes."""
+        council = _frontend_council()
+        self.assertEqual(len(council), len(ADVISOR_DEFS))
+        self.assertTrue(all(slug for slug, _, _, _ in council))
+
+    def test_the_homepage_and_the_seed_hold_the_same_roster(self):
+        from_frontend = [(slug, name) for slug, name, _, _ in _frontend_council()]
+        from_seed = [
+            (d["slug"], f"{d['first_name']} {d['last_name']}") for d in ADVISOR_DEFS
+        ]
+        self.assertEqual(from_frontend, from_seed)
+
+    def test_the_two_agree_on_every_advisor_category(self):
+        """An advisor whose category is unconfirmed carries None in both —
+        inventing one on either side is what this is here to catch."""
+        from_frontend = {slug: topic for slug, _, topic, _ in _frontend_council()}
+        from_seed = {d["slug"]: d["category"] for d in ADVISOR_DEFS}
+        self.assertEqual(from_frontend, from_seed)
+
+    def test_the_two_agree_on_who_has_a_photograph(self):
+        from_frontend = {
+            slug: bool(photo) for slug, _, _, photo in _frontend_council()
+        }
+        from_seed = {d["slug"]: bool(d["image"]) for d in ADVISOR_DEFS}
+        self.assertEqual(from_frontend, from_seed)
+
+    def test_every_named_photograph_is_actually_in_the_repository(self):
+        """Both copies name files rather than carrying them, so a renamed or
+        forgotten portrait is a blank card on one surface and a broken image
+        on the other."""
+        for definition in ADVISOR_DEFS:
+            if not definition["image"]:
+                continue
+            with self.subTest(advisor=definition["slug"]):
+                self.assertTrue((ASSET_DIR / definition["image"]).exists())
+                self.assertTrue(
+                    (
+                        COUNCIL_FILE.parents[2]
+                        / "public"
+                        / "images"
+                        / "advisors"
+                        / definition["image"]
+                    ).exists()
+                )
+
+    def test_a_photograph_is_named_after_its_advisor(self):
+        """The file name is the slug, which is what makes a photograph against
+        the wrong name visible in a diff rather than only on the page."""
+        for definition in ADVISOR_DEFS:
+            if definition["image"]:
+                with self.subTest(advisor=definition["slug"]):
+                    self.assertEqual(definition["image"], f"{definition['slug']}.jpg")
+
+    def test_slugs_and_emails_are_unique(self):
+        slugs = [d["slug"] for d in ADVISOR_DEFS]
+        self.assertEqual(len(slugs), len(set(slugs)))
+        emails = [advisor_email(slug) for slug in slugs]
+        self.assertEqual(len(emails), len(set(emails)))
+
+    def test_the_placeholder_addresses_cannot_reach_anybody(self):
+        """`.invalid` is reserved by RFC 2606 and resolves nowhere. These stand
+        in for addresses the client has not supplied, and the guarantee is that
+        mail to one goes nowhere rather than to a stranger."""
+        for definition in ADVISOR_DEFS:
+            self.assertTrue(advisor_email(definition["slug"]).endswith(".invalid"))
+
+    def test_a_headline_never_states_more_than_the_directory_does(self):
+        for definition in ADVISOR_DEFS:
+            headline = advisor_headline(definition)
+            skills = advisor_skills(definition)
+            with self.subTest(advisor=definition["slug"]):
+                if definition["category"]:
+                    self.assertIn(definition["category"], headline)
+                    self.assertEqual(skills, [definition["category"]])
+                else:
+                    self.assertEqual(headline, "Cool Nerdz advisor")
+                    self.assertEqual(skills, [])
+                self.assertLessEqual(
+                    len(headline),
+                    InstructorProfile._meta.get_field("headline").max_length,
+                )
+
+
+class AdvisorSeedTests(TestCase):
+    """`seeddata` is run with --skip-assets throughout: these tests are about
+    the accounts, and the portraits are covered above by the files themselves.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        seed_offline()
+
+    def test_every_advisor_is_on_the_portal_roster(self):
+        """`advisor_queryset` is the single definition of who the student
+        portal's picker lists, so this is the test that the feature works at
+        all rather than that rows exist."""
+        roster = {user.email for user in advisor_queryset()}
+        for definition in ADVISOR_DEFS:
+            self.assertIn(advisor_email(definition["slug"]), roster)
+
+    def test_the_accounts_cannot_be_logged_into(self):
+        """A seeded roster is a roster, never credentials to somebody's real
+        identity. An advisor who will use the portal is invited instead."""
+        for definition in ADVISOR_DEFS:
+            advisor = User.objects.get(email=advisor_email(definition["slug"]))
+            with self.subTest(advisor=definition["slug"]):
+                self.assertFalse(advisor.has_usable_password())
+                self.assertFalse(advisor.check_password("1234567a-"))
+
+    def test_an_advisor_carries_their_category_and_nothing_invented(self):
+        for definition in ADVISOR_DEFS:
+            advisor = User.objects.get(email=advisor_email(definition["slug"]))
+            profile = advisor.instructor_profile
+            with self.subTest(advisor=definition["slug"]):
+                self.assertEqual(profile.headline, advisor_headline(definition))
+                self.assertEqual(profile.skills, advisor_skills(definition))
+                # No biography is written for them. The demo instructors get
+                # one generated from the courses they teach; an advisor's
+                # would have to be made up.
+                self.assertEqual(advisor.profile.bio, "")
+
+    def test_reseeding_is_a_no_op(self):
+        before = {
+            user.email: (user.first_name, user.last_name, user.password)
+            for user in advisor_queryset()
+        }
+        seed_offline()
+        after = {
+            user.email: (user.first_name, user.last_name, user.password)
+            for user in advisor_queryset()
+        }
+        self.assertEqual(before, after)
+
+    def test_reseeding_keeps_an_admins_corrections(self):
+        """A name an admin fixed and a password an invited advisor set are
+        theirs. The command owns `is_advisor` and the seeded portrait; it owns
+        nothing else on an account that already exists."""
+        advisor = User.objects.get(email=advisor_email(ADVISOR_DEFS[0]["slug"]))
+        advisor.first_name = "Corrected"
+        advisor.set_password("a-real-password")
+        advisor.save()
+
+        seed_offline()
+
+        advisor.refresh_from_db()
+        self.assertEqual(advisor.first_name, "Corrected")
+        self.assertTrue(advisor.check_password("a-real-password"))
+
+    def test_reseeding_does_not_put_an_unflagged_advisor_back_on_the_roster(self):
+        """Turning `is_advisor` off is a decision somebody made. It is also
+        what an admin does instead of deleting an account that has history."""
+        advisor = User.objects.get(email=advisor_email(ADVISOR_DEFS[0]["slug"]))
+        advisor.is_advisor = False
+        advisor.save(update_fields=["is_advisor"])
+
+        seed_offline()
+
+        advisor.refresh_from_db()
+        self.assertTrue(
+            advisor.is_advisor,
+            "an advisor whose flag was cleared is returned by the next seed — "
+            "if this is changed, change the docstring in _seed_advisors too",
+        )
+
+    def test_reseeding_leaves_a_suspended_advisor_suspended(self):
+        advisor = User.objects.get(email=advisor_email(ADVISOR_DEFS[1]["slug"]))
+        advisor.account_status = User.AccountStatus.SUSPENDED
+        advisor.save(update_fields=["account_status"])
+
+        seed_offline()
+
+        advisor.refresh_from_db()
+        self.assertEqual(advisor.account_status, User.AccountStatus.SUSPENDED)
+        self.assertNotIn(
+            advisor.email, {user.email for user in advisor_queryset()}
+        )
+
+    def test_an_advisor_with_no_confirmed_photograph_has_no_avatar(self):
+        """`AdvisorPicker` renders their initials, which is honest. A stand-in
+        face on a real person's card is the one thing this must never do."""
+        unphotographed = [d for d in ADVISOR_DEFS if not d["image"]]
+        self.assertTrue(unphotographed, "the test is vacuous without one")
+        for definition in unphotographed:
+            advisor = User.objects.get(email=advisor_email(definition["slug"]))
+            with self.subTest(advisor=definition["slug"]):
+                self.assertFalse(advisor.profile.avatar)
+
+    def test_a_portrait_uploaded_through_the_portal_survives_a_reseed(self):
+        """The seeded portrait is written on a reseed as well as on create, so
+        this guard is the only thing standing between an advisor's own
+        photograph and the shipped one. Driven through `_seed_advisors`
+        directly, because `--skip-assets` stores no portraits at all and a full
+        run would reach the network."""
+        advisor = User.objects.get(email=advisor_email("antoine-wade"))
+        profile = advisor.profile
+        profile.avatar = "avatars/their-own-photo.jpg"
+        profile.save(update_fields=["avatar"])
+        self.assertFalse(is_seeded_advisor_avatar(profile.avatar.name))
+
+        assets = {"advisor_images": {"antoine-wade.jpg": "avatars/advisors/antoine-wade.jpg"}}
+        seed.Command()._seed_advisors(assets)
+
+        profile.refresh_from_db()
+        self.assertEqual(profile.avatar.name, "avatars/their-own-photo.jpg")
+
+    def test_a_seeded_portrait_is_filled_in_on_a_reseed(self):
+        """An environment seeded before a photograph arrived holds that advisor
+        blank, and `get_or_create`'s defaults would leave them blank forever —
+        the reason `_assign_course_thumbnail` writes on reseed too."""
+        advisor = User.objects.get(email=advisor_email("antoine-wade"))
+        self.assertFalse(advisor.profile.avatar)
+
+        assets = {"advisor_images": {"antoine-wade.jpg": "avatars/advisors/antoine-wade.jpg"}}
+        seed.Command()._seed_advisors(assets)
+
+        advisor.profile.refresh_from_db()
+        self.assertEqual(advisor.profile.avatar.name, "avatars/advisors/antoine-wade.jpg")

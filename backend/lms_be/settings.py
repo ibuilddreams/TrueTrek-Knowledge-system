@@ -183,6 +183,13 @@ REST_FRAMEWORK = {
         'ai-generation': '5/hour',
         'message-send': '60/minute',
         'advisor-chat': '15/minute',
+        # A question from the public homepage to a named advisor. Each one
+        # writes a row and notifies a real person, so this is far tighter than
+        # advisor-chat, which only costs a model call. Not tighter than that,
+        # though: it is keyed by IP, and a school, an office or a household
+        # behind one address are all one caller as far as this is concerned,
+        # so a handful of genuine questions must not lock the form.
+        'advisor-inquiry': '20/hour',
         'ai-grading': '20/hour',
         'room-message-send': '60/minute',
         'ai-quiz-regeneration': '10/hour',

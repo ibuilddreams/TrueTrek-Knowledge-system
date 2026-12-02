@@ -28,6 +28,9 @@ const DESTINATIONS = {
   [AUTH_ROLES.FACULTY]: {
     class_session: { slug: "classes" },
     advisor_meeting: { slug: "advisor" },
+    // A question somebody sent them from the public homepage. It lands in the
+    // "From the website" view of their own advisor screen.
+    advisor_inquiry: { slug: "advisor" },
     // The applicant's own decision. `TeacherApplicationBanner` rides above
     // every portal screen and is what explains it, so the dashboard is where
     // it reads best — there is no application screen left to open once a

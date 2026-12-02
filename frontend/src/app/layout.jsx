@@ -23,8 +23,13 @@ export const metadata = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={inter.variable}>
+      {/* No background here. A background on <body> propagates to the browser
+          canvas, so the `bg-porcelain` this used to carry painted the old
+          cream design system into the overscroll strip above and below every
+          cobalt page. The canvas colour now follows the page, on <html>, from
+          the `data-page-skin` SiteShell sets — see globals.css. */}
       <body
-        className={`${inter.className} antialiased overflow-x-hidden bg-porcelain text-ink`}
+        className={`${inter.className} antialiased overflow-x-hidden text-ink`}
         suppressHydrationWarning
       >
         <AppProviders>{children}</AppProviders>

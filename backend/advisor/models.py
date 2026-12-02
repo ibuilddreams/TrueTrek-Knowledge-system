@@ -160,3 +160,110 @@ class AdvisorMeeting(BaseModel):
 
     def __str__(self):
         return f"{self.student} with {self.advisor} at {self.scheduled_at:%Y-%m-%d %H:%M}"
+
+
+class AdvisorInquiry(BaseModel):
+    """A question somebody sent an advisor from the public homepage.
+
+    **This is the one surface on the advisory council that is not AI.** The
+    homepage's advisory section used to hand the question to a model and print
+    an answer under the advisor's name and photograph; it now stores the
+    question here and the advisor answers it themselves, in their portal. The
+    AI desk still exists as the floating widget, which is labelled as an AI in
+    its own first line and claims nobody's name.
+
+    It is deliberately **not** a `messaging.Conversation`. That model is a
+    thread between two *accounts*, and the people this serves have none — the
+    homepage is public, asking is the first thing a visitor does, and requiring
+    a signup before a question would lose most of them. So the asker is a name
+    and a reply address rather than a row in `users`, and the reply leaves the
+    platform by email.
+
+    `advisor` is PROTECT for the reason `products.ProductOrderItem`'s FKs are:
+    a question somebody really asked is a record, and an advisor who leaves is
+    deactivated rather than deleted (`users` has no delete path that would take
+    their inbox with them). `topic` and `advisor_name` are **snapshots**, like
+    an order line's price — the roster's categories are still being confirmed
+    with the client, and what the visitor was looking at when they wrote is
+    what the advisor needs to read the question, not what the roster says
+    months later.
+
+    `status` is the advisor's own bookkeeping and nothing is derived from it.
+    NEW is unread, READ is seen, ANSWERED is dealt with; there is no "replied"
+    the server can verify, because the reply goes by email and this platform
+    never sees it. Saying so plainly is better than a state that pretends.
+    """
+
+    class Status(models.TextChoices):
+        NEW = "NEW", "New"
+        READ = "READ", "Read"
+        ANSWERED = "ANSWERED", "Answered"
+
+    class Kind(models.TextChoices):
+        QUESTION = "QUESTION", "Question"
+        MEETING = "MEETING", "Meeting request"
+
+    #: What the visitor asked for. A meeting request is a question with a
+    #: proposed time attached, so it is a `kind` here rather than a second
+    #: table: it reaches the same advisor, through the same notification, into
+    #: the same inbox, and is answered the same way — by email.
+    #:
+    #: It is deliberately **not** an `AdvisorMeeting`. That model books a real
+    #: video room between two *accounts* and holds a slot in the advisor's
+    #: calendar under a database constraint; the person asking here has no
+    #: account, so there is no student to put on it and no room they could be
+    #: let into. The advisor arranges the actual meeting with them by email,
+    #: and the portal says so rather than implying a booking was made.
+    kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.QUESTION)
+
+    #: When they asked to meet, for a MEETING. Stored in UTC like every other
+    #: instant here and shown on the programme's clock (`common/dates.py`), so
+    #: a visitor in Karachi and an advisor in Atlanta read the same hour. It
+    #: is a **preference, not a booking** — nothing is reserved by it.
+    preferred_at = models.DateTimeField(null=True, blank=True)
+
+    advisor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="advisor_inquiries",
+        limit_choices_to={"role": "TEACHER"},
+    )
+
+    #: Who asked. A visitor with no account, so this is what they typed.
+    asker_name = models.CharField(max_length=120)
+    asker_email = models.EmailField()
+
+    question = models.TextField()
+
+    #: What the card said when they wrote, not what it says now. See the
+    #: class docstring.
+    topic = models.CharField(max_length=120, blank=True, default="")
+    advisor_name = models.CharField(max_length=160, blank=True, default="")
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
+    read_at = models.DateTimeField(null=True, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            # The advisor's inbox, which is the only way this table is read.
+            models.Index(fields=["advisor", "status", "-created_at"]),
+        ]
+        constraints = [
+            # A meeting request with no time is not a meeting request, and a
+            # time on a plain question is a field nothing reads. Enforced here
+            # as well as in the serializer, because the serializer is one
+            # caller and this is the shape the inbox renders from.
+            models.CheckConstraint(
+                condition=(
+                    models.Q(kind="MEETING", preferred_at__isnull=False)
+                    | models.Q(kind="QUESTION", preferred_at__isnull=True)
+                ),
+                name="advisor_inquiry_meeting_has_a_time",
+            ),
+        ]
+        verbose_name_plural = "advisor inquiries"
+
+    def __str__(self):
+        return f"{self.asker_name} → {self.advisor} ({self.status})"

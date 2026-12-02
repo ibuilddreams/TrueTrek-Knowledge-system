@@ -22,10 +22,6 @@ export default function SiteShell({ children }) {
     }
   }, [pathname, logoutStage, dispatch]);
 
-  if (logoutStage !== "idle") {
-    return <LogoutOverlay stage={logoutStage} />;
-  }
-
   const hideFooter = pathname?.startsWith(ROUTES.MESSAGES);
 
   // The signed-in portals bring their own frame — a sidebar and a sticky top
@@ -84,6 +80,25 @@ export default function SiteShell({ children }) {
     ) &&
     (COBALT_PAGES.includes(pathname) ||
       COBALT_TREES.some((route) => pathname?.startsWith(route)));
+
+  // The same choice, written where the browser can read it. A background on
+  // <body> propagates to the canvas — the strip an overscroll "rubber band"
+  // exposes above the navbar and below the footer — so a fixed colour there
+  // bounced cream over whatever the page was actually painting. <html> carries
+  // the page's own skin instead, and `globals.css` holds the three colours.
+  const pageSkin = isPortalRoute
+    ? "portal"
+    : isCobaltPage
+      ? "cobalt"
+      : "porcelain";
+
+  useEffect(() => {
+    document.documentElement.dataset.pageSkin = pageSkin;
+  }, [pageSkin]);
+
+  if (logoutStage !== "idle") {
+    return <LogoutOverlay stage={logoutStage} />;
+  }
 
   return (
     <div
