@@ -74,8 +74,32 @@ export default function AskAdvisorTab() {
   };
 
   const meetings = meetingsQuery.data || [];
-  const upcoming = useMemo(() => meetings.filter(isOpenMeeting), [meetings]);
-  const past = useMemo(() => meetings.filter((m) => !isOpenMeeting(m)), [meetings]);
+
+  /**
+   * On a person's panel, "your meetings" means the ones with *them*.
+   *
+   * Unfiltered, every meeting the student holds appeared under every advisor
+   * they opened — so a student whose only booking is with one advisor saw it
+   * listed under an advisor who has opened no times at all, directly beneath
+   * the line saying so. That reads as a meeting they could not possibly have
+   * made, and the booking itself is refused twice over (the button is
+   * disabled, and `advisor.meetings.request_meeting` rejects any instant not
+   * in `available_slots`, which is empty for an advisor with no windows).
+   * The picker keeps the whole list, which is the one place "your meetings"
+   * genuinely means all of them.
+   */
+  const scopedMeetings = useMemo(() => {
+    if (selection?.kind !== "human") return meetings;
+    return meetings.filter(
+      (meeting) => String(meeting.advisor?.id) === String(selection.advisor.id),
+    );
+  }, [meetings, selection]);
+
+  const upcoming = useMemo(() => scopedMeetings.filter(isOpenMeeting), [scopedMeetings]);
+  const past = useMemo(
+    () => scopedMeetings.filter((meeting) => !isOpenMeeting(meeting)),
+    [scopedMeetings],
+  );
 
   if (openMeeting) {
     return (
@@ -136,7 +160,11 @@ export default function AskAdvisorTab() {
           picker and on a human advisor's panel, which is where it belongs. */}
       {selection?.kind !== "ai" && (upcoming.length > 0 || past.length > 0) && (
         <section className="grid gap-3">
-          <PortalSectionLabel>Your meetings</PortalSectionLabel>
+          <PortalSectionLabel>
+            {selection?.kind === "human"
+              ? `Your meetings with ${selection.advisor.name}`
+              : "Your meetings"}
+          </PortalSectionLabel>
           <div className="grid gap-4">
             {upcoming.map((meeting) => (
               <MeetingCard key={meeting.id} meeting={meeting} onJoin={setOpenMeeting} />

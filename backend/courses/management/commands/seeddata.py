@@ -59,6 +59,7 @@ from ._course_images import (
     media_path as course_image_media_path,
     source_path as course_image_source_path,
 )
+from advisor.availability_defaults import ensure_default_availability
 from advisor.models import AdvisorInquiry
 from ._advisor_defs import (
     ADVISOR_DEFS,
@@ -4478,6 +4479,17 @@ class Command(BaseCommand):
                     "skills": advisor_skills(definition),
                 },
             )
+
+            # A fifth rule, and the reason students could not book any of
+            # them: an advisor is bookable only while `available_slots` can
+            # cut a slot out of their `AdvisorAvailability` windows, and a
+            # seeded account arrives with none — so the whole roster showed
+            # as "Questions only". The default week is created **only for an
+            # advisor who has no calendar at all**, so one who narrowed their
+            # hours, or cleared them to stop taking meetings, keeps exactly
+            # what they chose across every reseed. See
+            # `advisor/availability_defaults.py`.
+            ensure_default_availability(advisor)
 
         return created_count, updated_count, renamed_count
 
