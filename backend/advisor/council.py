@@ -25,12 +25,13 @@ which lists people; the homepage rail picks a *topic*, so they are absent there
 until somebody confirms what theirs is, rather than being given an invented one.
 """
 
-#: The namespace every seeded advisor account is addressed in, until an admin
-#: puts the real address on it. A subdomain of the programme's own domain
+#: The namespace a seeded advisor account is addressed in while no real
+#: address is known for them — a def carrying its own `email` uses that
+#: instead. A subdomain of the programme's own domain
 #: (`settings.PRODUCTION_FRONTEND_URL`) rather than a stranger's, which is the
-#: part that matters: these are placeholders, no real address was supplied for
-#: anybody on this roster, and mail must not reach somebody who merely happens
-#: to own the domain we invented. The address is the key the seed upserts on.
+#: part that matters: a placeholder must not deliver mail to somebody who
+#: merely happens to own the domain we invented. The address, real or
+#: placeholder, is the key the seed upserts on.
 ADVISOR_EMAIL_DOMAIN = "advisors.coolnerdz.com"
 
 #: Domains this roster used to be addressed in.
@@ -112,11 +113,19 @@ ADVISOR_DEFS = [
         "image": "ty-edmonds.jpg",
     },
     {
-        "slug": "matthew-uchicha",
-        "first_name": "Matthew",
-        "last_name": "Uchicha",
+        # Named "Matthew Uchicha" until the client supplied his own spelling,
+        # photograph and working address on 3 Dec 2026. The slug moved with
+        # the name, so `legacy_emails` below is what carries the account —
+        # and the questions already sent to it — across to the new address.
+        "slug": "mathew-lee-quay-reyes",
+        "first_name": "H. Mathew Lee",
+        "last_name": "Quay-Reyes",
         "category": "Marketing & Social Media",
-        "image": None,  # Photograph requested from the client.
+        "image": "mathew-lee-quay-reyes.jpg",
+        # A real address the client gave us, not a placeholder on
+        # ADVISOR_EMAIL_DOMAIN. Mail sent here reaches him.
+        "email": "Matlee@coolnerdz.com",
+        "legacy_emails": ["matthew-uchicha@advisors.coolnerdz.com"],
     },
     {
         "slug": "kelly-leonard",
@@ -169,7 +178,15 @@ HEADLINE_WITHOUT_CATEGORY = "Cool Nerdz advisor"
 
 
 def advisor_email(slug):
-    """The placeholder address one advisor's account is keyed on."""
+    """The address one advisor's account is keyed on.
+
+    A def may carry a real `email` the client supplied, which is used as it
+    stands; everybody else is keyed on a placeholder under
+    `ADVISOR_EMAIL_DOMAIN` until somebody puts a real address on the account.
+    """
+    definition = definition_for(slug)
+    if definition and definition.get("email"):
+        return definition["email"]
     return f"{slug}@{ADVISOR_EMAIL_DOMAIN}"
 
 
@@ -179,8 +196,15 @@ def legacy_advisor_emails(slug):
     What `seeddata._seed_advisors` looks through before creating anything, so
     a domain change moves the existing account — its primary key, its
     password, and the questions people have sent it — instead of stranding it.
+
+    A def's own `legacy_emails` come first: a slug or an address that changed
+    for one advisor alone (a corrected name, a real address replacing a
+    placeholder) cannot be derived from the current slug, so it is written
+    down beside them.
     """
-    return [f"{slug}@{domain}" for domain in LEGACY_ADVISOR_EMAIL_DOMAINS]
+    definition = definition_for(slug)
+    explicit = list(definition.get("legacy_emails") or []) if definition else []
+    return explicit + [f"{slug}@{domain}" for domain in LEGACY_ADVISOR_EMAIL_DOMAINS]
 
 
 def advisor_name(definition):

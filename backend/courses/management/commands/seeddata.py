@@ -4525,6 +4525,21 @@ class Command(BaseCommand):
             if (existing.username or "").lower() == legacy.lower():
                 existing.username = email
                 fields.append("username")
+            # The name travels with the account on this one path, and only
+            # here. An address becomes legacy because the roster changed, and
+            # one reason it changes is that the client corrected how an
+            # advisor's name is spelled — leaving the old spelling on the
+            # account would have the portal's picker and the homepage naming
+            # the same person differently, which is exactly the drift
+            # `test_advisor_seed` exists to catch. Everywhere else the rule
+            # still holds: a name on an account already at its current address
+            # is never rewritten.
+            if existing.first_name != definition["first_name"]:
+                existing.first_name = definition["first_name"]
+                fields.append("first_name")
+            if existing.last_name != definition["last_name"]:
+                existing.last_name = definition["last_name"]
+                fields.append("last_name")
             existing.save(update_fields=fields)
             return 1
 
