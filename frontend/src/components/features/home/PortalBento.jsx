@@ -1,6 +1,10 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Check, Play } from "lucide-react";
+import { getMyPointsSummary } from "@/services/pointsService";
+import { useAuth } from "@/hooks/useAuth";
 import CountUp from "./CountUp";
 import DailyDrillTile from "./DailyDrillTile";
 
@@ -13,9 +17,11 @@ import DailyDrillTile from "./DailyDrillTile";
 // are therefore fixed, and deliberately use the same course codes and
 // pathway photographs the real catalog uses so the picture is honest.
 //
-// The daily drill is the one exception: it is the only thing here a visitor
+// Two tiles are exceptions. The daily drill is the only thing here a visitor
 // can do without an account, so it plays a real published drill rather than
-// miming one. See `DailyDrillTile`.
+// miming one (see `DailyDrillTile`); and the rewards tile shows a signed-in
+// student their actual balance (see `RewardsTile`), since by then there is a
+// real number and showing an invented one beside it would be a lie.
 const LESSON_ROWS = [
   {
     title: "The Athlete CEO Mindset",
@@ -76,6 +82,95 @@ function Bar({ percent, className = "" }) {
         style={{ width: `${percent}%` }}
       />
     </span>
+  );
+}
+
+// The rewards tile.
+//
+// A signed-in student sees their own balance — the same figure the portal's
+// Rewards tab leads with, read from the same endpoint, so the homepage can
+// never quote a number their portal disagrees with. The query is gated on
+// being a *student* rather than merely signed in, because `/rewards/points/my/`
+// is `IsStudent` and a teacher or admin reading this page would only earn a
+// 403; they see the illustration, like everybody else signed out.
+//
+// `MENTOR_SESSION_POINTS` is the seeded "One-on-One Mentor Session" reward's
+// own `points_required`. It is held here rather than fetched because this is
+// marketing copy on a public page: naming the figure costs one constant, while
+// resolving it would mean a catalog request for every visitor, and an admin
+// who reprices that reward is editing the homepage's promise either way.
+const MENTOR_SESSION_POINTS = 1000;
+
+// What a signed-out visitor sees instead. Drawn from a range that stays short
+// of the goal, so the bar still reads as progress towards something, and
+// rounded to ten because every rule in `rewards` pays in round numbers.
+const DEMO_POINTS_MIN = 320;
+const DEMO_POINTS_MAX = 960;
+const DEMO_POINTS_FALLBACK = 640;
+
+function drawDemoPoints() {
+  const span = (DEMO_POINTS_MAX - DEMO_POINTS_MIN) / 10;
+  return DEMO_POINTS_MIN + Math.round(Math.random() * span) * 10;
+}
+
+function RewardsTile({ className = "", style }) {
+  const { isAuthenticated, isStudent } = useAuth();
+  const showsRealBalance = isAuthenticated && isStudent;
+
+  // Drawn after mount, never during render: picking it while rendering gives
+  // the server and the browser two different numbers and breaks hydration,
+  // and redrawing it per render would make the figure flicker every time the
+  // bento re-renders. The first paint shows the fallback, which `CountUp`
+  // animates away from before anybody can read it.
+  const [demoPoints, setDemoPoints] = useState(DEMO_POINTS_FALLBACK);
+  useEffect(() => {
+    setDemoPoints(drawDemoPoints());
+  }, []);
+
+  const { data: summary } = useQuery({
+    queryKey: ["points", "summary"],
+    queryFn: async () => {
+      const response = await getMyPointsSummary();
+      return response?.data || { balance: 0, total_earned: 0, total_spent: 0 };
+    },
+    enabled: showsRealBalance,
+  });
+
+  // The illustration stands in until a real balance is actually in hand, not
+  // merely until the viewer is known to be a student. Auth rehydrates from the
+  // cookie after the first paint and the request takes a moment after that, so
+  // keying this on `showsRealBalance` alone would walk the figure from the
+  // sample through a spurious zero to the truth — two visible jumps for one
+  // number. This way there is exactly one, and nothing ever reads "0" except a
+  // student whose balance really is nothing.
+  const balance = showsRealBalance ? summary?.balance : undefined;
+  const points = balance ?? demoPoints;
+  const remaining = Math.max(0, MENTOR_SESSION_POINTS - points);
+  const percent = Math.min(100, Math.round((points / MENTOR_SESSION_POINTS) * 100));
+
+  return (
+    <article data-cn-reveal style={style} className={`cn-reveal ${className}`}>
+      <h3 className={TILE_H3}>Rewards that mean something</h3>
+      <p className={TILE_P}>
+        Quests and drills earn points for mentorship, merch and access.
+      </p>
+      <div className={MINI}>
+        {/* "Reward points" is what the portal calls them — the rewards tab's
+            own history view is "Reward points history" and the quest strip
+            reads "Reward points today". */}
+        <span className="text-cn-xs text-cn-muted">Reward points</span>
+        <CountUp
+          value={points}
+          className="text-[clamp(2.5rem,3vw+1rem,3.5rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums text-cn-ink"
+        />
+        <Bar percent={percent} className="h-1.5" />
+        <span className="text-cn-xs text-cn-muted">
+          {remaining > 0
+            ? `${remaining.toLocaleString()} points to a ${MENTOR_SESSION_POINTS.toLocaleString()}-point mentor session`
+            : "Enough for a mentor session"}
+        </span>
+      </div>
+    </article>
   );
 }
 
@@ -221,30 +316,10 @@ export default function PortalBento() {
       </article>
 
       {/* Rewards. */}
-      <article
-        data-cn-reveal
+      <RewardsTile
         style={{ "--cn-d": 2 }}
-        className={`cn-reveal ${tileClass()} md:col-span-2 lg:col-span-2`}
-      >
-        <h3 className={TILE_H3}>Rewards that mean something</h3>
-        <p className={TILE_P}>
-          Quests and drills earn points for mentorship, merch and access.
-        </p>
-        <div className={MINI}>
-          {/* "Reward points" is what the portal calls them — the rewards tab's
-              own history view is "Reward points history" and the quest strip
-              reads "Reward points today". */}
-          <span className="text-cn-xs text-cn-muted">Reward points</span>
-          <CountUp
-            value={240}
-            className="text-[clamp(2.5rem,3vw+1rem,3.5rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums text-cn-ink"
-          />
-          <Bar percent={80} className="h-1.5" />
-          <span className="text-cn-xs text-cn-muted">
-            30 points to a mentor session
-          </span>
-        </div>
-      </article>
+        className={`${tileClass()} md:col-span-2 lg:col-span-2`}
+      />
     </div>
   );
 }

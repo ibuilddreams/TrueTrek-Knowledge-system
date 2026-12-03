@@ -262,18 +262,20 @@ export default function CourseDetailModal({ isOpen, onClose, courseId }) {
               <p className="text-[11px] text-cn-p-ink-2 mb-1">Course type</p>
               <DeliveryModeBadge tone="cobalt" mode={course.delivery_mode} />
             </div>
-            {course.intro_video_url && (
+            {/* Linked or uploaded — the server keeps one of the two, so this
+                shows whichever the course actually carries. */}
+            {(course.intro_video_url || course.intro_video_file) && (
               <div className="min-w-0">
                 <p className="text-[11px] text-cn-p-ink-2 mb-1">
                   {introVideoCopy(course.delivery_mode)?.label || "Intro video"}
                 </p>
                 <a
-                  href={course.intro_video_url}
+                  href={course.intro_video_url || course.intro_video_file}
                   target="_blank"
                   rel="noreferrer"
                   className="block truncate font-semibold text-cn-p-accent hover:underline"
                 >
-                  {course.intro_video_url}
+                  {course.intro_video_url || "Uploaded video"}
                 </a>
               </div>
             )}

@@ -93,6 +93,18 @@ class Course(BaseModel):
     # visitor: this is course content a student has paid for, so it stays on
     # the enrolled/admin serializers exactly as lesson media does.
     intro_video_url = models.URLField(max_length=500, blank=True, default="")
+    # The same one video, uploaded here instead of linked elsewhere. A course
+    # has two ways of carrying its introduction and only ever one of them set,
+    # exactly as a video lesson does (`lessons.Lesson.video_url` / `.file`):
+    # a teacher with the recording on their laptop should not have to publish
+    # it to YouTube first. `CourseWriteSerializer` is where that "one of the
+    # two" is kept true — it refuses a request sending both, lets whichever
+    # one a request supplies replace the other, and clears the pair when a
+    # course moves back to SELF_PACED. It is paid course content, so like
+    # `intro_video_url` it never reaches the public serializers.
+    intro_video_file = models.FileField(
+        upload_to="course_intro_videos/", null=True, blank=True
+    )
     # "What you'll learn" bullet points shown on the course detail page.
     learning_outcomes = models.JSONField(default=list, blank=True)
     # Inclusive grade range (Pre-K = -1, K = 0, 1-12, then Undergraduate = 13

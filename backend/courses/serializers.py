@@ -1,4 +1,5 @@
 import json
+import os
 
 from django.contrib.auth import get_user_model
 from django.http import QueryDict
@@ -9,6 +10,7 @@ from common.models import Status
 from common.image import build_absolute_image_url
 from enrollments.models import Enrollment
 from lessons.models import Lesson
+from lessons.serializers import ALLOWED_FILE_EXTENSIONS, MAX_FILE_SIZE_MB
 from modules.models import Module
 from quizzes.models import Quiz
 
@@ -18,6 +20,13 @@ UserModel = get_user_model()
 
 MAX_LEARNING_OUTCOMES = 12
 MAX_LEARNING_OUTCOME_LENGTH = 300
+
+# An uploaded course introduction is judged by exactly the rule a video lesson
+# is judged by, read from `lessons.serializers` rather than written out again:
+# it is the same kind of file, played by the same player, and two copies of
+# "what counts as a video" would drift the first time one of them was widened.
+INTRO_VIDEO_MAX_SIZE_MB = MAX_FILE_SIZE_MB[Lesson.ContentType.VIDEO]
+INTRO_VIDEO_EXTENSIONS = ALLOWED_FILE_EXTENSIONS[Lesson.ContentType.VIDEO]
 
 class SimpleCourseSerializer(serializers.ModelSerializer):
     class Meta:
@@ -222,6 +231,10 @@ class CourseDetailSerializer(serializers.ModelSerializer):
     instructors = CourseInstructorSerializer(many=True, read_only=True)
     modules = CourseModuleSerializer(many=True, read_only=True)
     image = serializers.SerializerMethodField()
+    # An uploaded introduction travels as a URL the player can open, never as
+    # a storage path — the same shape `LessonSerializer.file` has, so
+    # `VideoLessonPlayer` treats a course's video exactly as a lesson's.
+    intro_video_file = serializers.SerializerMethodField()
 
     class Meta:
         model = Course
@@ -238,6 +251,7 @@ class CourseDetailSerializer(serializers.ModelSerializer):
             "difficulty",
             "delivery_mode",
             "intro_video_url",
+            "intro_video_file",
             "duration_minutes",
             "amount",
             "learning_outcomes",
@@ -252,6 +266,9 @@ class CourseDetailSerializer(serializers.ModelSerializer):
         if obj.thumbnail and request:
             return request.build_absolute_uri(obj.thumbnail.url)
         return None
+
+    def get_intro_video_file(self, obj):
+        return build_absolute_image_url(self.context.get("request"), obj.intro_video_file)
 
 
 class PublicLessonOutlineSerializer(serializers.ModelSerializer):
@@ -367,6 +384,7 @@ class CourseWriteSerializer(serializers.ModelSerializer):
             "difficulty",
             "delivery_mode",
             "intro_video_url",
+            "intro_video_file",
             "duration_minutes",
             "amount",
             "learning_outcomes",
@@ -382,6 +400,13 @@ class CourseWriteSerializer(serializers.ModelSerializer):
                 values = data.getlist(key)
                 converted[key] = values if key == "tags" else values[-1]
             data = converted
+
+        # A multipart form that leaves the upload box empty sends an empty
+        # string, which a FileField reads as "that is not a file" rather than
+        # as "I sent nothing". Dropping it keeps an edit that only changes the
+        # title from clearing a video that was already uploaded.
+        if isinstance(data, dict) and data.get("intro_video_file") in ("", None):
+            data.pop("intro_video_file", None)
 
         instructors = data.get("instructors")
         if isinstance(instructors, str):
@@ -418,14 +443,39 @@ class CourseWriteSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(f"Add at most {MAX_LEARNING_OUTCOMES} points.")
         return outcomes
 
-    def validate(self, attrs):
-        """Keeps `delivery_mode` and `intro_video_url` telling the same story.
+    def validate_intro_video_file(self, value):
+        """The uploaded introduction, judged exactly as a video lesson's file is."""
+        if not value:
+            return value
+        if value.size > INTRO_VIDEO_MAX_SIZE_MB * 1024 * 1024:
+            raise serializers.ValidationError(
+                f"Video size must not exceed {INTRO_VIDEO_MAX_SIZE_MB}MB."
+            )
+        extension = os.path.splitext(value.name)[1].lower()
+        if extension not in INTRO_VIDEO_EXTENSIONS:
+            raise serializers.ValidationError(
+                "Unsupported video type. Allowed types: "
+                f"{', '.join(INTRO_VIDEO_EXTENSIONS)}."
+            )
+        return value
 
-        Both are read from the instance when a PATCH leaves them out, so a
+    def validate(self, attrs):
+        """Keeps `delivery_mode` and the introductory video telling one story.
+
+        Every value is read from the instance when a PATCH leaves it out, so a
         partial update that touches only `status` is judged against what the
         course actually is rather than against an empty payload.
 
-        Two rules, and they pull in opposite directions on purpose:
+        The video may arrive two ways — a link (`intro_video_url`) or an
+        upload (`intro_video_file`) — and a course carries **one**
+        introduction, so the rules are those a video lesson already follows
+        (`lessons.LessonWriteSerializer`): one request may not send both, and
+        whichever one a request does supply replaces the other rather than
+        sitting beside it. Left alone, a link saved over an earlier upload
+        would never play — the player prefers the file — and an admin would be
+        looking at a video they thought they had replaced.
+
+        Two further rules pull in opposite directions on purpose:
 
         * A SELF_PACED course has no introductory video, so one left behind by
           an earlier teacher-led/read-and-watch spell is cleared rather than
@@ -443,26 +493,48 @@ class CourseWriteSerializer(serializers.ModelSerializer):
             return getattr(self.instance, field, default)
 
         delivery_mode = current("delivery_mode", Course.DeliveryMode.SELF_PACED)
-        intro_video_url = (current("intro_video_url", "") or "").strip()
         status = current("status", Status.DRAFT)
+
+        url_sent = "intro_video_url" in attrs
+        file_sent = "intro_video_file" in attrs
+        intro_video_url = (current("intro_video_url", "") or "").strip()
+        intro_video_file = current("intro_video_file", None)
 
         if delivery_mode == Course.DeliveryMode.SELF_PACED:
             intro_video_url = ""
-        elif (
-            delivery_mode == Course.DeliveryMode.TEACHER_LED
-            and status == Status.PUBLISHED
-            and not intro_video_url
-        ):
-            raise serializers.ValidationError(
-                {
-                    "intro_video_url": (
-                        "A teacher-led course needs its teacher video before it can be "
-                        "published. Add the video, or save the course as a draft."
-                    )
-                }
-            )
+            intro_video_file = None
+        else:
+            if url_sent and intro_video_url and file_sent and intro_video_file:
+                raise serializers.ValidationError(
+                    {
+                        "intro_video_url": (
+                            "Provide either a video link or an uploaded video file, "
+                            "not both."
+                        )
+                    }
+                )
+            if file_sent and intro_video_file:
+                intro_video_url = ""
+            elif url_sent and intro_video_url:
+                intro_video_file = None
+
+            if (
+                delivery_mode == Course.DeliveryMode.TEACHER_LED
+                and status == Status.PUBLISHED
+                and not intro_video_url
+                and not intro_video_file
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "intro_video_url": (
+                            "A teacher-led course needs its teacher video before it can "
+                            "be published. Add the video, or save the course as a draft."
+                        )
+                    }
+                )
 
         attrs["intro_video_url"] = intro_video_url
+        attrs["intro_video_file"] = intro_video_file or None
         return attrs
 
     def validate_title(self, value):
