@@ -144,21 +144,30 @@ class CouncilAlignmentTests(SimpleTestCase):
         """These stand in for addresses the client has not supplied. The
         guarantee that matters is that mail cannot reach somebody who merely
         happens to own a domain we invented, so they sit under the
-        programme's own."""
+        programme's own. An advisor whose real address the client *did* give
+        us carries it on the def and is keyed on that instead."""
         for definition in ADVISOR_DEFS:
-            self.assertTrue(
-                advisor_email(definition["slug"]).endswith("@advisors.coolnerdz.com")
-            )
+            with self.subTest(advisor=definition["slug"]):
+                email = advisor_email(definition["slug"])
+                if definition.get("email"):
+                    self.assertEqual(email, definition["email"])
+                else:
+                    self.assertTrue(email.endswith("@advisors.coolnerdz.com"))
 
     def test_an_advisor_is_never_left_behind_on_an_old_domain(self):
-        """A legacy address has to resolve to the same slug as the current
-        one, or the rename in `_seed_advisors` would move the wrong account."""
+        """A legacy address has to be one this advisor really held and never
+        the one they hold now, or the rename in `_seed_advisors` would move
+        the wrong account — or move an account onto itself."""
+        every_current = {advisor_email(d["slug"]) for d in ADVISOR_DEFS}
         for definition in ADVISOR_DEFS:
             slug = definition["slug"]
+            written_down = set(definition.get("legacy_emails") or [])
             for legacy in legacy_advisor_emails(slug):
                 with self.subTest(advisor=slug, legacy=legacy):
-                    self.assertTrue(legacy.startswith(f"{slug}@"))
-                    self.assertNotEqual(legacy, advisor_email(slug))
+                    self.assertTrue(
+                        legacy in written_down or legacy.startswith(f"{slug}@")
+                    )
+                    self.assertNotIn(legacy, every_current)
 
     def test_a_headline_never_states_more_than_the_directory_does(self):
         for definition in ADVISOR_DEFS:

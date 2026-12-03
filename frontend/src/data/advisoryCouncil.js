@@ -65,8 +65,9 @@ ${DESK_RULES}`;
 /**
  * The roster, in the order the directory lists it.
  *
- * `firstName` is what the submit button says ("Send to Antoine"): the first
- * word of the name, which every name on this roster is correctly addressed by.
+ * `firstName` is what the submit button says ("Send to Antoine"): how that
+ * advisor is actually addressed, which is the first word of the name for
+ * everybody here bar one (an initial is not a name you greet somebody by).
  * `photo` is null where no confirmed photograph exists — `AdvisorAvatar` and
  * the homepage's figure both fall back to the advisor's initial, which is
  * honest, where a stand-in face would not be.
@@ -199,14 +200,16 @@ export const ADVISORY_COUNCIL = [
   },
   {
     id: "marketing",
-    slug: "matthew-uchicha",
-    name: "Matthew Uchicha",
-    firstName: "Matthew",
+    // Named "Matthew Uchicha" until the client supplied his own spelling and
+    // photograph on 3 Dec 2026; the slug moved with the name.
+    slug: "mathew-lee-quay-reyes",
+    name: "H. Mathew Lee Quay-Reyes",
+    // Not the first word of the name here: "Send to H." addresses nobody.
+    firstName: "Mathew",
     topic: "Marketing & Social Media",
     role: "Marketing and social media advisor",
     focus: "Marketing and social media",
-    // Photograph requested from the client; renders his initial until it lands.
-    photo: null,
+    photo: "/images/advisors/mathew-lee-quay-reyes.jpg",
     onHomeRail: true,
     prompts: [
       "How does an athlete build an audience without living online?",
@@ -215,7 +218,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "marketing and social media",
-      "Matthew Uchicha is the advisor for this area. A minor's public account is a safeguarding question before it is a marketing one: privacy settings, stranger contact and how to report something come before anything about reach.",
+      "H. Mathew Lee Quay-Reyes is the advisor for this area. A minor's public account is a safeguarding question before it is a marketing one: privacy settings, stranger contact and how to report something come before anything about reach.",
     ),
   },
   {

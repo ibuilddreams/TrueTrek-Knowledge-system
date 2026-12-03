@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Play } from "lucide-react";
+import { DELIVERY_MODE_OPTIONS } from "@/lib/courseDeliveryMode";
 import { getMyPointsSummary } from "@/services/pointsService";
 import { useAuth } from "@/hooks/useAuth";
 import CountUp from "./CountUp";
 import DailyDrillTile from "./DailyDrillTile";
 
 // The design's portal bento: one wide tile showing progress tracking, then
-// four narrow ones for grading, the daily drill, live classes and rewards.
+// four narrow ones for grading, the daily drill, course types and rewards.
 //
 // Everything inside the tiles is an *illustration* of the portal, not live
 // data — a signed-out visitor has no courses, no points and no grades, and
@@ -282,16 +283,35 @@ export default function PortalBento() {
       {/* The daily drill — the one tile that is not an illustration. */}
       <DailyDrillTile className={`${tileClass()} lg:col-span-2`} />
 
-      {/* Live classes. */}
+      {/* Course types, then the live classes that sit on top of them. */}
       <article
         data-cn-reveal
         style={{ "--cn-d": 1 }}
         className={`cn-reveal ${tileClass()} lg:col-span-2`}
       >
-        <h3 className={TILE_H3}>Live classes</h3>
+        <h3 className={TILE_H3}>Three ways to learn</h3>
         <p className={TILE_P}>
-          Instructors go live; enrolled students get the alert.
+          Every course is one of three types — and instructors go live on top
+          of them.
         </p>
+        <ul className="grid gap-2">
+          {DELIVERY_MODE_OPTIONS.map(({ value, label, summary, icon: Icon }) => (
+            <li
+              key={value}
+              className="flex items-center gap-3 rounded-cn-sm border border-cn-rule bg-white p-3"
+            >
+              <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-cn-paper-2 text-cn-accent">
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="grid min-w-0 gap-0.5">
+                <b className="truncate text-cn-sm text-cn-ink">{label}</b>
+                <span className="truncate text-cn-xs text-cn-muted">
+                  {summary}
+                </span>
+              </span>
+            </li>
+          ))}
+        </ul>
         <div className={MINI}>
           <div className="flex items-center justify-between gap-3">
             <span className="flex items-center gap-2 text-cn-sm font-semibold text-cn-ink">
