@@ -32,10 +32,7 @@ import MarkdownMiniRenderer from "@/components/ui/MarkdownMiniRenderer";
 import AdvisorAvatar, { advisorInitial } from "@/components/ui/AdvisorAvatar";
 import DateTimePicker from "@/components/ui/DateTimePicker";
 import { dateTimeInputValueToIso } from "@/lib/datetime";
-import {
-  ADVISORY_TOPICS,
-  getCouncilAdvisor,
-} from "@/data/advisoryCouncil";
+import { ADVISORY_TOPICS, getCouncilAdvisor } from "@/data/advisoryCouncil";
 import { AUDIENCE_PROFILES } from "@/data/audiences";
 import { INDEX_FAQ_ITEMS } from "@/constants/faq";
 import { ROUTES } from "@/constants/routes";
@@ -329,7 +326,9 @@ export default function Home() {
   const [consultMeetingAt, setConsultMeetingAt] = useState("");
   // Which of the two was actually sent, so the confirmation describes the
   // thing that happened rather than whatever the toggle says now.
-  const [consultSentKind, setConsultSentKind] = useState(CONSULT_KINDS.QUESTION);
+  const [consultSentKind, setConsultSentKind] = useState(
+    CONSULT_KINDS.QUESTION,
+  );
   const [consultSent, setConsultSent] = useState(false);
   const [consultError, setConsultError] = useState("");
   const [isConsulting, setIsConsulting] = useState(false);
@@ -1581,7 +1580,9 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                         required
                         autoComplete="email"
                         value={consultEmail}
-                        onChange={(event) => setConsultEmail(event.target.value)}
+                        onChange={(event) =>
+                          setConsultEmail(event.target.value)
+                        }
                         placeholder="Your email for the reply"
                         className="h-[52px] w-full rounded-cn border border-cn-rule bg-white px-4 text-cn-ink placeholder:text-cn-muted focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent"
                       />
