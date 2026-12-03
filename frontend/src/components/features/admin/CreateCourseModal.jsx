@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookPlus, Check, Edit3, X } from "lucide-react";
+import { BookPlus, Check, Edit3, Link2, Upload, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import MultiSelect from "@/components/ui/MultiSelect";
@@ -24,6 +24,16 @@ import {
 } from "@/lib/courseDeliveryMode";
 import { isIframeEmbedCode, normalizePastedVideoInput } from "@/lib/videoEmbed";
 import { toastError, toastSuccess } from "@/lib/toast";
+
+// A course's one introduction, and the two ways of providing it — the same
+// choice `AddLessonModal` offers a video lesson, with the same wording, since
+// it is the same decision about the same kind of file.
+const INTRO_VIDEO_SOURCES = [
+  { value: "LINK", label: "Paste link", icon: Link2 },
+  { value: "UPLOAD", label: "Upload video", icon: Upload },
+];
+
+const INTRO_VIDEO_ACCEPT = ".mp4,.mov,.webm,.mkv,.avi";
 
 const DIFFICULTY_OPTIONS = [
   { value: "BEGINNER", label: "Beginner" },
@@ -59,6 +69,9 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
   const [form, setForm] = useState(INITIAL_FORM);
   const [thumbnailFile, setThumbnailFile] = useState(null);
   const [existingThumbnailUrl, setExistingThumbnailUrl] = useState(null);
+  const [introVideoSource, setIntroVideoSource] = useState("LINK");
+  const [introVideoFile, setIntroVideoFile] = useState(null);
+  const [existingIntroVideoFileUrl, setExistingIntroVideoFileUrl] = useState(null);
   const [selectedTagIds, setSelectedTagIds] = useState([]);
   const [selectedInstructorIds, setSelectedInstructorIds] = useState([]);
   const [leadInstructorIds, setLeadInstructorIds] = useState([]);
@@ -143,6 +156,9 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
     setForm(INITIAL_FORM);
     setThumbnailFile(null);
     setExistingThumbnailUrl(null);
+    setIntroVideoSource("LINK");
+    setIntroVideoFile(null);
+    setExistingIntroVideoFileUrl(null);
     setSelectedTagIds([]);
     setSelectedInstructorIds([]);
     setLeadInstructorIds([]);
@@ -167,6 +183,12 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
       amount: String(detail.amount ?? 0),
     });
     setExistingThumbnailUrl(detail.thumbnail || null);
+    // A course carries one of the two, so what it already holds decides which
+    // box opens — an uploaded introduction must not land on a link field that
+    // reads as empty.
+    setExistingIntroVideoFileUrl(detail.intro_video_file || null);
+    setIntroVideoFile(null);
+    setIntroVideoSource(detail.intro_video_file ? "UPLOAD" : "LINK");
     setLearningOutcomes(detail.learning_outcomes || []);
     setSelectedTagIds((detail.tags || []).map((tag) => tag.id));
     setSelectedInstructorIds((detail.instructors || []).map((instructor) => instructor.id));
@@ -214,12 +236,33 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
   // showing a value that would silently be dropped on save.
   const handleDeliveryModeChange = (event) => {
     const delivery_mode = event.target.value;
+    const keepsVideo = usesIntroVideo(delivery_mode);
     setForm((prev) => ({
       ...prev,
       delivery_mode,
-      intro_video_url: usesIntroVideo(delivery_mode) ? prev.intro_video_url : "",
+      intro_video_url: keepsVideo ? prev.intro_video_url : "",
     }));
-    setFieldErrors((prev) => ({ ...prev, delivery_mode: null, intro_video_url: null }));
+    if (!keepsVideo) setIntroVideoFile(null);
+    setFieldErrors((prev) => ({
+      ...prev,
+      delivery_mode: null,
+      intro_video_url: null,
+      intro_video_file: null,
+    }));
+  };
+
+  // Switching between the two empties the one being left behind, so what the
+  // form shows is what will be saved: the server keeps only one of the pair.
+  const handleIntroVideoSourceChange = (source) => {
+    setIntroVideoSource(source);
+    setIntroVideoFile(null);
+    setForm((prev) => ({ ...prev, intro_video_url: "" }));
+    setFieldErrors((prev) => ({ ...prev, intro_video_url: null, intro_video_file: null }));
+  };
+
+  const handleIntroVideoFileChange = (event) => {
+    setIntroVideoFile(event.target.files?.[0] || null);
+    setFieldErrors((prev) => ({ ...prev, intro_video_url: null, intro_video_file: null }));
   };
 
   // Paste a whole <iframe> and we keep the link out of it, exactly as the
@@ -231,6 +274,13 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
   };
 
   const introVideo = introVideoCopy(form.delivery_mode);
+  const isUploadingIntroVideo = introVideoSource === "UPLOAD";
+  // The server reports both halves of one decision under either key, so the
+  // message is shown against whichever box the admin is actually using.
+  const introVideoError = fieldErrors.intro_video_url || fieldErrors.intro_video_file;
+  const hasIntroVideo = isUploadingIntroVideo
+    ? Boolean(introVideoFile || existingIntroVideoFileUrl)
+    : Boolean(form.intro_video_url.trim());
 
   const categoryOptions = categories.map((category) => ({ value: category.id, label: category.name }));
   const tagOptions = tags.map((tag) => ({ value: tag.id, label: tag.name }));
@@ -303,16 +353,17 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
     // a draft may be written before that video exists.
     const introVideoUrl = form.intro_video_url.trim();
     if (usesIntroVideo(form.delivery_mode)) {
-      if (isIframeEmbedCode(introVideoUrl)) {
+      if (!isUploadingIntroVideo && isIframeEmbedCode(introVideoUrl)) {
         errors.intro_video_url =
           "Couldn't read a video link from that embed code. Please check it and try again.";
       } else if (
         form.delivery_mode === DELIVERY_MODES.TEACHER_LED &&
         form.status === "PUBLISHED" &&
-        !introVideoUrl
+        !hasIntroVideo
       ) {
-        errors.intro_video_url =
-          "A teacher-led course needs its teacher video before it can be published. Add the video, or save the course as a draft.";
+        const key = isUploadingIntroVideo ? "intro_video_file" : "intro_video_url";
+        errors[key] =
+          "A teacher-led course needs its teacher video before it can be published. Upload the video or paste its link, or save the course as a draft.";
       }
     }
 
@@ -330,11 +381,17 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
     formData.append("status", form.status);
     formData.append("difficulty", form.difficulty);
     formData.append("delivery_mode", form.delivery_mode);
-    // Always sent (even empty) so changing the course type can clear it.
+    // Always sent (even empty) so changing the course type — or moving to an
+    // upload — can clear it. The file is sent only when one was actually
+    // picked: an empty upload box means "keep what is already there", never
+    // "delete it", which is how the thumbnail field above behaves too.
     formData.append(
       "intro_video_url",
-      usesIntroVideo(form.delivery_mode) ? introVideoUrl : "",
+      usesIntroVideo(form.delivery_mode) && !isUploadingIntroVideo ? introVideoUrl : "",
     );
+    if (usesIntroVideo(form.delivery_mode) && isUploadingIntroVideo && introVideoFile) {
+      formData.append("intro_video_file", introVideoFile);
+    }
     formData.append("duration_minutes", String(durationMinutes));
     formData.append("amount", String(amount));
     selectedTagIds.forEach((tagId) => formData.append("tags", tagId));
@@ -356,6 +413,16 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
     try {
       const response = isEditMode ? await updateCourse(course.id, formData) : await createCourse(formData);
       toastSuccess(response?.message || `Course ${isEditMode ? "updated" : "created"} successfully.`);
+      // The detail this form was filled from is now out of date, and the
+      // client holds it for `staleTime` (a minute) — so reopening the modal
+      // inside that window would paint the course as it was *before* this
+      // save. It is dropped rather than invalidated because the form's shape
+      // is decided by the data (an uploaded video opens a different box than
+      // a linked one), and a stale first paint would put the admin in the
+      // wrong one and show a link they had just replaced.
+      if (isEditMode) {
+        queryClient.removeQueries({ queryKey: ["course", course.id] });
+      }
       onSaved?.();
       handleClose();
     } catch (error) {
@@ -522,19 +589,69 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
         {introVideo && (
           <div>
             <label className={LABEL_CLASS}>{introVideo.label}</label>
-            <input
-              type="text"
-              value={form.intro_video_url}
-              onChange={handleIntroVideoChange}
-              disabled={isBusy}
-              placeholder={introVideo.placeholder}
-              className={FIELD_CLASS}
-              autoComplete="off"
-            />
-            <p className="mt-1.5 text-[11px] text-cn-p-ink-2">{introVideo.help}</p>
-            {fieldErrors.intro_video_url && (
-              <p className={ERROR_CLASS}>{fieldErrors.intro_video_url}</p>
+
+            <div className="mb-2.5 flex gap-2">
+              {INTRO_VIDEO_SOURCES.map((source) => (
+                <button
+                  key={source.value}
+                  type="button"
+                  onClick={() => handleIntroVideoSourceChange(source.value)}
+                  disabled={isBusy}
+                  className={`flex-1 cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    introVideoSource === source.value
+                      ? "border-cn-p-accent bg-cn-p-accent text-white"
+                      : "border-cn-p-line bg-cn-p-page text-cn-p-ink-2 hover:bg-cn-p-page"
+                  }`}
+                >
+                  <source.icon className="h-3.5 w-3.5" />
+                  {source.label}
+                </button>
+              ))}
+            </div>
+
+            {isUploadingIntroVideo ? (
+              <>
+                <input
+                  type="file"
+                  accept={INTRO_VIDEO_ACCEPT}
+                  onChange={handleIntroVideoFileChange}
+                  disabled={isBusy}
+                  className={FIELD_CLASS}
+                />
+                {!introVideoFile && existingIntroVideoFileUrl && (
+                  <p className="mt-2 text-[11px] text-cn-p-ink-2">
+                    Current video:{" "}
+                    <a
+                      href={existingIntroVideoFileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cn-p-accent underline"
+                    >
+                      view
+                    </a>{" "}
+                    — leave empty to keep it.
+                  </p>
+                )}
+                {introVideoFile && (
+                  <p className="mt-2 text-[11px] text-cn-p-ink-2">
+                    Selected: {introVideoFile.name}
+                  </p>
+                )}
+              </>
+            ) : (
+              <input
+                type="text"
+                value={form.intro_video_url}
+                onChange={handleIntroVideoChange}
+                disabled={isBusy}
+                placeholder={introVideo.placeholder}
+                className={FIELD_CLASS}
+                autoComplete="off"
+              />
             )}
+
+            <p className="mt-1.5 text-[11px] text-cn-p-ink-2">{introVideo.help}</p>
+            {introVideoError && <p className={ERROR_CLASS}>{introVideoError}</p>}
           </div>
         )}
 

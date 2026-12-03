@@ -489,7 +489,7 @@ class CourseListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         course = serializer.save()
         return success_response(
-            CourseDetailSerializer(course).data,
+            CourseDetailSerializer(course, context={"request": request}).data,
             message="Course created successfully",
             status_code=201,
         )
@@ -525,7 +525,8 @@ class CourseDetailView(generics.RetrieveUpdateDestroyAPIView):
         serializer.is_valid(raise_exception=True)
         course = serializer.save()
         return success_response(
-            CourseDetailSerializer(course).data, message="Course updated successfully"
+            CourseDetailSerializer(course, context={"request": request}).data,
+            message="Course updated successfully",
         )
 
     def destroy(self, request, *args, **kwargs):

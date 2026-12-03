@@ -17,6 +17,8 @@ import {
 import { getStudentEnrollments } from "@/services/studentCoursesService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { DELIVERY_MODE_OPTIONS } from "@/lib/courseDeliveryMode";
+import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 import Loader from "@/components/ui/Loader";
 import PortalCard, { PortalBar, PortalStat } from "../shell/PortalCard";
 import {
@@ -43,6 +45,21 @@ const FILTERS = [
 
 function progressOf(enrollment) {
   return Math.round(Number(enrollment?.completion_percentage) || 0);
+}
+
+// The format rail is built from the modes a student's own library actually
+// contains, and hidden when they all share one — a filter that can only ever
+// return everything is a control that does nothing. (`public/filters/`'s rule.)
+function formatOptionsFor(enrollments) {
+  const present = new Set(
+    enrollments.map((item) => item.course?.delivery_mode).filter(Boolean),
+  );
+  const modes = DELIVERY_MODE_OPTIONS.filter((option) => present.has(option.value));
+  if (modes.length < 2) return [];
+  return [
+    { value: "all", label: "All formats" },
+    ...modes.map((option) => ({ value: option.value, label: option.label })),
+  ];
 }
 
 function matchesFilter(enrollment, filter) {
@@ -80,8 +97,11 @@ function CourseCard({ enrollment, onOpen }) {
       onClick={onOpen}
       className="flex w-full cursor-pointer flex-col gap-3.5 rounded-cn-p border border-cn-p-line bg-cn-p-card p-5 text-left transition-[border-color,box-shadow] duration-150 hover:border-cn-p-accent-soft hover:shadow-[0_8px_24px_-18px_rgba(36,80,230,0.6)]"
     >
-      <div className="flex items-center justify-between gap-3">
-        <PortalPill tone="blue">{course.code || "Course"}</PortalPill>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex flex-wrap items-center gap-2">
+          <PortalPill tone="blue">{course.code || "Course"}</PortalPill>
+          <DeliveryModeBadge mode={course.delivery_mode} tone="cobalt" />
+        </span>
         {isComplete ? (
           <PortalPill tone="ok">Completed</PortalPill>
         ) : percent > 0 ? (
@@ -127,6 +147,7 @@ export default function CoursesTab() {
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput, 300);
   const [filter, setFilter] = useState("all");
+  const [format, setFormat] = useState("all");
 
   function openCourse(courseId) {
     const params = new URLSearchParams(searchParams.toString());
@@ -166,9 +187,15 @@ export default function CoursesTab() {
       const haystack = `${course.title || ""} ${course.code || ""} ${
         course.category?.name || ""
       }`.toLowerCase();
-      return (!query || haystack.includes(query)) && matchesFilter(enrollment, filter);
+      return (
+        (!query || haystack.includes(query)) &&
+        matchesFilter(enrollment, filter) &&
+        (format === "all" || course.delivery_mode === format)
+      );
     });
-  }, [enrollments, debouncedSearch, filter]);
+  }, [enrollments, debouncedSearch, filter, format]);
+
+  const formatOptions = useMemo(() => formatOptionsFor(enrollments), [enrollments]);
 
   const averageProgress = useMemo(() => {
     if (enrollments.length === 0) return 0;
@@ -314,6 +341,14 @@ export default function CoursesTab() {
             onChange={setFilter}
             ariaLabel="Filter courses by progress"
           />
+          {formatOptions.length > 0 && (
+            <PortalSegmented
+              options={formatOptions}
+              value={format}
+              onChange={setFormat}
+              ariaLabel="Filter courses by format"
+            />
+          )}
           <span className="ml-auto text-[13px] text-cn-p-ink-2">
             {filtered.length} course{filtered.length === 1 ? "" : "s"}
           </span>
