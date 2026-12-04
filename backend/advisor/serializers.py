@@ -1,6 +1,9 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from messaging.models import Conversation
+from messaging.serializers import LastMessageSerializer, ParticipantSerializer
+
 from .meetings import (
     BOOKING_HORIZON_DAYS,
     SLOT_MINUTES,
@@ -47,6 +50,34 @@ def _display_name(user):
     return full or user.username or user.email
 
 
+# The three things an advisor's card shows that do not live on the account
+# itself. Read in one place because two serializers now print them — the
+# student's picker and the admin's roster — and a headline that said one
+# thing on one screen and another on the other would be a drift nobody
+# notices until a client does.
+
+
+def _headline(user):
+    profile = getattr(user, "instructor_profile", None)
+    return getattr(profile, "headline", "") or ""
+
+
+def _skills(user):
+    """The advisor's category chips, capped the way the card renders them."""
+    profile = getattr(user, "instructor_profile", None)
+    skills = getattr(profile, "skills", None) or []
+    return [str(skill) for skill in skills][:6]
+
+
+def _avatar_url(user, request=None):
+    profile = getattr(user, "profile", None)
+    avatar = getattr(profile, "avatar", None)
+    if not avatar:
+        return None
+    url = avatar.url
+    return request.build_absolute_uri(url) if request else url
+
+
 class AdvisorSummarySerializer(serializers.Serializer):
     """One human advisor, as the picker shows them.
 
@@ -66,22 +97,13 @@ class AdvisorSummarySerializer(serializers.Serializer):
         return _display_name(user)
 
     def get_headline(self, user):
-        profile = getattr(user, "instructor_profile", None)
-        return getattr(profile, "headline", "") or ""
+        return _headline(user)
 
     def get_skills(self, user):
-        profile = getattr(user, "instructor_profile", None)
-        skills = getattr(profile, "skills", None) or []
-        return [str(skill) for skill in skills][:6]
+        return _skills(user)
 
     def get_avatar(self, user):
-        profile = getattr(user, "profile", None)
-        avatar = getattr(profile, "avatar", None)
-        if not avatar:
-            return None
-        request = self.context.get("request")
-        url = avatar.url
-        return request.build_absolute_uri(url) if request else url
+        return _avatar_url(user, self.context.get("request"))
 
     def get_accepts_meetings(self, user):
         """Whether this advisor has any bookable slot at all.
@@ -379,3 +401,174 @@ class AdvisorInquiryStatusSerializer(serializers.Serializer):
     """
 
     status = serializers.ChoiceField(choices=AdvisorInquiry.Status.choices)
+
+
+# ---------------------------------------------------------------------------
+# Admin → Advisors
+# ---------------------------------------------------------------------------
+#
+# Read-only, all of it. The admin's write surface for an advisor is the
+# `is_advisor` flag on their account in Admin → Teachers; nothing on these
+# screens edits a question somebody really sent or a meeting somebody is
+# expecting to attend.
+
+
+class AdminAdvisorSerializer(serializers.Serializer):
+    """One advisor, as the admin roster lists them.
+
+    Carries what the student's picker shows (`AdvisorSummarySerializer`) plus
+    the two things only an admin needs: the account's own state, and how much
+    is waiting on this person. The counts are read off the annotations
+    `meetings.admin_advisor_queryset` adds rather than recounted here — a
+    serializer that queried per row would issue six queries per advisor.
+
+    `accepts_meetings` is deliberately absent, although the picker has it:
+    answering it runs the whole slot calculation per advisor, and
+    `availability_window_count` says the same thing for a roster at a glance.
+    """
+
+    id = serializers.IntegerField()
+    name = serializers.SerializerMethodField()
+    email = serializers.EmailField()
+    headline = serializers.SerializerMethodField()
+    skills = serializers.SerializerMethodField()
+    avatar = serializers.SerializerMethodField()
+    account_status = serializers.CharField()
+    date_joined = serializers.DateTimeField()
+
+    inquiry_count = serializers.IntegerField(read_only=True, default=0)
+    new_inquiry_count = serializers.IntegerField(read_only=True, default=0)
+    last_inquiry_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    meeting_count = serializers.IntegerField(read_only=True, default=0)
+    pending_meeting_count = serializers.IntegerField(read_only=True, default=0)
+    upcoming_meeting_count = serializers.IntegerField(read_only=True, default=0)
+    availability_window_count = serializers.IntegerField(read_only=True, default=0)
+
+    def get_name(self, user):
+        return _display_name(user)
+
+    def get_headline(self, user):
+        return _headline(user)
+
+    def get_skills(self, user):
+        return _skills(user)
+
+    def get_avatar(self, user):
+        return _avatar_url(user, self.context.get("request"))
+
+
+class AdminMeetingParticipantSerializer(MeetingParticipantSerializer):
+    """The other party, as an admin reads them.
+
+    Adds the address the picker's version withholds: a student's email is
+    something an admin already reads on every other screen in their portal,
+    and it is how they reach somebody about a meeting that went wrong.
+    """
+
+    email = serializers.EmailField()
+
+
+class AdminAdvisorMeetingSerializer(serializers.ModelSerializer):
+    """One meeting on one advisor's calendar, for an admin.
+
+    Shaped like `AdvisorMeetingSerializer` so one set of labels serves both,
+    minus the two fields that only mean something to a participant:
+    `can_join` (an admin is not a party and will never be let in) and
+    `viewer_role` (neither side). `channel_name` is absent here for the same
+    reason it is absent there — a channel is joinable by anybody holding a
+    token for it, and an admin has no business holding one.
+    """
+
+    student = AdminMeetingParticipantSerializer(read_only=True)
+    state = serializers.SerializerMethodField()
+    ends_at = serializers.SerializerMethodField()
+    cancelled_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AdvisorMeeting
+        fields = [
+            "id",
+            "student",
+            "topic",
+            "details",
+            "scheduled_at",
+            "duration_minutes",
+            "ends_at",
+            "status",
+            "state",
+            "response_note",
+            "responded_at",
+            "cancelled_at",
+            "cancelled_by_name",
+            "student_joined_at",
+            "advisor_joined_at",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_state(self, meeting):
+        return live_state(meeting)
+
+    def get_ends_at(self, meeting):
+        return meeting_window(meeting)[2]
+
+    def get_cancelled_by_name(self, meeting):
+        if not meeting.cancelled_by_id:
+            return None
+        return _display_name(meeting.cancelled_by)
+
+
+class AdminAdvisorConversationSerializer(serializers.ModelSerializer):
+    """One Q&A thread between this advisor and a signed-in student.
+
+    The student half is rendered by `messaging`'s own `ParticipantSerializer`
+    and the preview by its `LastMessageSerializer`, imported rather than
+    restated: this is the same row the advisor reads in their portal, and two
+    descriptions of one conversation would drift the first time either was
+    edited.
+
+    It is **not** `messaging.ConversationSerializer`, and the difference is the
+    whole reason this exists. That one answers "what does this conversation
+    look like to one of its two participants": `other_participant` is resolved
+    against `request.user`, and `unread_count` means "unread by me". An admin
+    is neither participant, so both answers would be wrong here — the first
+    would name whichever party happens to sit in `participant_one`, and the
+    second would count every message in the thread.
+    """
+
+    student = serializers.SerializerMethodField()
+    last_message = serializers.SerializerMethodField()
+    message_count = serializers.IntegerField(read_only=True, default=0)
+    awaiting_advisor_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = Conversation
+        fields = [
+            "id",
+            "conversation_type",
+            "student",
+            "last_message",
+            "last_message_at",
+            "message_count",
+            "awaiting_advisor_count",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def _advisor(self):
+        """The advisor whose screen this is, handed in by the view.
+
+        Required rather than inferred: it is what makes "the other
+        participant" mean the student, see the class docstring.
+        """
+        return self.context["advisor"]
+
+    def get_student(self, conversation):
+        student = conversation.other_participant(self._advisor())
+        return ParticipantSerializer(student, context=self.context).data
+
+    def get_last_message(self, conversation):
+        last_message = conversation.messages.order_by("-created_at").first()
+        if last_message is None:
+            return None
+        return LastMessageSerializer(last_message, context=self.context).data

@@ -2,13 +2,14 @@
 
 import { useRef } from "react";
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowDown, ArrowRight, Minus, Plus } from "lucide-react";
 import { FAQ_CATEGORIES } from "@/constants/faq";
 import { USER_GUIDES } from "@/constants/userGuides";
 import { ROUTES } from "@/constants/routes";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import ContactAdvisorEntry from "./ContactAdvisorEntry";
+import GetStartedSteps from "./GetStartedSteps";
 
 // The FAQ: every question on the page at once, grouped under its category,
 // with each category heading held beside its own questions.
@@ -29,22 +30,49 @@ export default function Faq() {
     >
       {/* The design's `.banner.solo`: the title on the left over seven
           columns, the lead on the right over five, baselines aligned. */}
-      <header className="cn-banner relative isolate overflow-hidden bg-cn-paper-2 py-24">
+      <header className="cn-banner relative isolate overflow-hidden bg-cn-paper-2 pt-24 pb-32">
+        {/* The diagonal the reference page cuts between its bands: the paper
+            below rises into the banner from the left. Decorative only, so it
+            is hidden from assistive tech and sits under the content, which
+            the extra bottom padding keeps clear of it. */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[72px] bg-cn-paper [clip-path:polygon(0_0,100%_100%,0_100%)] md:h-[104px]"
+        />
         <div className="cn-container grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end">
           <h1 className="cn-enter text-cn-display-s font-extrabold tracking-[-0.035em] text-cn-ink">
             Questions, answered.
           </h1>
-          <p
-            className="cn-enter max-w-[40ch] text-cn-lg leading-[1.5] text-cn-ink-2"
+          <div
+            className="cn-enter grid gap-4"
             style={{ "--cn-delay": "90ms" }}
           >
-            Curriculum, admissions, school licensing, the portal and billing.
-            The questions families and schools ask most.
-          </p>
+            <p className="max-w-[40ch] text-cn-lg leading-[1.5] text-cn-ink-2">
+              How to sign up, and the questions families and schools ask most —
+              curriculum, admissions, school licensing, the portal and billing.
+            </p>
+            {/* Straight to the steps, for the reader who came to join rather
+                than to read. The questions are the rest of the page. */}
+            <a
+              id="link-faq-hero-get-started"
+              href="#faq-get-started"
+              className="inline-flex w-fit items-center gap-2 text-cn-base font-semibold text-cn-accent no-underline transition-colors duration-150 ease-cn-out hover:text-cn-accent-3"
+            >
+              <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-cn-paper-3">
+                <ArrowDown aria-hidden="true" className="h-4 w-4" />
+              </span>
+              How to get started
+            </a>
+          </div>
         </div>
       </header>
 
-      <section id="faq-categories" className="cn-section">
+      {/* Signing up comes before the questions, because that is the order a
+          first-time visitor needs them in: the page says how to join, then
+          answers what they want to know before they do. */}
+      <GetStartedSteps />
+
+      <section id="faq-categories" className="cn-section scroll-mt-24">
         <div className="cn-container">
           {FAQ_CATEGORIES.map((category) => (
             <div
@@ -61,12 +89,23 @@ export default function Faq() {
                 {category.items.map((item) => (
                   <details
                     key={item.question}
-                    className="group mb-3 rounded-cn border border-cn-rule bg-white transition-shadow duration-200 ease-cn-out open:border-cn-paper-4 open:shadow-cn-2"
+                    className="group mb-4 rounded-cn border border-cn-rule bg-white shadow-[0_12px_28px_-18px_rgba(36,80,230,0.45)] transition-shadow duration-200 ease-cn-out open:border-cn-paper-4 open:shadow-[0_16px_36px_-18px_rgba(36,80,230,0.55)]"
                   >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-6 p-6 text-cn-lg leading-[1.55] font-semibold [&::-webkit-details-marker]:hidden">
                       {item.question}
-                      <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-cn-paper-3 text-cn-accent transition-transform duration-200 ease-cn-out group-open:rotate-45">
-                        <Plus aria-hidden="true" className="h-4 w-4" />
+                      {/* A filled marker that becomes a minus when the answer
+                          is open, as the reference page's does — the two
+                          glyphs share one grid cell so the circle never
+                          resizes between them. */}
+                      <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-cn-accent text-white shadow-[0_4px_10px_-4px_rgba(36,80,230,0.8)]">
+                        <Plus
+                          aria-hidden="true"
+                          className="col-start-1 row-start-1 h-4 w-4 group-open:hidden"
+                        />
+                        <Minus
+                          aria-hidden="true"
+                          className="col-start-1 row-start-1 hidden h-4 w-4 group-open:block"
+                        />
                       </span>
                     </summary>
                     <p className="max-w-[65ch] px-6 pb-6 text-cn-ink-2">
@@ -77,10 +116,40 @@ export default function Faq() {
               </div>
             </div>
           ))}
+
+          {/* The reference page's closer: the two things left to do, in one
+              line each, where the reader runs out of questions. */}
+          <div
+            data-cn-reveal
+            className="cn-reveal grid gap-2 border-t border-cn-rule pt-16 text-cn-lg leading-[1.55] text-cn-ink"
+          >
+            <p>
+              More questions?{" "}
+              <a
+                id="link-faq-closer-guides"
+                href="#faq-guides"
+                className="font-semibold text-cn-accent no-underline transition-colors duration-150 ease-cn-out hover:text-cn-accent-3"
+              >
+                Read the step-by-step guides
+              </a>
+              .
+            </p>
+            <p>
+              Ready to start?{" "}
+              <Link
+                id="link-faq-closer-signup"
+                href={ROUTES.SIGNUP}
+                className="font-semibold text-cn-accent no-underline transition-colors duration-150 ease-cn-out hover:text-cn-accent-3"
+              >
+                Create your account
+              </Link>
+              .
+            </p>
+          </div>
         </div>
       </section>
 
-      <section id="faq-guides" className="cn-section">
+      <section id="faq-guides" className="cn-section scroll-mt-24">
         <div className="cn-container">
           <CobaltSectionHead
             headingId="faq-guides-heading"

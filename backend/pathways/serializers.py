@@ -1,4 +1,5 @@
 import json
+import os
 
 from django.http import QueryDict
 from django.db import transaction
@@ -8,6 +9,7 @@ from common.image import build_absolute_image_url
 from common.models import Status
 from common.ordering import get_next_order
 from courses.models import Course
+from courses.serializers import INTRO_VIDEO_EXTENSIONS, INTRO_VIDEO_MAX_SIZE_MB
 
 from .models import Audience, Pathway, PathwayBundleRule, PathwayCourse, PathwayEnrollment
 from .services import (
@@ -127,6 +129,10 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
     courses = serializers.SerializerMethodField()
     tiers = serializers.SerializerMethodField()
     course_count = serializers.IntegerField(source="pathway_courses.count", read_only=True)
+    # An uploaded introduction travels as a URL the player can open, never as
+    # a storage path — the same shape `CourseDetailSerializer.intro_video_file`
+    # has, so the pathway page treats it exactly as a course page does.
+    intro_video_file = serializers.SerializerMethodField()
 
     class Meta:
         model = Pathway
@@ -144,6 +150,8 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
             "prerequisites",
             "difficulty",
             "duration_weeks",
+            "intro_video_url",
+            "intro_video_file",
             "tiers",
             "audiences",
             "course_count",
@@ -156,6 +164,9 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
 
     def get_tiers(self, obj):
         return serialize_pathway_tiers(obj)
+
+    def get_intro_video_file(self, obj):
+        return build_absolute_image_url(self.context.get("request"), obj.intro_video_file)
 
     def get_courses(self, obj):
         pathway_courses = obj.pathway_courses.select_related("course").order_by("order")
@@ -195,6 +206,8 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
             "prerequisites",
             "difficulty",
             "duration_weeks",
+            "intro_video_url",
+            "intro_video_file",
             "audience_slugs",
         ]
         read_only_fields = ["id"]
@@ -204,10 +217,29 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
         # too (same tolerance as CourseWriteSerializer) so the bullet lists can
         # arrive as JSON-encoded strings rather than only as real lists.
         if isinstance(data, QueryDict):
+            # `audience_slugs` is many-valued, so it keeps every value it was
+            # sent with. A form clearing the last audience has to be able to
+            # say so, and a multipart body cannot carry an empty list — an
+            # absent key means "leave them alone" (which is what the form does
+            # when the audience picker failed to load). So a single empty
+            # string is how "no audiences" is spelled, and it is filtered back
+            # out to the empty list the serializer wants.
             data = {
-                key: data.getlist(key) if key == "audience_slugs" else data.getlist(key)[-1]
+                key: (
+                    [value for value in data.getlist(key) if value != ""]
+                    if key == "audience_slugs"
+                    else data.getlist(key)[-1]
+                )
                 for key in data
             }
+
+        # A multipart form that leaves the upload box empty sends an empty
+        # string, which a FileField reads as "that is not a file" rather than
+        # as "I sent nothing". Dropping it keeps an edit that only changes the
+        # name from clearing a video that was already uploaded — the same
+        # tolerance `CourseWriteSerializer.to_internal_value` has.
+        if isinstance(data, dict) and data.get("intro_video_file") in ("", None):
+            data.pop("intro_video_file", None)
 
         for field in BULLET_LIST_FIELDS:
             value = data.get(field)
@@ -227,6 +259,69 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
 
     def validate_prerequisites(self, value):
         return clean_bullet_list(value, "Prerequisites")
+
+    def validate_intro_video_file(self, value):
+        """The uploaded introduction, judged exactly as a course's is."""
+        if not value:
+            return value
+        if value.size > INTRO_VIDEO_MAX_SIZE_MB * 1024 * 1024:
+            raise serializers.ValidationError(
+                f"Video size must not exceed {INTRO_VIDEO_MAX_SIZE_MB}MB."
+            )
+        extension = os.path.splitext(value.name)[1].lower()
+        if extension not in INTRO_VIDEO_EXTENSIONS:
+            raise serializers.ValidationError(
+                "Unsupported video type. Allowed types: "
+                f"{', '.join(INTRO_VIDEO_EXTENSIONS)}."
+            )
+        return value
+
+    def validate(self, attrs):
+        """Keeps a pathway's introduction to one video.
+
+        It may arrive two ways — a link (`intro_video_url`) or an upload
+        (`intro_video_file`) — and a pathway carries **one**, so the rules are
+        the ones a course and a video lesson already follow: a single request
+        may not send both, and whichever one it does send replaces the other
+        rather than sitting beside it. Left alone, a link saved over an earlier
+        upload would never play, because the player prefers the file.
+
+        Values are read through to the instance when a PATCH leaves them out,
+        so an edit touching only the name is judged against what the pathway
+        actually is rather than against an empty payload.
+        """
+        attrs = super().validate(attrs)
+
+        def current(field, default=None):
+            if field in attrs:
+                return attrs[field]
+            return getattr(self.instance, field, default)
+
+        url_sent = "intro_video_url" in attrs
+        file_sent = "intro_video_file" in attrs
+        intro_video_url = (current("intro_video_url", "") or "").strip()
+        intro_video_file = current("intro_video_file", None)
+
+        if url_sent and intro_video_url and file_sent and intro_video_file:
+            raise serializers.ValidationError(
+                {
+                    "intro_video_url": (
+                        "Provide either a video link or an uploaded video file, "
+                        "not both."
+                    )
+                }
+            )
+        if file_sent and intro_video_file:
+            intro_video_url = ""
+        elif url_sent and intro_video_url:
+            intro_video_file = None
+
+        # Only written back when this request actually spoke about the video,
+        # so a PATCH that never mentions it leaves both columns untouched.
+        if url_sent or file_sent:
+            attrs["intro_video_url"] = intro_video_url
+            attrs["intro_video_file"] = intro_video_file or None
+        return attrs
 
     def validate_name(self, value):
         queryset = Pathway.objects.filter(name__iexact=value, is_custom=False)

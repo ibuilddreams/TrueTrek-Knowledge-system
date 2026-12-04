@@ -1,6 +1,12 @@
 from django.urls import path
 
 from .views import (
+    AdminAdvisorConversationMessagesView,
+    AdminAdvisorConversationsView,
+    AdminAdvisorDetailView,
+    AdminAdvisorInquiriesView,
+    AdminAdvisorListView,
+    AdminAdvisorMeetingsView,
     AdvisorAvailabilityView,
     AdvisorChatView,
     AdvisorInquiryCreateView,
@@ -55,4 +61,37 @@ urlpatterns = [
     ),
     # The advisor's own weekly pattern.
     path("availability/", AdvisorAvailabilityView.as_view(), name="advisor-availability"),
+    # Admin → Advisors. Read-only, and the only routes here that name an
+    # advisor in the path because the caller is somebody else; everything
+    # above either scopes to `request.user` or is a student's own booking.
+    path("admin/advisors/", AdminAdvisorListView.as_view(), name="admin-advisor-list"),
+    path(
+        "admin/advisors/<int:advisor_id>/",
+        AdminAdvisorDetailView.as_view(),
+        name="admin-advisor-detail",
+    ),
+    path(
+        "admin/advisors/<int:advisor_id>/inquiries/",
+        AdminAdvisorInquiriesView.as_view(),
+        name="admin-advisor-inquiries",
+    ),
+    path(
+        "admin/advisors/<int:advisor_id>/meetings/",
+        AdminAdvisorMeetingsView.as_view(),
+        name="admin-advisor-meetings",
+    ),
+    # The advisor's Q&A threads with signed-in students. Served from here
+    # rather than from `messaging`'s own routes because those are scoped to
+    # the caller's own conversations — this names somebody else's, which only
+    # an admin may ask for.
+    path(
+        "admin/advisors/<int:advisor_id>/conversations/",
+        AdminAdvisorConversationsView.as_view(),
+        name="admin-advisor-conversations",
+    ),
+    path(
+        "admin/advisors/<int:advisor_id>/conversations/<int:conversation_id>/messages/",
+        AdminAdvisorConversationMessagesView.as_view(),
+        name="admin-advisor-conversation-messages",
+    ),
 ]

@@ -1,7 +1,14 @@
+import shutil
+import tempfile
+
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
+
+from django.conf import settings
 
 from common.models import Status
 from courses.models import Category, Course, CourseInstructor
@@ -684,3 +691,167 @@ class CustomPathwayTests(PathwayTestCase):
             reverse("pathway-checkout"), {"pathway_ids": [self.pathway.id]}, format="json"
         )
         self.assertEqual(len(response.data["data"]["enrolled_pathways"]), 1)
+
+
+# Saving a FileField writes to the real MEDIA_ROOT unless it is redirected,
+# so these tests would otherwise drop fixture files into the developer's own
+# media directory and leave them there.
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="pathway-intro-video-tests-"))
+class PathwayIntroVideoTests(PathwayTestCase):
+    """The one video introducing a bundle (Dec 2026).
+
+    Shaped exactly like a course's — a link or an upload, never both — but
+    deliberately **public**, because a pathway's page is its sales page and the
+    video is part of deciding to buy rather than something bought.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(user=self.admin)
+        self.detail_url = reverse("pathway-detail", kwargs={"pk": self.pathway.pk})
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(settings.MEDIA_ROOT, ignore_errors=True)
+        super().tearDownClass()
+
+    @staticmethod
+    def _upload(name="intro.mp4"):
+        return SimpleUploadedFile(name, b"not really a video", content_type="video/mp4")
+
+    def test_admin_can_save_a_link(self):
+        response = self.client.patch(
+            self.detail_url, {"intro_video_url": "https://www.youtube.com/watch?v=abc123"}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertEqual(
+            self.pathway.intro_video_url, "https://www.youtube.com/watch?v=abc123"
+        )
+
+    def test_admin_can_upload_a_file(self):
+        response = self.client.patch(
+            self.detail_url, {"intro_video_file": self._upload()}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertTrue(self.pathway.intro_video_file)
+
+    def test_sending_both_a_link_and_an_upload_is_refused(self):
+        response = self.client.patch(
+            self.detail_url,
+            {
+                "intro_video_url": "https://www.youtube.com/watch?v=abc123",
+                "intro_video_file": self._upload(),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("intro_video_url", response.data["data"])
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.intro_video_url, "")
+        self.assertFalse(self.pathway.intro_video_file)
+
+    def test_an_upload_replaces_a_saved_link(self):
+        """The player prefers the file, so a link left beside it would never
+        play — the pair is kept to one."""
+        self.pathway.intro_video_url = "https://www.youtube.com/watch?v=abc123"
+        self.pathway.save(update_fields=["intro_video_url"])
+
+        response = self.client.patch(
+            self.detail_url, {"intro_video_file": self._upload()}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.intro_video_url, "")
+        self.assertTrue(self.pathway.intro_video_file)
+
+    def test_a_link_replaces_a_saved_upload(self):
+        self.pathway.intro_video_file.save(
+            "old.mp4", SimpleUploadedFile("old.mp4", b"old"), save=True
+        )
+
+        response = self.client.patch(
+            self.detail_url, {"intro_video_url": "https://vimeo.com/123"}
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.intro_video_url, "https://vimeo.com/123")
+        self.assertFalse(self.pathway.intro_video_file)
+
+    def test_an_edit_that_never_mentions_the_video_leaves_it_alone(self):
+        """The usual way a pathway is edited is a PATCH carrying only the
+        fields that changed, which must not wipe a video nobody touched."""
+        self.pathway.intro_video_url = "https://www.youtube.com/watch?v=abc123"
+        self.pathway.save(update_fields=["intro_video_url"])
+
+        response = self.client.patch(self.detail_url, {"summary": "A new blurb"})
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.summary, "A new blurb")
+        self.assertEqual(
+            self.pathway.intro_video_url, "https://www.youtube.com/watch?v=abc123"
+        )
+
+    def test_an_oversized_or_wrong_type_upload_is_refused(self):
+        response = self.client.patch(
+            self.detail_url,
+            {"intro_video_file": SimpleUploadedFile("notes.pdf", b"x", content_type="application/pdf")},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("intro_video_file", response.data["data"])
+
+    def test_a_visitor_sees_the_video_on_the_public_page(self):
+        """The one place this deliberately differs from a course, whose intro
+        video is paid content hidden from anonymous visitors."""
+        self.pathway.intro_video_url = "https://www.youtube.com/watch?v=abc123"
+        self.pathway.save(update_fields=["intro_video_url"])
+        self.client.force_authenticate(user=None)
+
+        response = self.client.get(
+            reverse("pathway-public-detail", kwargs={"pk": self.pathway.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data["data"]["intro_video_url"],
+            "https://www.youtube.com/watch?v=abc123",
+        )
+
+    def test_multipart_can_clear_every_audience(self):
+        """A multipart body cannot carry an empty list, so the form sends one
+        empty value; without the filter that reads it, removing the last
+        audience would silently do nothing."""
+        # get_or_create, not create: the audience rows ship in migrations, so
+        # this slug already exists in a freshly-migrated test database.
+        audience, _ = Audience.objects.get_or_create(
+            slug="parents", defaults={"name": "Parents", "order": 1}
+        )
+        self.pathway.audiences.add(audience)
+
+        response = self.client.patch(
+            self.detail_url, {"audience_slugs": ""}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.pathway.audiences.count(), 0)
+
+    def test_multipart_keeps_the_audiences_it_was_sent(self):
+        audience, _ = Audience.objects.get_or_create(
+            slug="parents", defaults={"name": "Parents", "order": 1}
+        )
+
+        response = self.client.patch(
+            self.detail_url, {"audience_slugs": ["parents"]}, format="multipart"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list(self.pathway.audiences.all()), [audience])

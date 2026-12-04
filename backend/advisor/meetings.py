@@ -685,3 +685,196 @@ def set_inquiry_status(inquiry, new_status):
 
     inquiry.save(update_fields=fields)
     return inquiry
+
+
+# ---------------------------------------------------------------------------
+# The admin's view of the roster
+# ---------------------------------------------------------------------------
+#
+# Admin → Advisors. Read-only throughout, the rule `quests`' submissions feed
+# and `wargamer`'s session feed already follow: an advisor's workload is
+# already being acted on by the advisor, and the one thing an admin changes
+# about them — the `is_advisor` flag itself — belongs where every other
+# account field is edited, in Admin → Teachers.
+#
+# `visible_meetings` above stays scoped by identity and is deliberately not
+# widened: it is the endpoint both portals share, and an advisor's diary is
+# not something every signed-in person may ask for. What is served here is a
+# distinct, admin-only read of one named advisor's own queue.
+
+
+def admin_advisor_queryset(now=None):
+    """Every teacher an admin has flagged as an advisor, with their workload.
+
+    Deliberately **not** `human_advisors()`. That queryset answers "who may a
+    student pick", so it drops anybody suspended or deactivated — which is
+    exactly the advisor an admin most needs to be able to open. This is the
+    roster as the person who maintains it sees it: the flag is what puts
+    somebody on the list and `account_status` is a column rather than a
+    filter.
+
+    The counts are annotated rather than counted per row, and every one of
+    them carries `distinct=True`: several counts over several joins multiply
+    each other's rows otherwise, which is the bug `teacher_onboarding`'s
+    evidence counts already hit.
+    """
+    from django.contrib.auth import get_user_model
+    from django.db.models import Count, Max, Q
+
+    from .models import AdvisorInquiry
+
+    now = now or timezone.now()
+    user_model = get_user_model()
+
+    return (
+        user_model.objects.filter(role=user_model.Roles.TEACHER, is_advisor=True)
+        .select_related("instructor_profile", "profile")
+        .annotate(
+            inquiry_count=Count("advisor_inquiries", distinct=True),
+            new_inquiry_count=Count(
+                "advisor_inquiries",
+                filter=Q(advisor_inquiries__status=AdvisorInquiry.Status.NEW),
+                distinct=True,
+            ),
+            last_inquiry_at=Max("advisor_inquiries__created_at"),
+            meeting_count=Count("advisor_meetings_as_advisor", distinct=True),
+            pending_meeting_count=Count(
+                "advisor_meetings_as_advisor",
+                filter=Q(
+                    advisor_meetings_as_advisor__status=AdvisorMeeting.Status.REQUESTED
+                ),
+                distinct=True,
+            ),
+            upcoming_meeting_count=Count(
+                "advisor_meetings_as_advisor",
+                filter=Q(
+                    advisor_meetings_as_advisor__status__in=AdvisorMeeting.BLOCKING_STATUSES,
+                    advisor_meetings_as_advisor__scheduled_at__gte=now,
+                ),
+                distinct=True,
+            ),
+            availability_window_count=Count(
+                "advisor_availability",
+                filter=Q(advisor_availability__is_active=True),
+                distinct=True,
+            ),
+        )
+        .order_by("first_name", "last_name", "id")
+    )
+
+
+def get_admin_advisor(advisor_id, now=None):
+    """One flagged advisor as an admin reads them, or None.
+
+    A teacher who was never flagged is None rather than an account with empty
+    counts beside it — the admin asked for an advisor, and answering with
+    somebody who is not one would put a page of zeroes under their name.
+    """
+    return admin_advisor_queryset(now=now).filter(pk=advisor_id).first()
+
+
+def meetings_for_advisor(advisor):
+    """One advisor's whole diary, soonest first.
+
+    Separate from `visible_meetings` because the question is different: that
+    one asks "what am I a party to", this one asks "what is on this person's
+    calendar", and only an admin may ask it.
+    """
+    return (
+        AdvisorMeeting.objects.filter(advisor=advisor)
+        .select_related("student", "advisor", "cancelled_by")
+        .order_by("-scheduled_at")
+    )
+
+
+def advisor_conversations(advisor):
+    """One advisor's Q&A threads with signed-in students, newest activity first.
+
+    These are `messaging.Conversation` rows of type ADVISOR, which is a
+    different thing from the `AdvisorInquiry` inbox beside it: an inquiry comes
+    from a visitor with no account and is answered by email, while this is a
+    thread between two accounts inside the portal. The advisor's own portal
+    shows them as its "Questions" tab; this is the same set, read by an admin.
+
+    `student` is resolved as "the participant who is not this advisor" rather
+    than through `Conversation.other_participant(request.user)` — the admin is
+    not a participant, so that method would hand back whichever of the two
+    happens to sit in `participant_one` and label a thread with the advisor's
+    own name half the time.
+
+    Both counts carry `distinct=True` for the reason the roster's do: two
+    aggregates over one join still multiply each other's rows without it.
+    `awaiting_advisor_count` is the figure that means something to an admin —
+    messages the student sent that the advisor has not opened — rather than
+    "unread by me", which for a non-participant is every message in the thread.
+    """
+    from django.db.models import Count, Q
+
+    from messaging.models import Conversation
+
+    return (
+        Conversation.objects.filter(
+            Q(participant_one=advisor) | Q(participant_two=advisor),
+            conversation_type=Conversation.ConversationType.ADVISOR,
+        )
+        .select_related(
+            "participant_one",
+            "participant_two",
+            "participant_one__profile",
+            "participant_two__profile",
+        )
+        .annotate(
+            message_count=Count("messages", distinct=True),
+            awaiting_advisor_count=Count(
+                "messages",
+                filter=Q(messages__is_read=False) & ~Q(messages__sender=advisor),
+                distinct=True,
+            ),
+        )
+        .order_by("-last_message_at", "-created_at")
+    )
+
+
+def get_advisor_conversation(advisor, conversation_id):
+    """One of this advisor's own threads, or None.
+
+    Scoped through `advisor_conversations` rather than fetched by id, so a
+    conversation belonging to somebody else — or a DIRECT thread, which is
+    ordinary messaging and none of this feature's business — is a 404 rather
+    than something an admin can reach by changing a number in the path.
+    """
+    return advisor_conversations(advisor).filter(pk=conversation_id).first()
+
+
+def conversation_messages(conversation):
+    """One thread, oldest first — the order it is read in.
+
+    `Message.Meta.ordering` is newest-first, which is what a chat client wants
+    so it can take the most recent page; this screen renders the whole thread
+    top to bottom, so it is ordered here instead of reversed in the browser.
+
+    Reading changes nothing: marking a conversation read is its own endpoint
+    (`messaging.ConversationReadView`), so an admin looking at a thread cannot
+    clear the advisor's unread badge out from under them.
+    """
+    return (
+        conversation.messages.select_related("sender", "course")
+        .prefetch_related("reactions")
+        .order_by("created_at", "id")
+    )
+
+
+def advisor_messaging_summary(advisor):
+    """How many student threads this advisor holds, and how many are waiting.
+
+    Answered for one named advisor rather than annotated onto the whole
+    roster: the thread counts hang off two more reverse relations
+    (`conversations_as_one`/`_two`), and adding them to
+    `admin_advisor_queryset` would put six joins under one row of a list that
+    does not show the figure.
+    """
+    rows = list(advisor_conversations(advisor).values_list("awaiting_advisor_count", flat=True))
+    return {
+        "conversation_count": len(rows),
+        "awaiting_advisor_count": sum(rows),
+    }

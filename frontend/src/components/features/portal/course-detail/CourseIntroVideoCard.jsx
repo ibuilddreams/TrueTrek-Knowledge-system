@@ -5,9 +5,10 @@ import { PortalKicker } from "../shell/PortalUI";
 import VideoLessonPlayer from "./VideoLessonPlayer";
 import { deliveryModeLabel, introVideoCopy } from "@/lib/courseDeliveryMode";
 
-// The one video a course carries above its modules — the teacher's own
-// lesson-zero on a teacher-led course, the "what's inside this course"
-// explainer on a read-and-watch one. Either may have been linked
+// The one video a course carries above its modules — the course's own
+// introduction on a self-paced course, the teacher's lesson-zero on a
+// teacher-led one, the "what's inside this course" explainer on a
+// read-and-watch one. Any of them may have been linked
 // (`Course.intro_video_url`) or uploaded (`Course.intro_video_file`); the
 // server keeps only one of the pair, so the heading is what tells a student
 // which *kind* of video they are looking at, and it comes from
@@ -17,9 +18,9 @@ import { deliveryModeLabel, introVideoCopy } from "@/lib/courseDeliveryMode";
 // uses, so a YouTube/Vimeo link, an uploaded file URL and a pasted embed all
 // behave exactly as they do inside a lesson.
 //
-// There is deliberately no "mark as watched": a self-paced course's progress
-// is counted from lessons, and inventing a second kind of completion here
-// would make the ring on the right disagree with the lessons underneath it.
+// There is deliberately no "mark as watched": a course's progress is counted
+// from its lessons, and inventing a second kind of completion here would make
+// the ring on the right disagree with the lessons underneath it.
 export default function CourseIntroVideoCard({ course }) {
   const url = course?.intro_video_url;
   const file = course?.intro_video_file;

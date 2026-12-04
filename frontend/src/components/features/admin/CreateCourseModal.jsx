@@ -231,9 +231,10 @@ export default function CreateCourseModal({ isOpen, onClose, onSaved, course }) 
     setForm((prev) => ({ ...prev, amount: formatAmountOnBlur(event.target.value) }));
   };
 
-  // A self-paced course has no introductory video, and the server clears one
-  // left behind by an earlier type — so the field empties here too rather than
-  // showing a value that would silently be dropped on save.
+  // All three course types carry an introductory video, so switching between
+  // them keeps whatever has been entered — only the wording over the field
+  // changes, and the server keeps the value too. The clearing branch below is
+  // for a type this build does not know, which has no field to show it in.
   const handleDeliveryModeChange = (event) => {
     const delivery_mode = event.target.value;
     const keepsVideo = usesIntroVideo(delivery_mode);

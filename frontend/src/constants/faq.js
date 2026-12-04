@@ -1,7 +1,53 @@
+import { ROUTES } from "./routes";
+
+// Everything the public /faq page is built from: the "How to get started"
+// steps, the full question catalog, and the short list the homepage shows.
+// Icon and tint keys are plain strings, resolved by the components that render
+// them, which keeps this file free of JSX and framework imports.
+
 /**
- * Full FAQ catalog for the dedicated /faq page, grouped by topic.
- * Icon/tint keys are resolved in the Faq component (keeps this file framework-agnostic).
+ * "How to get started" — the real route into the product, in the order a
+ * visitor walks it: /signup -> the onboarding wizard's questionnaire ->
+ * recommendation/preview -> checkout -> the portal. The wording is derived
+ * from those screens (components/features/auth/SignupForm.jsx and
+ * components/features/onboarding/OnboardingWizard.jsx), so a step added to
+ * the wizard needs a step added here or the page promises the wrong journey.
+ *
+ * `icon` is a key, not a component, for the same reason the categories below
+ * carry one: this file stays free of JSX and framework imports, and
+ * GetStartedSteps.jsx resolves it.
  */
+export const GET_STARTED_STEPS = [
+  {
+    id: "account",
+    icon: "UserPlus",
+    title: "Create your account",
+    body: "Your name, your email, and whether you're joining as a student or applying to teach. Students are signed in straight away. Teachers go on to a short application our team reviews before classes can be created.",
+    link: { label: "Create your account", href: ROUTES.SIGNUP },
+  },
+  {
+    id: "goals",
+    icon: "Target",
+    title: "Tell us your goals",
+    body: "A few quick questions about where you are now and what you're working towards — your sport, your year group, and whether you're building a brand, a business or an application. Nothing here is locked in; you can answer it again later from the portal.",
+  },
+  {
+    id: "pathway",
+    icon: "Compass",
+    title: "Choose your pathway",
+    body: "We match your answers to a pathway and show you everything inside it first — every course, module and live class — so you know what you're starting before you start it. Prefer to choose for yourself? Build your own bundle from the full catalog instead.",
+    link: { label: "Browse the curriculum", href: ROUTES.CURRICULUM },
+  },
+  {
+    id: "start",
+    icon: "GraduationCap",
+    title: "Start learning",
+    body: "Confirm your plan at checkout and your courses unlock immediately. Work at your own pace, join your live classes, take the daily drill, and track every module you finish in the Cool Nerdz Portal.",
+    link: { label: "See how the portal works", href: "#faq-guides" },
+  },
+];
+
+/** Full FAQ catalog for the dedicated /faq page, grouped by topic. */
 export const FAQ_CATEGORIES = [
   {
     id: "program",

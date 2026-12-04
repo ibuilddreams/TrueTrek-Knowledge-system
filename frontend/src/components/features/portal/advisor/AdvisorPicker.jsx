@@ -5,6 +5,7 @@ import { AI_ADVISORS } from "@/data/advisors";
 import { getInitials } from "@/components/features/classroom/classSessionUtils";
 import PortalCard from "../shell/PortalCard";
 import { PortalButton, PortalKicker, PortalPill } from "../shell/PortalUI";
+import { advisorSpecialities } from "./advisorMeetingUtils";
 
 /**
  * Step one: choose who you are talking to.
@@ -113,7 +114,7 @@ export default function AdvisorPicker({ advisors = [], onPick, isLoading }) {
                   )
                 }
                 subline={advisor.headline || "Advisor"}
-                tags={specialities(advisor)}
+                tags={advisorSpecialities(advisor)}
                 actions={
                   <>
                     <PortalButton
@@ -145,23 +146,6 @@ export default function AdvisorPicker({ advisors = [], onPick, isLoading }) {
         )}
       </section>
     </div>
-  );
-}
-
-/**
- * The specialities worth printing: the ones the headline has not already
- * said.
- *
- * An instructor profile's headline is frequently built from the same
- * pathways as its skills ("Teaches The Entrepreneur Pathway and The Coaching
- * Pathway", skills: the very same), so showing both put the identical phrase
- * on screen twice in two type styles. Filtering leaves the chips carrying
- * only what is new.
- */
-function specialities(advisor) {
-  const headline = (advisor.headline || "").toLowerCase();
-  return (advisor.skills || []).filter(
-    (skill) => !headline.includes(String(skill).toLowerCase()),
   );
 }
 

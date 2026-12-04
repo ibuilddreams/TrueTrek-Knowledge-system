@@ -475,16 +475,16 @@ class CourseWriteSerializer(serializers.ModelSerializer):
         would never play — the player prefers the file — and an admin would be
         looking at a video they thought they had replaced.
 
-        Two further rules pull in opposite directions on purpose:
-
-        * A SELF_PACED course has no introductory video, so one left behind by
-          an earlier teacher-led/read-and-watch spell is cleared rather than
-          left to keep rendering on the student's course page — the same reason
-          `live_sessions.LiveSessionWriteSerializer` clears a stale `meeting_url`
-          when a session moves onto the platform's own room.
-        * A TEACHER_LED course *is* its teacher video: a published one without
-          it tells students to watch something that is not there. Drafts are
-          left alone so a course can be created before the video exists.
+        All three course types may carry that introduction — it is what the
+        types are told apart by, not something only two of them have — so
+        changing the type never discards a video that was already saved, and
+        the "one of the two" rule above is the same whichever type a course is.
+        What the type still decides is whether the video is *required*: a
+        TEACHER_LED course *is* its teacher video, so a published one without it
+        tells students to watch something that is not there. Drafts are left
+        alone so a course can be created before the video exists, and the other
+        two types never require one — a self-paced or read-and-watch course
+        whose author has nothing to introduce it with publishes without it.
         """
 
         def current(field, default=None):
@@ -500,38 +500,34 @@ class CourseWriteSerializer(serializers.ModelSerializer):
         intro_video_url = (current("intro_video_url", "") or "").strip()
         intro_video_file = current("intro_video_file", None)
 
-        if delivery_mode == Course.DeliveryMode.SELF_PACED:
+        if url_sent and intro_video_url and file_sent and intro_video_file:
+            raise serializers.ValidationError(
+                {
+                    "intro_video_url": (
+                        "Provide either a video link or an uploaded video file, "
+                        "not both."
+                    )
+                }
+            )
+        if file_sent and intro_video_file:
             intro_video_url = ""
+        elif url_sent and intro_video_url:
             intro_video_file = None
-        else:
-            if url_sent and intro_video_url and file_sent and intro_video_file:
-                raise serializers.ValidationError(
-                    {
-                        "intro_video_url": (
-                            "Provide either a video link or an uploaded video file, "
-                            "not both."
-                        )
-                    }
-                )
-            if file_sent and intro_video_file:
-                intro_video_url = ""
-            elif url_sent and intro_video_url:
-                intro_video_file = None
 
-            if (
-                delivery_mode == Course.DeliveryMode.TEACHER_LED
-                and status == Status.PUBLISHED
-                and not intro_video_url
-                and not intro_video_file
-            ):
-                raise serializers.ValidationError(
-                    {
-                        "intro_video_url": (
-                            "A teacher-led course needs its teacher video before it can "
-                            "be published. Add the video, or save the course as a draft."
-                        )
-                    }
-                )
+        if (
+            delivery_mode == Course.DeliveryMode.TEACHER_LED
+            and status == Status.PUBLISHED
+            and not intro_video_url
+            and not intro_video_file
+        ):
+            raise serializers.ValidationError(
+                {
+                    "intro_video_url": (
+                        "A teacher-led course needs its teacher video before it can "
+                        "be published. Add the video, or save the course as a draft."
+                    )
+                }
+            )
 
         attrs["intro_video_url"] = intro_video_url
         attrs["intro_video_file"] = intro_video_file or None

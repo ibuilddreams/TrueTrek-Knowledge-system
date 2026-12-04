@@ -146,3 +146,56 @@ export async function getMyAdvisorAvailability() {
 export async function saveMyAdvisorAvailability(windows) {
   return backendClient.put("/advisor/availability/", { windows });
 }
+
+// ---------------------------------------------------------------------------
+// Admin → Advisors.
+//
+// Read-only, all four. An admin's one write against an advisor is the
+// `is_advisor` flag on the account itself, which lives in Admin → Teachers
+// (`updateTeacher`) — nothing here edits a question somebody really sent or a
+// meeting somebody is expecting to attend.
+//
+// Deliberately **not** `getAdvisors()` above: that is the student's picker and
+// drops anybody suspended or deactivated, which is exactly the advisor an
+// admin most needs to be able to open.
+// ---------------------------------------------------------------------------
+
+/** Every teacher flagged as an advisor, with what is waiting on each of them. */
+export async function getAdminAdvisors() {
+  return backendClient.get("/advisor/admin/advisors/");
+}
+
+/** One advisor's account plus the weekly pattern they take meetings in. */
+export async function getAdminAdvisor(advisorId) {
+  return backendClient.get(`/advisor/admin/advisors/${advisorId}/`);
+}
+
+/** The questions and meeting requests that advisor received from the website. */
+export async function getAdminAdvisorInquiries(advisorId) {
+  return backendClient.get(`/advisor/admin/advisors/${advisorId}/inquiries/`);
+}
+
+/** Everything on that advisor's calendar, newest first. */
+export async function getAdminAdvisorMeetings(advisorId) {
+  return backendClient.get(`/advisor/admin/advisors/${advisorId}/meetings/`);
+}
+
+/**
+ * The Q&A threads signed-in students opened with that advisor.
+ *
+ * Deliberately not `messagingService`'s conversation endpoints: those are
+ * scoped to the caller's own threads, and an admin is not a participant in
+ * any of these. Reading one changes nothing — marking a conversation read is
+ * its own endpoint over in `messaging`, so opening a thread here cannot clear
+ * the advisor's unread badge out from under them.
+ */
+export async function getAdminAdvisorConversations(advisorId) {
+  return backendClient.get(`/advisor/admin/advisors/${advisorId}/conversations/`);
+}
+
+/** One of those threads: the conversation and its messages, oldest first. */
+export async function getAdminAdvisorConversationMessages(advisorId, conversationId) {
+  return backendClient.get(
+    `/advisor/admin/advisors/${advisorId}/conversations/${conversationId}/messages/`,
+  );
+}

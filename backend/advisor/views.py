@@ -3,6 +3,8 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from common.response import error_response, success_response
+from messaging.serializers import MessageSerializer
+from users.permissions import IsAdmin
 from users.views import PUBLIC_AUTH_AUTHENTICATION_CLASSES
 
 from . import meetings as meeting_services
@@ -16,6 +18,9 @@ from .exceptions import (
 from .models import AdvisorInquiry
 from .permissions import IsActiveAdvisor
 from .serializers import (
+    AdminAdvisorConversationSerializer,
+    AdminAdvisorMeetingSerializer,
+    AdminAdvisorSerializer,
     AdvisorChatRequestSerializer,
     AdvisorInquiryCreateSerializer,
     AdvisorInquirySerializer,
@@ -365,4 +370,194 @@ class AdvisorInquiryStatusView(APIView):
         meeting_services.set_inquiry_status(inquiry, serializer.validated_data["status"])
         return success_response(
             AdvisorInquirySerializer(inquiry).data, message="Question updated successfully"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Admin → Advisors
+# ---------------------------------------------------------------------------
+#
+# The admin's read of the advisory council: who is on it, and what is waiting
+# on each of them. Read-only throughout, the shape `AdminQuestSubmissionsView`
+# and `wargamer`'s session feed already set — a question somebody really sent
+# and a meeting somebody is expecting to attend are records, and the one thing
+# an admin changes about an advisor is the `is_advisor` flag on their account,
+# which is edited where every other account field is, in Admin → Teachers.
+#
+# `IsAdmin` is the whole gate. These are not `IsActiveAdvisor` surfaces: they
+# name an advisor in the path precisely because the caller is somebody else.
+
+
+class _AdminAdvisorView(APIView):
+    """Shared plumbing for the three screens that name one advisor.
+
+    Resolving the advisor in one place is what keeps the three answers
+    identical: a teacher nobody flagged is a 404 here exactly as a suspended
+    advisor is a 404 to a student, rather than one endpoint answering with an
+    empty list while the next one 500s.
+    """
+
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get_advisor_or_error(self, advisor_id):
+        advisor = meeting_services.get_admin_advisor(advisor_id)
+        if advisor is None:
+            return None, error_response(
+                message="This advisor could not be found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+        return advisor, None
+
+
+class AdminAdvisorListView(APIView):
+    """Every teacher flagged as an advisor, with what is waiting on them.
+
+    Not `AdvisorRosterView`'s list: that one answers "who may a student pick"
+    and so drops anybody suspended or deactivated, which is exactly the
+    advisor an admin most needs to open. See
+    `meetings.admin_advisor_queryset`.
+    """
+
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def get(self, request, *args, **kwargs):
+        advisors = meeting_services.admin_advisor_queryset()
+        data = AdminAdvisorSerializer(advisors, many=True, context={"request": request}).data
+        return success_response(data, message="Advisors fetched successfully")
+
+
+class AdminAdvisorDetailView(_AdminAdvisorView):
+    """One advisor's account and the weekly pattern they take meetings in.
+
+    The availability travels with the advisor rather than on an endpoint of
+    its own: it is a handful of rows, the screen always shows it, and the
+    advisor's own `AdvisorAvailabilityView` is a *write* surface scoped to
+    `request.user` that an admin must not be routed through.
+    """
+
+    def get(self, request, advisor_id, *args, **kwargs):
+        advisor, failure = self.get_advisor_or_error(advisor_id)
+        if failure is not None:
+            return failure
+
+        windows = meeting_services.availability_for(advisor)
+        return success_response(
+            {
+                "advisor": AdminAdvisorSerializer(advisor, context={"request": request}).data,
+                "slot_minutes": meeting_services.SLOT_MINUTES,
+                "windows": AvailabilityWindowSerializer(windows, many=True).data,
+                # Answered for this one advisor rather than annotated onto the
+                # roster, which does not show it — see
+                # `meetings.advisor_messaging_summary`.
+                "messaging": meeting_services.advisor_messaging_summary(advisor),
+            },
+            message="Advisor fetched successfully",
+        )
+
+
+class AdminAdvisorInquiriesView(_AdminAdvisorView):
+    """The questions and meeting requests this advisor received from the
+    website, newest first (the model's own ordering).
+
+    The same rows the advisor reads in their own portal, through the same
+    serializer, so the two screens cannot describe one question differently.
+    """
+
+    def get(self, request, advisor_id, *args, **kwargs):
+        advisor, failure = self.get_advisor_or_error(advisor_id)
+        if failure is not None:
+            return failure
+
+        inquiries = meeting_services.inquiries_for(advisor)
+        return success_response(
+            AdvisorInquirySerializer(inquiries, many=True).data,
+            message="Questions fetched successfully",
+        )
+
+
+class AdminAdvisorMeetingsView(_AdminAdvisorView):
+    """Everything on this advisor's calendar, soonest-last.
+
+    `meetings_for_advisor` rather than `visible_meetings`: that one is scoped
+    by identity and serves both portals, and widening it would hand every
+    signed-in caller a way to ask about somebody else's diary.
+    """
+
+    def get(self, request, advisor_id, *args, **kwargs):
+        advisor, failure = self.get_advisor_or_error(advisor_id)
+        if failure is not None:
+            return failure
+
+        meetings = meeting_services.meetings_for_advisor(advisor)
+        return success_response(
+            AdminAdvisorMeetingSerializer(meetings, many=True).data,
+            message="Meetings fetched successfully",
+        )
+
+
+class AdminAdvisorConversationsView(_AdminAdvisorView):
+    """The Q&A threads students opened with this advisor inside the portal.
+
+    A different thing from the inquiries view above, and the pair is the
+    reason both exist: an inquiry comes from a visitor with no account and is
+    answered by email, while these are threads between two accounts.
+
+    Read-only, and reading one changes nothing — marking a conversation read
+    is `messaging`'s own endpoint, so an admin opening a thread cannot clear
+    the advisor's unread badge out from under them.
+    """
+
+    def get(self, request, advisor_id, *args, **kwargs):
+        advisor, failure = self.get_advisor_or_error(advisor_id)
+        if failure is not None:
+            return failure
+
+        conversations = meeting_services.advisor_conversations(advisor)
+        data = AdminAdvisorConversationSerializer(
+            conversations,
+            many=True,
+            context={"request": request, "advisor": advisor},
+        ).data
+        return success_response(data, message="Conversations fetched successfully")
+
+
+class AdminAdvisorConversationMessagesView(_AdminAdvisorView):
+    """One of those threads, oldest message first.
+
+    The conversation travels back beside its messages so the panel can put a
+    name and a count in its header without a second request, and because the
+    thread is resolved here against *this* advisor: a conversation that is not
+    theirs, or a DIRECT thread — ordinary messaging, none of this feature's
+    business — is a 404 rather than something reachable by changing a number
+    in the path.
+
+    `MessageSerializer` is `messaging`'s own, so a message reads here exactly
+    as it does in the thread the advisor and the student are looking at,
+    soft-deleted ones included (the body is already stripped on delete, and
+    the row reports itself as deleted rather than showing stale content).
+    """
+
+    def get(self, request, advisor_id, conversation_id, *args, **kwargs):
+        advisor, failure = self.get_advisor_or_error(advisor_id)
+        if failure is not None:
+            return failure
+
+        conversation = meeting_services.get_advisor_conversation(advisor, conversation_id)
+        if conversation is None:
+            return error_response(
+                message="This conversation could not be found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        messages = meeting_services.conversation_messages(conversation)
+        return success_response(
+            {
+                "conversation": AdminAdvisorConversationSerializer(
+                    conversation, context={"request": request, "advisor": advisor}
+                ).data,
+                "messages": MessageSerializer(
+                    messages, many=True, context={"request": request}
+                ).data,
+            },
+            message="Messages fetched successfully",
         )

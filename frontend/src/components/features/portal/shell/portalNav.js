@@ -1,5 +1,6 @@
 import {
   Award,
+  BookMarked,
   BookOpen,
   Briefcase,
   CalendarCheck,
@@ -153,6 +154,17 @@ const ADMIN_NAV = [
     items: [
       { slug: "students", label: "Students", icon: GraduationCap, title: "Students" },
       { slug: "teachers", label: "Teachers", icon: Users, title: "Teachers" },
+      // The advisory council. Under People rather than Support because it is
+      // a roster of staff, and deliberately **without** a badge: everything it
+      // counts — unread website questions, meeting requests — is waiting on
+      // the advisor, not on the admin reading this rail, and a number here
+      // would read as a queue somebody has to clear.
+      {
+        slug: "advisors",
+        label: "Advisors",
+        icon: MessageCircleQuestion,
+        title: "Advisors",
+      },
       { slug: "teacher-applications", label: "Teacher applications", icon: Briefcase, badge: "teacherApplications", title: "Teacher applications" },
       { slug: "invitations", label: "Invitations", icon: Mail, title: "Invitations" },
     ],
@@ -212,6 +224,21 @@ const ADMIN_NAV = [
       { slug: "teacher-requests", label: "Teacher requests", icon: Inbox, title: "Teacher requests" },
       { slug: "student-concerns", label: "Student concerns", icon: Flag, title: "Student concerns" },
       { slug: "testimonials", label: "Testimonials", icon: Star, title: "Testimonials" },
+    ],
+  },
+  {
+    // Last, and its own group rather than a line under Support: the three
+    // entries above are queues waiting on somebody, while this is a reference
+    // nobody has to clear. Keeping it at the foot of the rail also means it
+    // sits in the same place however many screens are added above it.
+    heading: "Help",
+    items: [
+      {
+        slug: "documentation",
+        label: "Documentation",
+        icon: BookMarked,
+        title: "Documentation library",
+      },
     ],
   },
 ];

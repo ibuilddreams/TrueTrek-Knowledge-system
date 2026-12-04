@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
+  BookMarked,
   BookOpen,
   Calendar,
   ClipboardList,
@@ -16,6 +17,7 @@ import {
   Layers3,
   LineChart,
   Lock,
+  MessageCircleQuestion,
   MessageSquareQuote,
   Route,
   Mic,
@@ -53,6 +55,7 @@ import CoursesTab from "@/components/features/admin/tabs/CoursesTab";
 import EnrollmentsTab from "@/components/features/admin/tabs/EnrollmentsTab";
 import StudentsTab from "@/components/features/admin/tabs/StudentsTab";
 import TeachersTab from "@/components/features/admin/tabs/TeachersTab";
+import AdvisorsTab from "@/components/features/admin/tabs/AdvisorsTab";
 import ProgressTab from "@/components/features/admin/tabs/ProgressTab";
 import TagsTab from "@/components/features/admin/tabs/TagsTab";
 import CategoriesTab from "@/components/features/admin/tabs/CategoriesTab";
@@ -74,6 +77,7 @@ import InvitationsTab from "@/components/features/admin/tabs/InvitationsTab";
 import TestimonialsTab from "@/components/features/admin/tabs/TestimonialsTab";
 import ProductsTab from "@/components/features/admin/tabs/ProductsTab";
 import ProductOrdersTab from "@/components/features/admin/tabs/ProductOrdersTab";
+import DocumentationTab from "@/components/features/admin/tabs/DocumentationTab";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
 import ProfileForm from "@/components/features/profile/ProfileForm";
 
@@ -84,6 +88,7 @@ const TABS = [
   { id: "students", label: "Students", icon: GraduationCap },
   { id: "testimonials", label: "Testimonials", icon: MessageSquareQuote },
   { id: "teachers", label: "Teachers", icon: Users },
+  { id: "advisors", label: "Advisors", icon: MessageCircleQuestion },
   { id: "teacher-applications", label: "Teacher applications", icon: UserCheck },
   { id: "invitations", label: "Invitations", icon: UserPlus },
   { id: "teacher-requests", label: "Teacher requests", icon: FileWarning },
@@ -104,6 +109,7 @@ const TABS = [
   { id: "rewards", label: "Rewards", icon: Gift },
   { id: "redemptions", label: "Redemptions", icon: ClipboardList },
   { id: "student-points", label: "Student points", icon: Coins },
+  { id: "documentation", label: "Documentation", icon: BookMarked },
 ];
 
 const TAB_COMPONENTS = {
@@ -115,6 +121,7 @@ const TAB_COMPONENTS = {
   students: StudentsTab,
   testimonials: TestimonialsTab,
   teachers: TeachersTab,
+  advisors: AdvisorsTab,
   "teacher-applications": TeacherOnboardingTab,
   "teacher-requests": TeacherRequestsTab,
   "student-concerns": StudentConcernsTab,
@@ -134,6 +141,7 @@ const TAB_COMPONENTS = {
   rewards: RewardsTab,
   redemptions: RedemptionsTab,
   "student-points": StudentPointsTab,
+  documentation: DocumentationTab,
   // Neither is in the admin sidebar (the design doesn't list them there
   // either) — both are reached from the account menu at the foot of the rail.
   messages: MessagesScreen,

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Edit3, Route, X } from "lucide-react";
+import { Check, Edit3, Link2, Route, Upload, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import LearningOutcomesField, {
   cleanLearningOutcomes,
@@ -16,7 +16,18 @@ import {
   updatePathway,
 } from "@/services/pathwaysService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
+import { isIframeEmbedCode, normalizePastedVideoInput } from "@/lib/videoEmbed";
 import { toastError, toastSuccess } from "@/lib/toast";
+
+// The two ways a pathway's one introduction can arrive, the pair the course
+// form offers (`admin/CreateCourseModal`). Built here rather than shared for
+// the same reason the teacher form builds its own: these are separate trees.
+const INTRO_VIDEO_SOURCES = [
+  { value: "LINK", label: "Paste link", icon: Link2 },
+  { value: "UPLOAD", label: "Upload video", icon: Upload },
+];
+
+const INTRO_VIDEO_ACCEPT = ".mp4,.mov,.webm,.mkv,.avi";
 
 const STATUS_OPTIONS = [
   { value: "DRAFT", label: "Draft" },
@@ -35,6 +46,7 @@ const INITIAL_FORM = {
   summary: "",
   description: "",
   purpose: "",
+  intro_video_url: "",
   base_price: "0",
   status: "DRAFT",
   difficulty: "BEGINNER",
@@ -119,6 +131,9 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
   const [form, setForm] = useState(INITIAL_FORM);
   const [bullets, setBullets] = useState(INITIAL_BULLETS);
   const [fieldErrors, setFieldErrors] = useState({});
+  const [introVideoSource, setIntroVideoSource] = useState("LINK");
+  const [introVideoFile, setIntroVideoFile] = useState(null);
+  const [existingIntroVideoFileUrl, setExistingIntroVideoFileUrl] = useState(null);
   // The audience cards a pathway can be filed under. Fixed server-side, so it
   // is cached for the session rather than refetched per modal open.
   const audienceQuery = useQuery({
@@ -176,6 +191,9 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
     setForm(INITIAL_FORM);
     setBullets(INITIAL_BULLETS);
     setFieldErrors({});
+    setIntroVideoSource("LINK");
+    setIntroVideoFile(null);
+    setExistingIntroVideoFileUrl(null);
   }, [isOpen]);
 
   useEffect(() => {
@@ -191,6 +209,7 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
       status: detail.status || "DRAFT",
       difficulty: detail.difficulty || "BEGINNER",
       duration_weeks: String(detail.duration_weeks ?? 0),
+      intro_video_url: detail.intro_video_url || "",
       audience_slugs: (detail.audiences || []).map((audience) => audience.slug),
     });
     setBullets({
@@ -198,6 +217,11 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
       who_is_for: detail.who_is_for || [],
       prerequisites: detail.prerequisites || [],
     });
+    setExistingIntroVideoFileUrl(detail.intro_video_file || null);
+    setIntroVideoFile(null);
+    // Open on the half this pathway actually carries, so an uploaded video
+    // isn't hidden behind the link tab it was never saved in.
+    setIntroVideoSource(detail.intro_video_file ? "UPLOAD" : "LINK");
   }, [isOpen, isEditMode, pathwayDetailQuery.data]);
 
   useEffect(() => {
@@ -233,6 +257,33 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
     setFieldErrors((prev) => ({ ...prev, base_price: null }));
   };
 
+  // Switching between the two empties the one being left behind, so what the
+  // form shows is what will be saved: the server keeps only one of the pair.
+  const handleIntroVideoSourceChange = (source) => {
+    setIntroVideoSource(source);
+    setIntroVideoFile(null);
+    setForm((prev) => ({ ...prev, intro_video_url: "" }));
+    setFieldErrors((prev) => ({ ...prev, intro_video_url: null, intro_video_file: null }));
+  };
+
+  const handleIntroVideoFileChange = (event) => {
+    setIntroVideoFile(event.target.files?.[0] || null);
+    setFieldErrors((prev) => ({ ...prev, intro_video_url: null, intro_video_file: null }));
+  };
+
+  // Paste a whole <iframe> and we keep the link out of it, exactly as the
+  // course form does.
+  const handleIntroVideoChange = (event) => {
+    const value = normalizePastedVideoInput(event.target.value);
+    setForm((prev) => ({ ...prev, intro_video_url: value }));
+    setFieldErrors((prev) => ({ ...prev, intro_video_url: null }));
+  };
+
+  const isUploadingIntroVideo = introVideoSource === "UPLOAD";
+  // The server reports both halves of one decision under either key, so the
+  // message is shown against whichever box the admin is actually using.
+  const introVideoError = fieldErrors.intro_video_url || fieldErrors.intro_video_file;
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (isBusy) return;
@@ -253,30 +304,61 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
       errors.duration_weeks = "Duration must be a whole number of weeks.";
     }
 
+    // Mirrors PathwayWriteSerializer: a pasted embed we couldn't read a URL
+    // out of is the admin's typo, not a link, so it is caught here rather than
+    // saved as a string that will never play.
+    const introVideoUrl = form.intro_video_url.trim();
+    if (!isUploadingIntroVideo && isIframeEmbedCode(introVideoUrl)) {
+      errors.intro_video_url =
+        "Couldn't read a video link from that embed code. Please check it and try again.";
+    }
+
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
     }
 
-    const payload = {
-      name,
-      summary,
-      description: form.description.trim(),
-      purpose: form.purpose.trim(),
-      base_price: basePrice,
-      status: form.status,
-      difficulty: form.difficulty,
-      duration_weeks: durationWeeks,
-      learning_outcomes: cleanLearningOutcomes(bullets.learning_outcomes),
-      who_is_for: cleanLearningOutcomes(bullets.who_is_for),
-      prerequisites: cleanLearningOutcomes(bullets.prerequisites),
-    };
+    // Multipart rather than JSON, because the introduction may be an uploaded
+    // file. It is the only body shape this form uses — one path, so the two
+    // cannot drift — and `PathwayWriteSerializer.to_internal_value` already
+    // reads the bullet lists back out of their JSON strings.
+    const payload = new FormData();
+    payload.append("name", name);
+    payload.append("summary", summary);
+    payload.append("description", form.description.trim());
+    payload.append("purpose", form.purpose.trim());
+    payload.append("base_price", String(basePrice));
+    payload.append("status", form.status);
+    payload.append("difficulty", form.difficulty);
+    payload.append("duration_weeks", String(durationWeeks));
+    payload.append(
+      "learning_outcomes",
+      JSON.stringify(cleanLearningOutcomes(bullets.learning_outcomes)),
+    );
+    payload.append("who_is_for", JSON.stringify(cleanLearningOutcomes(bullets.who_is_for)));
+    payload.append("prerequisites", JSON.stringify(cleanLearningOutcomes(bullets.prerequisites)));
+
+    // Always sent (even empty) so switching to an upload — or clearing the
+    // box — can clear it. The file is sent only when one was actually picked:
+    // an empty upload box means "keep what is already there", never "delete
+    // it", which is how the course form's video behaves too.
+    payload.append("intro_video_url", isUploadingIntroVideo ? "" : introVideoUrl);
+    if (isUploadingIntroVideo && introVideoFile) {
+      payload.append("intro_video_file", introVideoFile);
+    }
 
     // Only sent once the picker has actually loaded. If the audience list
     // failed to load, the field was never editable, and omitting it leaves the
-    // pathway's existing audiences untouched instead of clearing them.
+    // pathway's existing audiences untouched instead of clearing them. A
+    // multipart body cannot carry an empty list, so "none" is sent as a single
+    // empty value the serializer filters back out — without it, removing the
+    // last audience would silently do nothing.
     if (audienceQuery.isSuccess) {
-      payload.audience_slugs = form.audience_slugs;
+      if (form.audience_slugs.length === 0) {
+        payload.append("audience_slugs", "");
+      } else {
+        form.audience_slugs.forEach((slug) => payload.append("audience_slugs", slug));
+      }
     }
 
     try {
@@ -360,6 +442,75 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
               className={`${FIELD_CLASS} resize-none`}
             />
             {fieldErrors.description && <p className={ERROR_CLASS}>{fieldErrors.description}</p>}
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Intro video"
+          description="A short video introducing the bundle, shown at the top of the pathway's public page. Optional — paste a link or upload the file itself."
+        >
+          <div>
+            <div className="mb-2.5 flex gap-2">
+              {INTRO_VIDEO_SOURCES.map((source) => (
+                <button
+                  key={source.value}
+                  type="button"
+                  onClick={() => handleIntroVideoSourceChange(source.value)}
+                  disabled={isBusy}
+                  className={`flex-1 cursor-pointer rounded-xl border px-3 py-2.5 text-xs font-semibold transition-all flex items-center justify-center gap-1.5 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    introVideoSource === source.value
+                      ? "border-cn-p-accent bg-cn-p-accent text-white"
+                      : "border-cn-p-line bg-cn-p-page text-cn-p-ink-2 hover:bg-cn-p-page"
+                  }`}
+                >
+                  <source.icon className="h-3.5 w-3.5" />
+                  {source.label}
+                </button>
+              ))}
+            </div>
+
+            {isUploadingIntroVideo ? (
+              <>
+                <input
+                  type="file"
+                  accept={INTRO_VIDEO_ACCEPT}
+                  onChange={handleIntroVideoFileChange}
+                  disabled={isBusy}
+                  className={FIELD_CLASS}
+                />
+                {!introVideoFile && existingIntroVideoFileUrl && (
+                  <p className="mt-2 text-[11px] text-cn-p-ink-2">
+                    Current video:{" "}
+                    <a
+                      href={existingIntroVideoFileUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cn-p-accent underline"
+                    >
+                      view
+                    </a>{" "}
+                    — leave empty to keep it.
+                  </p>
+                )}
+                {introVideoFile && (
+                  <p className="mt-2 text-[11px] text-cn-p-ink-2">
+                    Selected: {introVideoFile.name}
+                  </p>
+                )}
+              </>
+            ) : (
+              <input
+                type="text"
+                value={form.intro_video_url}
+                onChange={handleIntroVideoChange}
+                disabled={isBusy}
+                placeholder="Paste the intro video link or an <iframe> embed code"
+                className={FIELD_CLASS}
+                autoComplete="off"
+              />
+            )}
+
+            {introVideoError && <p className={ERROR_CLASS}>{introVideoError}</p>}
           </div>
         </FormSection>
 

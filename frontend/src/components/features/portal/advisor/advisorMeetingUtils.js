@@ -89,3 +89,23 @@ export function weekdayLabel(value) {
 export function trimTime(value) {
   return typeof value === "string" ? value.slice(0, 5) : "";
 }
+
+/**
+ * The specialities worth printing: the ones the headline has not already said.
+ *
+ * An instructor profile's headline is frequently built from the same
+ * pathways as its skills ("Teaches The Entrepreneur Pathway and The Coaching
+ * Pathway", skills: the very same), and a seeded council member's headline
+ * carries their category verbatim ("Cool Nerdz advisor · Money", skills:
+ * ["Money"]) — so showing both put the identical phrase on screen twice in
+ * two type styles. Filtering leaves the chips carrying only what is new.
+ *
+ * Shared because three screens draw an advisor's card now: the student's
+ * picker, and the admin's roster and detail.
+ */
+export function advisorSpecialities(advisor) {
+  const headline = (advisor?.headline || "").toLowerCase();
+  return (advisor?.skills || []).filter(
+    (skill) => !headline.includes(String(skill).toLowerCase()),
+  );
+}
