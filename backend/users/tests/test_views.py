@@ -384,21 +384,38 @@ class TeacherSelfServiceViewsTests(APITestCase):
 
         self.category = Category.objects.create(name="Compliance")
 
+        # `Course.code` is unique, so two courses made without one collide on
+        # the empty string — which is what made every test in this class error
+        # in setUp rather than fail on anything it was written to check.
         self.assigned_course = Course.objects.create(
             title="Assigned Course",
+            code="ASSIGNED-101",
             category=self.category,
         )
         CourseInstructor.objects.create(course=self.assigned_course, instructor=self.teacher)
 
         self.other_course = Course.objects.create(
             title="Other Teacher's Course",
+            code="OTHER-101",
             category=self.category,
         )
         CourseInstructor.objects.create(course=self.other_course, instructor=self.other_teacher)
 
-        Enrollment.objects.create(student=self.student_one, course=self.assigned_course)
-        Enrollment.objects.create(student=self.student_two, course=self.assigned_course)
-        Enrollment.objects.create(student=self.unrelated_student, course=self.other_course)
+        # Every view under test counts and filters on `Enrollment.teacher`
+        # (`services.get_teacher_enrolled_students_roster` and its siblings),
+        # so an enrolment created without one belongs to nobody and these
+        # rosters come back empty — the second half of the same fixture bug.
+        Enrollment.objects.create(
+            student=self.student_one, course=self.assigned_course, teacher=self.teacher
+        )
+        Enrollment.objects.create(
+            student=self.student_two, course=self.assigned_course, teacher=self.teacher
+        )
+        Enrollment.objects.create(
+            student=self.unrelated_student,
+            course=self.other_course,
+            teacher=self.other_teacher,
+        )
 
         CourseProgress.objects.create(
             student=self.student_one,

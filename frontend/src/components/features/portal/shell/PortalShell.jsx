@@ -24,6 +24,12 @@ export default function PortalShell({
   activeSlug,
   user,
   badges,
+  // Screens this account may see listed in the rail but not open yet. Passed
+  // in rather than worked out here, because what makes a screen unavailable
+  // belongs to the portal that knows — the Faculty Suite's unapproved
+  // application is the only case so far, and the frame stays role-agnostic.
+  lockedSlugs,
+  lockedHint,
   chip,
   title,
   today,
@@ -64,6 +70,8 @@ export default function PortalShell({
         activeSlug={activeSlug}
         user={user}
         badges={badges}
+        lockedSlugs={lockedSlugs}
+        lockedHint={lockedHint}
         isOpen={isNavOpen}
         onNavigate={() => setIsNavOpen(false)}
       />

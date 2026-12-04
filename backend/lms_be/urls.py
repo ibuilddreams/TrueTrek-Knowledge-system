@@ -10,8 +10,10 @@ from users.views import (
     CustomTokenRefreshView,
     ForgotPasswordView,
     GoogleAuthView,
+    ResendVerificationEmailView,
     ResetPasswordView,
     SignupView,
+    VerifyEmailView,
 )
 
 from users.invitations import (InvitationsView, InvitationApproveView, InvitationLinkView,
@@ -64,6 +66,8 @@ urlpatterns = [
     path('api/auth/refresh/', CustomTokenRefreshView.as_view()),
     path('api/auth/forgot-password/', ForgotPasswordView.as_view()),
     path('api/auth/reset-password/', ResetPasswordView.as_view()),
+    path('api/auth/verify-email/', VerifyEmailView.as_view()),
+    path('api/auth/resend-verification/', ResendVerificationEmailView.as_view()),
     path('api/schema/', SpectacularAPIView.as_view(permission_classes=[AllowAny]), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema', permission_classes=[AllowAny]), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema', permission_classes=[AllowAny]), name='redoc'),

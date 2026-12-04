@@ -1,13 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { KeyRound, Loader2, Upload } from "lucide-react";
+import {
+  BadgeCheck,
+  KeyRound,
+  Loader2,
+  LogOut,
+  MailWarning,
+  Upload,
+} from "lucide-react";
 import Link from "next/link";
 import { getProfile, updateProfile } from "@/services/profileService";
+import { resendVerificationEmail } from "@/services/authService";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { getInitials } from "@/lib/initials";
 import { ROUTES } from "@/constants/routes";
 import { useAuth } from "@/hooks/useAuth";
+import { useLogoutFlow } from "@/hooks/useLogoutFlow";
 import Loader from "@/components/ui/Loader";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import PortalCard from "@/components/features/portal/shell/PortalCard";
@@ -36,6 +45,14 @@ import AvatarCropModal from "./AvatarCropModal";
  * because the mechanism this app really has for a signed-in user is the
  * emailed reset link, so the card says so and sends them to it rather than
  * offering a current/new pair nothing would accept.
+ *
+ * One card the design does not have is added: signing out. The account menu
+ * at the foot of the rail is the only other way out of a portal, and it is a
+ * popover somebody has to know is there — while "Profile & settings" is the
+ * screen people actually open looking for it. It signs out through
+ * `useLogoutFlow`, the same path the account menu and the site header use, so
+ * there is one teardown rather than three: the session is cleared, the
+ * full-screen overlay shows, and it lands on /login.
  */
 const EMPTY_FORM = {
   fullName: "",
@@ -68,6 +85,8 @@ function validateForm(form) {
 
 export default function ProfileForm() {
   const { updateUserName } = useAuth();
+  const { isSigningOut, signOut } = useLogoutFlow();
+  const [resendMessage, setResendMessage] = useState("");
   const fileInputRef = useRef(null);
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -78,6 +97,12 @@ export default function ProfileForm() {
   const [avatarFile, setAvatarFile] = useState(null);
   const [roleLabel, setRoleLabel] = useState("");
   const [username, setUsername] = useState("");
+  // Read live from the profile rather than from the session cookie the sign-in
+  // wrote: that cookie is a snapshot, so somebody who confirmed their address
+  // ten seconds ago would go on being told they hadn't until they signed in
+  // again.
+  const [isEmailVerified, setIsEmailVerified] = useState(true);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cropSource, setCropSource] = useState(null);
@@ -105,6 +130,10 @@ export default function ProfileForm() {
         setInitialAvatarPreview(profile?.profile?.avatar || null);
         setRoleLabel(profile?.role || "");
         setUsername(profile?.username || "");
+        // Defaults to verified so the prompt can only ever appear on an
+        // answer we actually hold — a failed load must not accuse somebody of
+        // not confirming an address they confirmed months ago.
+        setIsEmailVerified(profile?.is_verified !== false);
       } catch (error) {
         if (!isMounted) return;
         toastError(error?.message || "Unable to load your profile.");
@@ -152,6 +181,24 @@ export default function ProfileForm() {
     setIsDiscardDialogOpen(false);
   };
 
+  const handleResendVerification = async () => {
+    setIsResendingVerification(true);
+    setResendMessage("");
+    try {
+      const result = await resendVerificationEmail();
+      // `sent: false` means the server found the address already confirmed —
+      // somebody who opened the link in another tab while this one was open.
+      // Reflect that rather than promising mail nobody sent.
+      if (!result.sent) setIsEmailVerified(true);
+      setResendMessage(result.message || "");
+      toastSuccess(result.message || "We've sent you a new confirmation link.");
+    } catch (error) {
+      toastError(error?.message || "Unable to send a new link. Please try again.");
+    } finally {
+      setIsResendingVerification(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     const validationErrors = validateForm(form);
@@ -179,6 +226,7 @@ export default function ProfileForm() {
       setInitialAvatarPreview(nextAvatarPreview);
       setAvatarFile(null);
       setRoleLabel(profile?.role || roleLabel);
+      if (profile) setIsEmailVerified(profile.is_verified !== false);
       updateUserName(mapped.fullName);
       toastSuccess("Profile updated successfully.");
     } catch (error) {
@@ -350,6 +398,75 @@ export default function ProfileForm() {
             </form>
           </PortalCard>
 
+          {/* --- EMAIL VERIFICATION DISABLED (Dec 2026) ------------------
+              Off with the email it chases. Left on, every account would be
+              labelled "Not confirmed" over a Resend button that can only
+              fail, for a requirement nothing enforces any more. One switch:
+                grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+
+              Where somebody actually goes looking for this, and the only
+              place the app can offer a fresh link: the resend endpoint mails
+              the caller's own address and takes no input, which is what keeps
+              it from being an enumeration oracle. */}
+          {false && (
+          <PortalCard className="flex flex-col gap-3 p-6">
+            <div className="flex flex-wrap items-center gap-3">
+              <h3 className="text-lg font-bold text-cn-p-ink">Email address</h3>
+              {isEmailVerified ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-cn-p-accent-soft bg-cn-p-ok-bg px-3 py-1 text-xs font-semibold text-cn-p-accent">
+                  <BadgeCheck className="h-3.5 w-3.5" />
+                  Confirmed
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-cn-p-warn-bg bg-cn-p-bad-bg px-3 py-1 text-xs font-semibold text-cn-p-warn">
+                  <MailWarning className="h-3.5 w-3.5" />
+                  Not confirmed
+                </span>
+              )}
+            </div>
+            <p className="max-w-[70ch] text-sm text-cn-p-ink-2">
+              {isEmailVerified ? (
+                <>
+                  Everything we send you goes to{" "}
+                  <span className="font-semibold text-cn-p-ink">
+                    {form.email || "your address"}
+                  </span>
+                  , and you have confirmed it is yours.
+                </>
+              ) : (
+                <>
+                  We sent a confirmation link to{" "}
+                  <span className="font-semibold text-cn-p-ink">
+                    {form.email || "your address"}
+                  </span>{" "}
+                  when you signed up. Opening it is how we know we can reach
+                  you — teachers cannot submit an application until it is
+                  confirmed, because that is where the decision is sent.
+                </>
+              )}
+            </p>
+            {resendMessage && !isEmailVerified && (
+              <p className="text-sm font-light text-cn-p-ink-2">{resendMessage}</p>
+            )}
+            {!isEmailVerified && (
+              <div className="flex justify-end">
+                <PortalButton
+                  onClick={handleResendVerification}
+                  disabled={isResendingVerification}
+                >
+                  {isResendingVerification ? (
+                    <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <MailWarning aria-hidden="true" className="h-4 w-4" />
+                  )}
+                  {isResendingVerification ? "Sending..." : "Send me a new link"}
+                </PortalButton>
+              </div>
+            )}
+          </PortalCard>
+          )}
+          {/* --- end EMAIL VERIFICATION DISABLED ------------------------- */}
+
           <PortalCard className="flex flex-col gap-3 p-6">
             <h3 className="text-lg font-bold text-cn-p-ink">Password</h3>
             <p className="max-w-[70ch] text-sm text-cn-p-ink-2">
@@ -368,6 +485,28 @@ export default function ProfileForm() {
                 <KeyRound aria-hidden="true" className="h-4 w-4" />
                 Email me a reset link
               </Link>
+            </div>
+          </PortalCard>
+
+          <PortalCard className="flex flex-col gap-3 p-6">
+            <h3 className="text-lg font-bold text-cn-p-ink">Sign out</h3>
+            <p className="max-w-[70ch] text-sm text-cn-p-ink-2">
+              Ends this session on this device. Your work is saved as you go,
+              so nothing is lost — sign back in with{" "}
+              <span className="font-semibold text-cn-p-ink">
+                {form.email || "your address"}
+              </span>{" "}
+              whenever you like.
+            </p>
+            <div className="flex justify-end">
+              <PortalButton
+                variant="sec"
+                onClick={signOut}
+                disabled={isSigningOut}
+              >
+                <LogOut aria-hidden="true" className="h-4 w-4" />
+                {isSigningOut ? "Signing out..." : "Sign out"}
+              </PortalButton>
             </div>
           </PortalCard>
         </div>

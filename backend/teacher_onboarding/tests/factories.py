@@ -114,18 +114,33 @@ def add_verification_video(onboarding):
     return onboarding
 
 
+def verify_email(onboarding):
+    """Marks the applicant's address proved, as following the signup link does.
+
+    Its own helper rather than a flag on `make_teacher`, because the default
+    has to stay *unverified*: that is what a real signup produces, and a
+    factory that quietly verified everybody would stop the submit gate being
+    exercised anywhere.
+    """
+    onboarding.user.is_verified = True
+    onboarding.user.save(update_fields=["is_verified"])
+    return onboarding
+
+
 def complete_application(onboarding, **profile_overrides):
     """An application with nothing left on its checklist.
 
     All four kinds of evidence, because that is what the application asks
     for — somewhere they teach now, a qualifying document, the video and the
     declaration — so a test that only wanted "a complete application" cannot
-    quietly stop covering one of them.
+    quietly stop covering one of them, plus the confirmed email address every
+    message about the application is then sent to.
     """
     fill_profile(onboarding, **profile_overrides)
     add_teaching_platform(onboarding)
     add_credential(onboarding)
     add_verification_video(onboarding)
+    verify_email(onboarding)
     return onboarding
 
 

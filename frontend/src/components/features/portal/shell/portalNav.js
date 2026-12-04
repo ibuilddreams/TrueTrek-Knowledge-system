@@ -283,6 +283,46 @@ export const HIDDEN_PORTAL_SLUGS = {
 };
 
 /**
+ * The only portal screens a teacher whose application is still with the
+ * review team may open.
+ *
+ * Submitting opens the portal rather than parking the applicant on a
+ * read-only page, but nothing inside it teaches anybody yet: the server
+ * refuses course creation from an unapproved account
+ * (`teacher_onboarding.permissions.IsApprovedTeacher`), and every other tab
+ * here reads or writes a roster, a class, a document or a student's work that
+ * such an account has none of. So the rail shows those locked, with the
+ * reason, rather than opening screens that can only ever come back empty.
+ *
+ * Three stay open, and each is why the lock is not a dead end: `dashboard`
+ * carries the application's own status banner and is where every portal link
+ * falls back to, `messages` is how an applicant reaches the admin reviewing
+ * them, and `profile` is their own account details — the same two the gate
+ * already lets through ahead of approval (`UNGATED_SLUGS` in
+ * `TeacherPortalRoute`). Signing out lives in the account menu below the rail
+ * and is never locked.
+ */
+export const TEACHER_PENDING_APPROVAL_SLUGS = ["dashboard", "messages", "profile"];
+
+/**
+ * Every slug locked for a teacher who is waiting on approval.
+ *
+ * *Derived* from the navigation rather than listed beside it, so a tab added
+ * to `TEACHER_NAV` later is locked by default instead of quietly becoming the
+ * one hole in the gate — the allow-list above is the thing somebody has to
+ * edit on purpose.
+ *
+ * Empty for every other role, so the shell's locking stays inert unless a
+ * portal actually asks for it.
+ */
+export function pendingApprovalLockedSlugs(role, user) {
+  if (role !== AUTH_ROLES.FACULTY) return [];
+  return [...portalSlugs(role, user), ...(HIDDEN_PORTAL_SLUGS[role] ?? [])].filter(
+    (slug) => !TEACHER_PENDING_APPROVAL_SLUGS.includes(slug),
+  );
+}
+
+/**
  * The top bar's heading for a slug the sidebar doesn't list, since
  * `portalTitle` has no nav entry to read one from.
  */

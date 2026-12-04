@@ -32,6 +32,7 @@ export const ROUTES = {
   SIGNUP: "/signup",
   FORGOT_PASSWORD: "/forgot-password",
   RESET_PASSWORD: "/reset-password",
+  VERIFY_EMAIL: "/verify-email",
   PROFILE: "/profile",
   MESSAGES: "/messages",
   DASHBOARD: "/dashboard",
@@ -88,7 +89,8 @@ export function getSectionFromPathname(pathname) {
     pathname.startsWith(ROUTES.LOGIN) ||
     pathname.startsWith(ROUTES.SIGNUP) ||
     pathname.startsWith(ROUTES.FORGOT_PASSWORD) ||
-    pathname.startsWith(ROUTES.RESET_PASSWORD)
+    pathname.startsWith(ROUTES.RESET_PASSWORD) ||
+    pathname.startsWith(ROUTES.VERIFY_EMAIL)
   ) {
     return ROUTE_KEYS.STUDENT_PORTAL;
   }

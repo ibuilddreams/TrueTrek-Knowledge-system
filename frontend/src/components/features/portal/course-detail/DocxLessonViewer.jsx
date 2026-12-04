@@ -16,7 +16,8 @@ const PROSE_CLASSES =
   "[&_table]:w-full [&_table]:border-collapse [&_table]:mb-4 [&_td]:border [&_td]:p-2 [&_th]:border [&_th]:p-2 [&_th]:font-semibold " +
   "[&_a]:underline [&_img]:max-w-full [&_img]:rounded-lg [&_img]:my-3";
 
-export default function DocxLessonViewer({ fileUrl, title }) {
+/** `maxHeightClass`: see `PdfLessonViewer` — the same cap, for the same caller. */
+export default function DocxLessonViewer({ fileUrl, title, maxHeightClass = "max-h-[75vh]" }) {
   const { download, isDownloading } = useFileDownload();
   const [html, setHtml] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -73,9 +74,7 @@ export default function DocxLessonViewer({ fileUrl, title }) {
         </button>
       </div>
 
-      <div
-        className="max-h-[75vh] overflow-y-auto p-6 sm:p-8 bg-cn-p-card"
-      >
+      <div className={`${maxHeightClass} overflow-y-auto p-6 sm:p-8 bg-cn-p-card`}>
         {loadError ? (
           <div className="py-16 text-center space-y-2">
             <FileWarning

@@ -3,6 +3,7 @@ from django.db.models import Avg
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.tokens import default_token_generator
+from django.db import transaction
 from django.http import QueryDict
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
@@ -17,6 +18,10 @@ from common.image import build_absolute_image_url
 from courses.serializers import CourseListSerializer
 
 from .models import UserProfile
+# `send_verification_email` reads as unused: its only caller is commented out
+# under EMAIL VERIFICATION DISABLED below. Kept imported on purpose, so
+# switching the feature back on is uncommenting and nothing else.
+from .verification import send_verification_email, verify_email_token
 
 UserModel = get_user_model()
 
@@ -191,6 +196,36 @@ class SignupSerializer(serializers.ModelSerializer):
             **validated_data,
         )
 
+        # --- EMAIL VERIFICATION DISABLED (Dec 2026) -----------------------
+        # Switched off while the Office 365 mailbox rejects our SMTP login:
+        # sending produced a confirmation nobody could ever receive, and the
+        # teacher application's submit gate then had no way of being cleared.
+        #
+        # Re-enable by uncommenting this block **and every other one carrying
+        # this marker** — they are one switch, not six:
+        #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+        #
+        # Nothing else about the feature was removed: the token module, the
+        # /verify-email page and both endpoints are live, so a link minted by
+        # hand still works today and the whole flow comes back with these
+        # comments.
+        #
+        # On commit rather than inline: a mail sent for a row a later failure
+        # rolls back is a link to an account that does not exist. The same
+        # rule `teacher_onboarding` mails its decisions under. The outcome is
+        # stashed on the instance so `to_representation` can report it, rather
+        # than the screen promising delivery it has no way of knowing about.
+        # `ATOMIC_REQUESTS` is off, so with no transaction open Django runs
+        # the callback immediately and the answer is there by the time the
+        # response is built; were the view ever wrapped in one, the attribute
+        # would stay unset and the response says `null` rather than guessing.
+        #
+        # def _send(target=user):
+        #     target.verification_email_sent = send_verification_email(target)
+        #
+        # transaction.on_commit(_send)
+        # ------------------------------------------------------------------
+
         if user.role == UserModel.Roles.TEACHER:
             # A teacher who signed themselves up is the one kind of teacher
             # nobody has vouched for, so they get an application to complete
@@ -203,7 +238,13 @@ class SignupSerializer(serializers.ModelSerializer):
         return user
 
     def to_representation(self, instance):
-        return _build_token_response(instance)
+        data = _build_token_response(instance)
+        # True sent, False refused by the mailer, None not attempted yet —
+        # the screen must be able to tell the third from the first.
+        data["email_verification_sent"] = getattr(
+            instance, "verification_email_sent", None
+        )
+        return data
 
 
 class GoogleAuthSerializer(serializers.Serializer):
@@ -611,3 +652,29 @@ class ResetPasswordSerializer(serializers.Serializer):
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
         return user
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    """The uid/token pair out of a verification link.
+
+    Deliberately thin: everything that decides whether the pair is good lives
+    in `users.verification`, which is also what issues it — one module owns
+    the token format, so the two halves cannot drift.
+
+    `already_verified` is carried back out rather than raised as an error,
+    because clicking the same link twice is an ordinary thing a person does
+    and the honest answer is "your email is confirmed", not a failure.
+    """
+
+    uid = serializers.CharField()
+    token = serializers.CharField()
+
+    def validate(self, attrs):
+        user, already_verified = verify_email_token(attrs["uid"], attrs["token"])
+        if user is None:
+            raise ValidationError(
+                {"token": "This confirmation link is invalid or has expired."}
+            )
+        attrs["user"] = user
+        attrs["already_verified"] = already_verified
+        return attrs

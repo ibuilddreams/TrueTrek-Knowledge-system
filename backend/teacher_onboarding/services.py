@@ -173,6 +173,25 @@ def missing_requirements(onboarding):
     if not onboarding.identity_declaration_accepted:
         missing.append("Confirm the declaration that the video and documents are yours.")
 
+    # --- EMAIL VERIFICATION DISABLED (Dec 2026) ---------------------------
+    # Off together with the signup email that would clear it — leaving this
+    # on while nothing can be delivered traps every applicant behind a
+    # requirement they have no way to satisfy.
+    #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+    #
+    # Last in the list and first in importance. The decision on this
+    # application is delivered by email, so an address nobody has proved is an
+    # application whose answer may go nowhere — and an application whose whole
+    # subject is "is this person who they say they are" cannot rest on a
+    # contact detail that was only ever typed. `users.verification` is what
+    # sets the flag; the link to set it is one click from Profile & settings.
+    #
+    # if not onboarding.user.is_verified:
+    #     missing.append(
+    #         "Confirm your email address — we sent you a link when you signed up."
+    #     )
+    # ----------------------------------------------------------------------
+
     return missing
 
 
@@ -221,6 +240,7 @@ def submit_onboarding(onboarding):
         ]
     )
     _notify_admins_of_submission(onboarding)
+    _confirm_submission_to_teacher(onboarding)
     return onboarding
 
 
@@ -332,9 +352,23 @@ def _notify_admins_of_submission(onboarding):
 
 
 #: Subject + opening line per decision. The teacher reads `review_notes`
-#: underneath, which is why none of these three tries to explain the decision
+#: underneath, which is why none of these tries to explain the decision
 #: itself — the admin already wrote that part.
+#:
+#: UNDER_REVIEW is in here as well, and that is a change of mind worth naming:
+#: it is not a decision, so this used to stay silent on the grounds that
+#: telling somebody their file had been opened was noise. From the applicant's
+#: side it is not noise — it is the only signal between "sent" and a verdict
+#: that may be days away, and silence in that gap is what makes people write
+#: in to ask whether anything was received. `TeacherOnboardingDetailModal`
+#: says so on the option, so an admin picking an application up knows a mail
+#: goes out.
 _DECISION_EMAILS = {
+    TeacherOnboarding.ApplicationStatus.UNDER_REVIEW: (
+        "Your Cool Nerds teacher application is being reviewed",
+        "Someone on the review team has picked up your application and is reading it now. "
+        "Nothing further is needed from you.",
+    ),
     TeacherOnboarding.ApplicationStatus.APPROVED: (
         "Your Cool Nerds teacher application is approved",
         "Your teacher application has been approved — you can now create and manage courses.",
@@ -350,11 +384,55 @@ _DECISION_EMAILS = {
 }
 
 
+def _confirm_submission_to_teacher(onboarding):
+    """The receipt for an application that has just gone into the queue.
+
+    An applicant who has just pressed Submit has no way of knowing it landed —
+    the portal opens either way — so this is the one mail that says it did, and
+    names the address every later message about it will go to.
+    """
+    subject = "We've received your Cool Nerds teacher application"
+    opening = (
+        "Thanks — your teacher application is with the review team. A person reads "
+        "every one, so this is not instant; we'll email you the moment there is a "
+        "decision, and you'll find it in your portal too."
+    )
+
+    create_notifications_for_users(
+        [onboarding.user_id],
+        verb="TEACHER_ONBOARDING_RECEIVED",
+        title=subject,
+        message=opening,
+        related_object_type="teacher_onboarding",
+        related_object_id=onboarding.id,
+    )
+
+    recipient = onboarding.user.email
+    body = "\n\n".join(
+        [
+            opening,
+            "You can't edit the application while it's being reviewed. If something "
+            "needs changing, the team can send it back to you.",
+            f"Open your portal: {settings.FRONTEND_URL}/teacherportal",
+        ]
+    )
+    transaction.on_commit(
+        lambda: send_mail(
+            subject=subject,
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[recipient],
+            fail_silently=True,
+        )
+    )
+
+
 def _notify_teacher_of_decision(onboarding):
     decision = _DECISION_EMAILS.get(onboarding.status)
     if decision is None:
-        # UNDER_REVIEW is an admin picking the application up, not a decision;
-        # telling the applicant their file was opened is noise.
+        # Every status an admin can record is in the table above; anything
+        # else reaching here is a transition nobody has written copy for, and
+        # saying nothing is better than saying the wrong thing.
         return
 
     subject, opening = decision

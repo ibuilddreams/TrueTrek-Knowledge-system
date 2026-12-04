@@ -238,6 +238,12 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
     missing_requirements = serializers.SerializerMethodField()
     is_complete = serializers.SerializerMethodField()
     can_edit = serializers.BooleanField(source="is_editable", read_only=True)
+    # The applicant's own screen offers a fresh confirmation link beside this,
+    # and the reviewer reads it as a fifth piece of evidence: an address
+    # nobody has proved is where the decision on this application would be
+    # sent. It lives on the user, not the application, which is why it is
+    # sourced rather than a field.
+    email_verified = serializers.BooleanField(source="user.is_verified", read_only=True)
 
     class Meta:
         model = TeacherOnboarding
@@ -266,6 +272,7 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
             "verification_video_size",
             "identity_declaration_accepted",
             "identity_declaration_accepted_at",
+            "email_verified",
             "submitted_at",
             "reviewed_at",
             "reviewed_by",

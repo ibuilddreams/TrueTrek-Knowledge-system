@@ -109,7 +109,7 @@ export const isOnlineTeachingPlatform = (value) =>
 // Mirrors teacher_onboarding/validators.py. Duplicated on purpose so the file
 // picker can refuse a 200MB video before it is uploaded over a phone
 // connection — the server still re-checks, and these two have to move together.
-export const ACCEPTED_DOCUMENT_TYPES = ".pdf,.png,.jpg,.jpeg,.webp";
+export const ACCEPTED_DOCUMENT_TYPES = ".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp";
 export const ACCEPTED_VIDEO_TYPES = ".mp4,.webm,.mov,.m4v";
 export const MAX_DOCUMENT_SIZE_MB = 10;
 export const MAX_VIDEO_SIZE_MB = 200;

@@ -1,6 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.http import FileResponse
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
@@ -9,6 +9,8 @@ from common.import_files import ImportFileError
 from common.pagination import Pagination
 from common.response import error_response, success_response
 from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
 
 from .permissions import IsAdmin, IsTeacher
 from .serializers import (
@@ -27,6 +29,7 @@ from .serializers import (
     TeacherSerializer,
     TeacherUpdateSerializer,
     StudentDetailSerializer,
+    VerifyEmailSerializer,
 )
 from courses.models import Course
 from courses.services import get_course_students_detail, is_course_instructor
@@ -44,6 +47,7 @@ from .services import (
     hard_delete_teacher,
     send_password_reset_email,
 )
+from .verification import send_verification_email
 
 UserModel = get_user_model()
 
@@ -559,3 +563,72 @@ class ResetPasswordView(generics.GenericAPIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
         return success_response(None, message="Your password has been reset successfully.")
+
+
+class VerifyEmailView(generics.GenericAPIView):
+    """Confirms an address from the link that was emailed to it.
+
+    `AllowAny`, and `authentication_classes` cleared for the reason the four
+    endpoints above clear them: the link is opened in whatever browser the
+    person reads their mail in, which may hold a Django `sessionid` from
+    `/admin/` and no CSRF token — see `PublicAuthCsrfTests`. The link itself is
+    the credential, so being signed in is neither required nor consulted.
+    """
+
+    serializer_class = VerifyEmailSerializer
+    permission_classes = [AllowAny]
+    authentication_classes = PUBLIC_AUTH_AUTHENTICATION_CLASSES
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        already_verified = serializer.validated_data["already_verified"]
+        return success_response(
+            {"email_verified": True, "already_verified": already_verified},
+            message=(
+                "This email address was already confirmed."
+                if already_verified
+                else "Your email address is confirmed."
+            ),
+        )
+
+
+class ResendVerificationEmailView(APIView):
+    """Issues a fresh confirmation link to the signed-in user's own address.
+
+    Authenticated rather than taking an email, which would be an account
+    enumeration oracle *and* a way to mail a stranger on demand. Signup logs
+    the new user straight in, so whoever needs this link can always ask for it
+    from inside their own session.
+
+    Throttled per user: each call sends real mail, and a button somebody taps
+    four times while waiting must not send four.
+    """
+
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "email-verification"
+
+    def post(self, request, *args, **kwargs):
+        if request.user.is_verified:
+            return success_response(
+                {"email_verified": True, "sent": False},
+                message="Your email address is already confirmed.",
+            )
+
+        # False here means the mailer refused it, not that there was nothing
+        # to send — `send_verification_email` only returns False for an
+        # already-verified address, which the branch above has taken. Saying
+        # "check your inbox" over a send that failed is how a broken mailer
+        # stays hidden, so this answers with the failure instead.
+        if not send_verification_email(request.user):
+            return error_response(
+                "We couldn't send the confirmation email just now. Please try "
+                "again in a moment, and tell an admin if it keeps failing.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        return success_response(
+            {"email_verified": False, "sent": True},
+            message=f"We've sent a confirmation link to {request.user.email}.",
+        )

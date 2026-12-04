@@ -195,6 +195,13 @@ REST_FRAMEWORK = {
         'ai-quiz-regeneration': '10/hour',
         'ai-content-suggestions': '30/minute',
         'testimonial-submit': '5/hour',
+        # A fresh "confirm your email" link, asked for from inside a session.
+        # Each one sends real mail to the caller's own address, so this is
+        # about stopping a button somebody taps four times from sending four —
+        # not about abuse, which the authenticated-only endpoint already rules
+        # out. Loose enough that a link lost to a spam folder can be asked for
+        # again without waiting.
+        'email-verification': '6/hour',
         'media-kit-review': '10/hour',
         # Building a media kit from the questionnaire. Lower than
         # media-kit-review's 10/hour because each run is a longer answer
