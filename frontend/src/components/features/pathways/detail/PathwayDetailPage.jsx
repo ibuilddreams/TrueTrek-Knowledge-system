@@ -14,6 +14,7 @@ import PathwayBuyCard from "./PathwayBuyCard";
 import PathwayCourseList from "./PathwayCourseList";
 import PathwayDetailHeader from "./PathwayDetailHeader";
 import PathwayRelatedCourses from "./PathwayRelatedCourses";
+import VideoLessonPlayer from "@/components/features/portal/course-detail/VideoLessonPlayer";
 import { usePathwayPurchase } from "./usePathwayPurchase";
 
 // The public pathway page (/pathways/<slug>), built in the design's own
@@ -22,6 +23,37 @@ import { usePathwayPurchase } from "./usePathwayPurchase";
 // own; its one detail page is a course, and this is that layout carrying a
 // bundle instead.
 const H2 = "text-cn-2xl font-extrabold tracking-[-0.02em] text-cn-ink";
+
+/** The one video introducing the bundle, above everything it introduces.
+ *
+ * Unlike a course's, a pathway's introduction is public: this page is the
+ * sales page, so the video is part of deciding to buy rather than something
+ * bought. It may have been linked (`intro_video_url`) or uploaded
+ * (`intro_video_file`) — the server keeps only one of the pair — and it plays
+ * through `VideoLessonPlayer`, the player every video lesson already uses, so
+ * a YouTube/Vimeo link, an uploaded file and a pasted embed all behave here
+ * exactly as they do inside a lesson.
+ */
+function PathwayIntroVideo({ pathway }) {
+  const url = pathway?.intro_video_url;
+  const file = pathway?.intro_video_file;
+  if (!url && !file) return null;
+
+  return (
+    <section aria-labelledby="pathway-intro-video-heading" className="grid gap-4">
+      <h2 id="pathway-intro-video-heading" className={H2}>
+        Watch the introduction
+      </h2>
+      <VideoLessonPlayer
+        lesson={{
+          title: `${pathway.name || "Pathway"} — introduction`,
+          video_url: url,
+          file,
+        }}
+      />
+    </section>
+  );
+}
 
 /** The design's `.cdlearn`: a bordered panel holding a two-column checklist. */
 function ChecklistPanel({ id, title, items }) {
@@ -66,6 +98,8 @@ function PathwayDetailBody({ pathway }) {
       <section className="pb-24">
         <div className="cn-container grid items-start gap-6 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]">
           <div className="grid gap-16 pt-16">
+            <PathwayIntroVideo pathway={pathway} />
+
             <ChecklistPanel
               id="pathway-outcomes-heading"
               title="What you'll learn"

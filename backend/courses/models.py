@@ -53,11 +53,16 @@ class Course(BaseModel):
         SELF_PACED is what the whole catalog was before this field existed
         (AI courses, AI video courses, AI-taught courses), which is why it is
         the default: every existing row is already one, and no backfill is
-        needed. The other two differ only in the video each carries, never in
-        how lessons, assignments or quizzes behave:
+        needed. The three differ only in the video each carries, never in how
+        lessons, assignments or quizzes behave:
 
+        * SELF_PACED — the student works through the material on their own,
+          after an optional introduction to the course
+          (`Course.intro_video_url`).
         * TEACHER_LED — the student watches the teacher's own video
-          (`Course.intro_video_url`) and then works through the course.
+          (`Course.intro_video_url`) and then works through the course. This is
+          the one type whose video is required before the course may be
+          published, because the course *is* that video.
         * READ_AND_WATCH — the student reads the course, with a short video
           explaining what is inside it (`Course.intro_video_url`) and inside
           each module (`modules.Module.overview_video_url`).
@@ -83,13 +88,16 @@ class Course(BaseModel):
     delivery_mode = models.CharField(
         max_length=20, choices=DeliveryMode.choices, default=DeliveryMode.SELF_PACED
     )
-    # The one video that introduces the course. What it *is* depends on
-    # `delivery_mode` — the teacher's own video for TEACHER_LED, the "what's
-    # inside this course" explainer for READ_AND_WATCH — which is why the two
-    # modes share one field rather than each carrying a near-duplicate of the
-    # other, and why CourseWriteSerializer clears it when a course is moved
-    # back to SELF_PACED (a self-paced course has no such video, and a stale
-    # one would keep rendering). It is never serialized to an anonymous
+    # The one video that introduces the course. Every delivery mode may carry
+    # one; what it *is* depends on `delivery_mode` — the course's own
+    # introduction for SELF_PACED, the teacher's own video for TEACHER_LED, the
+    # "what's inside this course" explainer for READ_AND_WATCH — which is why
+    # the three modes share one field rather than each carrying a near-duplicate
+    # of the others, and why the heading over it is generated from the mode
+    # (`frontend/src/lib/courseDeliveryMode.js::introVideoCopy`) rather than
+    # stored beside it. Changing a course's type therefore keeps its video:
+    # only TEACHER_LED *requires* one, and that rule lives in
+    # `CourseWriteSerializer.validate`. It is never serialized to an anonymous
     # visitor: this is course content a student has paid for, so it stays on
     # the enrolled/admin serializers exactly as lesson media does.
     intro_video_url = models.URLField(max_length=500, blank=True, default="")
@@ -98,10 +106,9 @@ class Course(BaseModel):
     # exactly as a video lesson does (`lessons.Lesson.video_url` / `.file`):
     # a teacher with the recording on their laptop should not have to publish
     # it to YouTube first. `CourseWriteSerializer` is where that "one of the
-    # two" is kept true — it refuses a request sending both, lets whichever
-    # one a request supplies replace the other, and clears the pair when a
-    # course moves back to SELF_PACED. It is paid course content, so like
-    # `intro_video_url` it never reaches the public serializers.
+    # two" is kept true — it refuses a request sending both, and lets whichever
+    # one a request supplies replace the other. It is paid course content, so
+    # like `intro_video_url` it never reaches the public serializers.
     intro_video_file = models.FileField(
         upload_to="course_intro_videos/", null=True, blank=True
     )

@@ -50,6 +50,26 @@ class Pathway(BaseModel):
     # Estimated time to complete; 0 means "not specified" and hides the badge.
     duration_weeks = models.PositiveIntegerField(default=0)
 
+    # The one video introducing the bundle, shaped exactly as a course's
+    # (`courses.Course.intro_video_url` / `.intro_video_file`): a pathway has
+    # two ways of carrying its introduction and only ever one of them set, so
+    # a pathway with the recording on an admin's laptop does not have to be
+    # published to YouTube first. `PathwayWriteSerializer` is where that "one
+    # of the two" is kept true — it refuses a request sending both, and lets
+    # whichever one a request supplies replace the other.
+    #
+    # Unlike a course's, this one is **public**. A course's introduction is
+    # paid content sitting above the modules a student bought; a pathway's page
+    # is the sales page itself — price, course list and Enrol button — so the
+    # video is what helps somebody decide to buy, and hiding it until after the
+    # purchase would hide it from everyone it is for. That is why it is on
+    # `PathwayDetailSerializer`, which `PublicPathwayDetailSerializer` extends,
+    # rather than fenced off the way `CourseDetailSerializer` fences a course's.
+    intro_video_url = models.URLField(max_length=500, blank=True, default="")
+    intro_video_file = models.FileField(
+        upload_to="pathway_intro_videos/", null=True, blank=True
+    )
+
     # "Build your own pathway": a bundle a student assembled themselves on
     # /pathways/build. Custom pathways are ordinary Pathway rows so checkout
     # and course enrollment work unchanged, but `is_custom` keeps them out of

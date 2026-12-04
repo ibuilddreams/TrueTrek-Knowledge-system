@@ -1,12 +1,20 @@
 """The client's three course types — see `courses.Course.DeliveryMode`.
 
 What these pin, in order: the default that makes the existing catalog correct
-without a backfill, the two rules in `CourseWriteSerializer.validate`, the
-filter and facet the store's Format rail reads, and the line between what a
+without a backfill, the rules in `CourseWriteSerializer.validate` (every type
+may carry an introductory video, a course holds only one of the link/upload
+pair, and only a teacher-led course needs its video before it is published),
+the filter and facet the store's Format rail reads, and the line between what a
 visitor is shown (the mode) and what only an enrolled student is (the videos).
 """
 
+import shutil
+import tempfile
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -19,8 +27,17 @@ from modules.models import Module
 UserModel = get_user_model()
 
 
+# Saving a FileField writes to the real MEDIA_ROOT unless it is redirected,
+# so the upload tests below would otherwise drop fixture files into the
+# developer's own media directory and leave them there.
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="course-intro-video-tests-"))
 class CourseDeliveryModeWriteTests(APITestCase):
     """Creating and editing a course through the admin/teacher portal."""
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(settings.MEDIA_ROOT, ignore_errors=True)
+        super().tearDownClass()
 
     def setUp(self):
         self.category = Category.objects.create(name="Mindset")
@@ -123,7 +140,39 @@ class CourseDeliveryModeWriteTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
-    def test_moving_back_to_self_paced_clears_the_intro_video(self):
+    def test_self_paced_may_be_published_with_an_intro_video(self):
+        """Every course type carries an introduction; only a teacher-led one
+        needs it before it is published."""
+        response = self.client.post(
+            self.list_url,
+            self._payload(
+                delivery_mode=Course.DeliveryMode.SELF_PACED,
+                status=Status.PUBLISHED,
+                intro_video_url="https://www.youtube.com/watch?v=abc123",
+            ),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        course = Course.objects.get(code="MT-101")
+        self.assertEqual(course.delivery_mode, Course.DeliveryMode.SELF_PACED)
+        self.assertEqual(
+            course.intro_video_url, "https://www.youtube.com/watch?v=abc123"
+        )
+
+    def test_self_paced_may_be_published_without_one(self):
+        response = self.client.post(
+            self.list_url,
+            self._payload(
+                delivery_mode=Course.DeliveryMode.SELF_PACED, status=Status.PUBLISHED
+            ),
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Course.objects.get(code="MT-101").intro_video_url, "")
+
+    def test_moving_back_to_self_paced_keeps_the_intro_video(self):
+        """A type change re-labels the video, it does not throw it away — the
+        admin who picked the wrong type and corrected it keeps their upload."""
         course = Course.objects.create(
             title="Mental Toughness",
             code="MT-101",
@@ -139,7 +188,52 @@ class CourseDeliveryModeWriteTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         course.refresh_from_db()
+        self.assertEqual(course.delivery_mode, Course.DeliveryMode.SELF_PACED)
+        self.assertEqual(
+            course.intro_video_url, "https://www.youtube.com/watch?v=abc123"
+        )
+
+    def test_a_self_paced_course_may_not_send_both_a_link_and_an_upload(self):
+        """The "one of the two" rule is the same whichever type a course is."""
+        upload = SimpleUploadedFile(
+            "intro.mp4", b"not really a video", content_type="video/mp4"
+        )
+
+        response = self.client.post(
+            self.list_url,
+            self._payload(
+                delivery_mode=Course.DeliveryMode.SELF_PACED,
+                intro_video_url="https://www.youtube.com/watch?v=abc123",
+                intro_video_file=upload,
+            ),
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("intro_video_url", response.data["data"])
+        self.assertFalse(Course.objects.filter(code="MT-101").exists())
+
+    def test_uploading_a_video_to_a_self_paced_course_replaces_its_link(self):
+        course = Course.objects.create(
+            title="Mental Toughness",
+            code="MT-101",
+            category=self.category,
+            intro_video_url="https://www.youtube.com/watch?v=abc123",
+        )
+        upload = SimpleUploadedFile(
+            "intro.mp4", b"not really a video", content_type="video/mp4"
+        )
+
+        response = self.client.patch(
+            reverse("course-detail", kwargs={"pk": course.pk}),
+            {"intro_video_file": upload},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        course.refresh_from_db()
         self.assertEqual(course.intro_video_url, "")
+        self.assertTrue(course.intro_video_file)
 
 
 class CourseDeliveryModePublicTests(APITestCase):

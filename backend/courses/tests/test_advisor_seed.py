@@ -16,12 +16,17 @@ a photograph is never put on an advisor the directory did not confirm one for.
 
 import json
 import re
+import tempfile
+from io import StringIO
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
-from django.test import SimpleTestCase, TestCase
+from django.core.management import call_command
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from courses.management.commands import seeddata as seed
+from advisor.council import definition_for
+from advisor.models import AdvisorInquiry
 from courses.management.commands._advisor_defs import (
     ADVISOR_DEFS,
     ASSET_DIR,
@@ -381,3 +386,116 @@ class AdvisorSeedTests(TestCase):
 
         advisor.profile.refresh_from_db()
         self.assertEqual(advisor.profile.avatar.name, "avatars/advisors/antoine-wade.jpg")
+
+
+class SyncAdvisorsCommandTests(TestCase):
+    """`manage.py syncadvisors` — the roster's own repair, without a reseed.
+
+    The roster changes on its own schedule: the client corrects how a name is
+    spelled, confirms a category, or sends a photograph that was outstanding.
+    `seeddata` picks all of that up, but running a full seed for one table is
+    a much larger thing than the change warrants, which is why this command
+    exists and why it calls the same `_advisor_roster` functions the seed
+    does — two copies would drift the first time one was edited.
+
+    The third test below is the exact state a real environment was found in
+    after the 3 Dec 2026 roster change: the account still sitting on the
+    address the roster had replaced, still under the name it had replaced,
+    with no portrait — so the admin's advisor roster showed a stale name and
+    an initial where the homepage showed the corrected name and a face.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        seed_offline()
+
+    @staticmethod
+    def _a_slug_with_a_portrait():
+        return next(d["slug"] for d in ADVISOR_DEFS if d.get("image"))
+
+    def test_the_command_fills_in_a_portrait_that_is_missing(self):
+        """An environment seeded before a photograph arrived holds that
+        advisor blank, and nothing else would ever fill it in."""
+        slug = self._a_slug_with_a_portrait()
+        advisor = User.objects.get(email=advisor_email(slug))
+        self.assertFalse(advisor.profile.avatar)
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                call_command("syncadvisors", stdout=StringIO())
+
+                advisor.profile.refresh_from_db()
+                stored = advisor.profile.avatar.name
+                self.assertTrue(is_seeded_advisor_avatar(stored), stored)
+                self.assertTrue(stored.endswith(definition_for(slug)["image"]))
+
+    def test_the_command_leaves_a_photograph_from_the_portal_alone(self):
+        """The one guard between an advisor's own photograph and the shipped
+        one — the same rule the seed follows, re-pinned on this entry point
+        because it is a second way in."""
+        slug = self._a_slug_with_a_portrait()
+        advisor = User.objects.get(email=advisor_email(slug))
+        profile = advisor.profile
+        profile.avatar = "avatars/their-own-photo.jpg"
+        profile.save(update_fields=["avatar"])
+
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                call_command("syncadvisors", stdout=StringIO())
+
+        profile.refresh_from_db()
+        self.assertEqual(profile.avatar.name, "avatars/their-own-photo.jpg")
+
+    def test_the_command_moves_an_account_off_an_address_the_roster_replaced(self):
+        """The account keeps its primary key, so the questions people sent it
+        follow — and the corrected spelling of the name travels with it, which
+        is the whole reason an address becomes legacy in the first place."""
+        slug = next(
+            (d["slug"] for d in ADVISOR_DEFS if legacy_advisor_emails(d["slug"])),
+            None,
+        )
+        if slug is None:  # pragma: no cover - only once every domain is retired
+            self.skipTest("No advisor on the roster has a legacy address left.")
+
+        definition = definition_for(slug)
+        legacy = legacy_advisor_emails(slug)[0]
+        advisor = User.objects.get(email=advisor_email(slug))
+        advisor_pk = advisor.pk
+
+        # Put the account back where a stale environment really had it.
+        advisor.email = legacy
+        advisor.username = legacy
+        advisor.first_name = "Stale"
+        advisor.last_name = "Spelling"
+        advisor.save(update_fields=["email", "username", "first_name", "last_name"])
+
+        inquiry = AdvisorInquiry.objects.create(
+            advisor=advisor,
+            asker_name="A Parent",
+            asker_email="parent@example.com",
+            question="Sent before the rename.",
+        )
+
+        call_command("syncadvisors", "--skip-assets", stdout=StringIO())
+
+        advisor.refresh_from_db()
+        self.assertEqual(advisor.pk, advisor_pk, "the rename must not create a second account")
+        self.assertEqual(advisor.email, advisor_email(slug))
+        self.assertEqual(advisor.first_name, definition["first_name"])
+        self.assertEqual(advisor.last_name, definition["last_name"])
+
+        inquiry.refresh_from_db()
+        self.assertEqual(inquiry.advisor_id, advisor_pk)
+
+        self.assertEqual(
+            User.objects.filter(email__iexact=legacy).count(),
+            0,
+            "nothing may be left behind on the old address",
+        )
+
+    def test_running_it_twice_changes_nothing(self):
+        before = set(advisor_queryset().values_list("pk", "email", "first_name", "last_name"))
+        call_command("syncadvisors", "--skip-assets", stdout=StringIO())
+        call_command("syncadvisors", "--skip-assets", stdout=StringIO())
+        after = set(advisor_queryset().values_list("pk", "email", "first_name", "last_name"))
+        self.assertEqual(before, after)

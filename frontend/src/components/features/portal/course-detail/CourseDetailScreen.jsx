@@ -552,9 +552,10 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
             </div>
           </PortalCard>
 
-          {/* A teacher-led course's teacher video, or a read-and-watch course's
-              "what's inside" explainer — above the modules, because on both
-              types it is what the student is meant to open first. */}
+          {/* The one video introducing this course, whichever type it is —
+              above the modules, because it is what the student is meant to
+              open first. The card names itself from the type and renders
+              nothing when the course carries no video. */}
           {canInteract && <CourseIntroVideoCard course={course} />}
 
           <div>

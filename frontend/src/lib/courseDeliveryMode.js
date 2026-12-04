@@ -10,7 +10,9 @@
 // student, and the heading over its video) has no server-side counterpart.
 //
 // What distinguishes the three is only the video each carries, never how
-// lessons, assignments or quizzes behave.
+// lessons, assignments or quizzes behave. Every one of the three may carry
+// an introductory video; what changes with the type is what that video *is*,
+// which is why the copy below is per-mode and the field behind it is one.
 
 import { BookOpenText, Presentation, Sparkles } from "lucide-react";
 
@@ -78,24 +80,33 @@ export function deliveryModeIcon(mode) {
 
 /**
  * Whether this mode's course carries an introductory video at all — which is
- * what decides whether the course form asks for one. A self-paced course has
- * none, and the server clears any left behind by an earlier mode, so showing
- * the field for it would offer a value that cannot be saved.
+ * what decides whether the course form asks for one. All three types do: the
+ * video is the thing that tells them apart, not something only two of them
+ * have. What it answers "no" to is a mode this file does not know (a missing
+ * value on a course saved before the field existed, or a value from a newer
+ * server), for which there is no copy to put over the field either.
  */
 export function usesIntroVideo(mode) {
-  return (
-    mode === DELIVERY_MODES.TEACHER_LED ||
-    mode === DELIVERY_MODES.READ_AND_WATCH
-  );
+  return BY_VALUE.has(mode);
 }
 
 /**
- * What that one video *is*, which depends on the mode: the teacher's own
- * lesson-zero, or the "here's what's inside" explainer. The field is shared,
- * so the wording is what tells an admin — and later a student — which one they
- * are looking at.
+ * What that one video *is*, which depends on the mode: the course's own
+ * introduction, the teacher's lesson-zero, or the "here's what's inside"
+ * explainer. The field is shared, so the wording is what tells an admin — and
+ * later a student — which one they are looking at. Null for a mode this file
+ * does not know, which is what keeps the form and the student's course page
+ * from heading a video with nothing.
  */
 export function introVideoCopy(mode) {
+  if (mode === DELIVERY_MODES.SELF_PACED) {
+    return {
+      label: "Intro video",
+      heading: "Start here",
+      help: "A short introduction students watch before working through the course. Optional.",
+      placeholder: "Paste the intro video link or an <iframe> embed code",
+    };
+  }
   if (mode === DELIVERY_MODES.TEACHER_LED) {
     return {
       label: "Teacher video",

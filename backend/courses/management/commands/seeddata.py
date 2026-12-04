@@ -59,20 +59,11 @@ from ._course_images import (
     media_path as course_image_media_path,
     source_path as course_image_source_path,
 )
-from advisor.availability_defaults import ensure_default_availability
 from advisor.models import AdvisorInquiry
-from ._advisor_defs import (
-    ADVISOR_DEFS,
-    advisor_email,
-    advisor_headline,
-    advisor_name,
-    advisor_skills,
-    legacy_advisor_emails,
-    image_file_names as advisor_image_file_names,
-    is_seeded_advisor_avatar,
-    media_path as advisor_image_media_path,
-    source_path as advisor_image_source_path,
-)
+from . import _advisor_roster as advisor_roster
+# Only the roster's length is read here now, for the summary line — the upsert
+# itself and everything it needs live in `_advisor_roster`.
+from ._advisor_defs import ADVISOR_DEFS
 from ._retired_courses import RETIRED_COURSE_CODES
 from ._product_defs import (
     PRODUCT_CATEGORY_DEFS,
@@ -3156,40 +3147,22 @@ class Command(BaseCommand):
     def _store_advisor_images(self):
         """Copies the shipped advisory-council portraits into MEDIA_ROOT.
 
-        Shaped exactly like `_store_course_images`, and shipped rather than
-        downloaded for the same reason: a seed on a server with no outbound
-        network still ends with a roster that has faces. An advisor whose file
-        is missing from the working tree seeds without an avatar and renders
-        their initials, which is what `AdvisorPicker` is built to do — a
-        missing photograph is a blemish, never a reason to abort a seed.
+        Delegates to `_advisor_roster.store_portraits`, which `syncadvisors`
+        also calls — one implementation, so the full seed and the targeted
+        command can never disagree about where a portrait is stored. The
+        warning is written here rather than there so this command keeps its
+        own styled output.
 
         Returns {file name: stored media name}.
         """
-        stored = {}
-        missing = []
-
-        for file_name in advisor_image_file_names():
-            target = advisor_image_media_path(file_name)
-            if default_storage.exists(target):
-                stored[file_name] = target
-                continue
-
-            source = advisor_image_source_path(file_name)
-            if not source.exists():
-                missing.append(file_name)
-                continue
-
-            with source.open("rb") as handle:
-                stored[file_name] = default_storage.save(target, ContentFile(handle.read()))
-
-        if missing:
-            self.stdout.write(
+        return advisor_roster.store_portraits(
+            on_missing=lambda missing: self.stdout.write(
                 self.style.WARNING(
                     f"{len(missing)} advisor portrait(s) missing from the repository "
                     f"({', '.join(missing)}) — those advisors seed without one."
                 )
             )
-        return stored
+        )
 
     def _build_handouts(self):
         """Renders the handouts authored modules carry, into media storage.
@@ -3321,7 +3294,11 @@ class Command(BaseCommand):
         demo would only ever appear on a database created from scratch.
 
         An admin's own choice survives, because a course is only cast while it
-        is still at the untouched default: self-paced with no intro video. That
+        is still at the untouched default: self-paced with neither half of an
+        intro video — a self-paced course may carry one like any other type, so
+        both the link and the upload are checked, or casting the course would
+        set a link beside an upload and break the "one of the two" rule
+        `CourseWriteSerializer` keeps. That
         covers a course given a different type by hand and a course this
         command already cast (so a repeat run is a no-op), and it has the same
         blind spot `_assign_course_thumbnail` has when an admin deletes a
@@ -3345,6 +3322,7 @@ class Command(BaseCommand):
                 if (
                     course.delivery_mode == Course.DeliveryMode.SELF_PACED
                     and not course.intro_video_url
+                    and not course.intro_video_file
                 ):
                     course.delivery_mode = mode
                     course.intro_video_url = YOUTUBE_DEMO_URL
@@ -4400,161 +4378,16 @@ class Command(BaseCommand):
     def _seed_advisors(self, assets):
         """The Cool Nerdz advisory council, as accounts the portal can list.
 
-        The student portal's "Talk to a person" roster is every active teacher
-        an admin flagged `is_advisor` (`messaging.services.advisor_queryset`,
-        the single definition the picker and the Q&A thread both read), so
-        putting the council in front of students means putting them in that
-        queryset — there is no second table of advisors and there should not
-        be one. The public homepage is served from
-        `frontend/src/data/advisoryCouncil.js` instead, because it is static;
-        `_advisor_defs` documents why the list exists in both places and
-        `courses/tests/test_advisor_seed.py` keeps the two in step.
+        Delegates to `_advisor_roster.sync_council`, which holds the four
+        rules this upsert follows and which `manage.py syncadvisors` calls
+        too — the roster changes whenever the client corrects a name or sends
+        a photograph, and a full reseed is a much larger thing to run for one
+        table. Two copies of that logic would drift the first time one was
+        edited.
 
-        Four rules, each of which exists because these are real people:
-
-        * **Created with an unusable password**, never `DEFAULT_PASSWORD`. A
-          seeded roster is a roster, not a set of credentials to somebody's
-          real identity; an advisor who is going to use the portal is invited
-          through `users.invitations`, which is the path that lets them choose
-          a password.
-        * **Nothing on an existing account is overwritten except the two
-          fields this command owns.** A name an admin corrected, an email they
-          replaced with the real one, a password the advisor set and an
-          `account_status` they changed all survive, exactly as every other
-          upsert here preserves admin edits.
-        * **`is_advisor` is only ever turned on.** An admin who un-flagged
-          somebody meant it, and flipping it back would quietly return a
-          person to a roster they had been taken off. The same goes for
-          `account_status`: a suspended advisor stays suspended.
-        * **The portrait is written on a reseed as well as on create**, for
-          the reason `_assign_course_thumbnail` is — an environment seeded
-          before a photograph arrived would otherwise hold that advisor
-          blank forever — but only while the stored avatar is absent or one of
-          ours (`is_seeded_advisor_avatar`), so an upload through the portal is
-          left alone.
-
-        Returns (created, updated, renamed).
+        Returns (created, flagged, renamed).
         """
-        images = assets.get("advisor_images") or {}
-        created_count = 0
-        updated_count = 0
-        renamed_count = 0
-
-        for definition in ADVISOR_DEFS:
-            email = advisor_email(definition["slug"])
-            renamed_count += self._move_advisor_off_a_legacy_address(definition, email)
-            advisor, created = User.objects.get_or_create(
-                email=email,
-                defaults={
-                    "username": email,
-                    "first_name": definition["first_name"],
-                    "last_name": definition["last_name"],
-                    "role": User.Roles.TEACHER,
-                    "is_verified": True,
-                    "is_advisor": True,
-                },
-            )
-
-            if created:
-                # Deliberately not DEFAULT_PASSWORD: see the docstring.
-                advisor.set_unusable_password()
-                advisor.save(update_fields=["password"])
-                created_count += 1
-            elif not advisor.is_advisor:
-                advisor.is_advisor = True
-                advisor.save(update_fields=["is_advisor", "updated_at"])
-                updated_count += 1
-
-            file_name = definition.get("image")
-            stored = images.get(file_name) if file_name else None
-            profile, _ = UserProfile.objects.get_or_create(user=advisor)
-            if stored and self._advisor_avatar_is_ours(profile) and profile.avatar.name != stored:
-                profile.avatar = stored
-                profile.save(update_fields=["avatar"])
-
-            InstructorProfile.objects.update_or_create(
-                user=advisor,
-                defaults={
-                    "headline": advisor_headline(definition),
-                    "skills": advisor_skills(definition),
-                },
-            )
-
-            # A fifth rule, and the reason students could not book any of
-            # them: an advisor is bookable only while `available_slots` can
-            # cut a slot out of their `AdvisorAvailability` windows, and a
-            # seeded account arrives with none — so the whole roster showed
-            # as "Questions only". The default week is created **only for an
-            # advisor who has no calendar at all**, so one who narrowed their
-            # hours, or cleared them to stop taking meetings, keeps exactly
-            # what they chose across every reseed. See
-            # `advisor/availability_defaults.py`.
-            ensure_default_availability(advisor)
-
-        return created_count, updated_count, renamed_count
-
-    @staticmethod
-    def _move_advisor_off_a_legacy_address(definition, email):
-        """Carry one advisor's existing account over to its current address.
-
-        The seed upserts on email, so changing `ADVISOR_EMAIL_DOMAIN` would
-        otherwise leave the old account behind — holding the questions people
-        had sent that advisor, and whatever password they had been given —
-        while a second, empty account seeded beside it under the new address.
-        Renaming keeps the primary key, so every `AdvisorInquiry`,
-        `AdvisorMeeting` and notification pointing at them follows along with
-        no FK to rewrite.
-
-        Nothing happens once an environment has been reseeded, and nothing
-        happens if the current address is already taken: an admin who typed
-        the real address in by hand owns that account, and a rename would
-        collide with it on the unique constraint. Returns 1 if it moved one.
-        """
-        if User.objects.filter(email__iexact=email).exists():
-            return 0
-
-        for legacy in legacy_advisor_emails(definition["slug"]):
-            existing = User.objects.filter(email__iexact=legacy).first()
-            if existing is None:
-                continue
-            existing.email = email
-            # `username` was set to the address at creation and is unique too,
-            # so it moves with it — but only while it still *is* the old
-            # address, in case somebody set a real username on the account.
-            fields = ["email", "updated_at"]
-            if (existing.username or "").lower() == legacy.lower():
-                existing.username = email
-                fields.append("username")
-            # The name travels with the account on this one path, and only
-            # here. An address becomes legacy because the roster changed, and
-            # one reason it changes is that the client corrected how an
-            # advisor's name is spelled — leaving the old spelling on the
-            # account would have the portal's picker and the homepage naming
-            # the same person differently, which is exactly the drift
-            # `test_advisor_seed` exists to catch. Everywhere else the rule
-            # still holds: a name on an account already at its current address
-            # is never rewritten.
-            if existing.first_name != definition["first_name"]:
-                existing.first_name = definition["first_name"]
-                fields.append("first_name")
-            if existing.last_name != definition["last_name"]:
-                existing.last_name = definition["last_name"]
-                fields.append("last_name")
-            existing.save(update_fields=fields)
-            return 1
-
-        return 0
-
-    @staticmethod
-    def _advisor_avatar_is_ours(profile):
-        """Whether this command may write the profile's avatar.
-
-        True when there is none, or when the one there was put there by a
-        previous run of this command. A photograph uploaded through the portal
-        lands directly in `avatars/` and is left exactly as it is.
-        """
-        current = profile.avatar.name if profile.avatar else ""
-        return not current or is_seeded_advisor_avatar(current)
+        return advisor_roster.sync_council(assets.get("advisor_images"))
 
     def _seed_instructor_feedback(self, teachers, reviewers):
         """A few reviews per instructor from demo reviewers, each enrolled in one of
