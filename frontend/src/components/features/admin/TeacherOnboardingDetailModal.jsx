@@ -12,6 +12,9 @@ import {
   Gavel,
   Globe,
   Loader2,
+  // eslint-disable-next-line no-unused-vars -- used by the commented chip
+  // under EMAIL VERIFICATION DISABLED in `EvidenceStrip`.
+  Mail,
   PenLine,
   X,
   XCircle,
@@ -54,12 +57,15 @@ const DECISIONS = [
     value: APPLICATION_STATUS.UNDER_REVIEW,
     icon: Eye,
     label: "Mark as under review",
-    consequence: "Shows the rest of the team you have picked this up. No email is sent.",
+    consequence:
+      "Shows the rest of the team you have picked this up, and tells the applicant "
+      + "somebody is reading it. No decision is recorded.",
     cta: "Mark as under review",
     tone: "neutral",
     requiresNotes: false,
     notesHint:
-      "Optional. They are not emailed, but anything you write here shows on their application.",
+      "Optional. Anything you write here shows on their application and is "
+      + "included in the email telling them it has been picked up.",
     confirm: null,
   },
   {
@@ -159,6 +165,26 @@ function EvidenceStrip({ application }) {
       detail: application.identity_declaration_accepted ? "signed" : "not signed",
       ok: Boolean(application.identity_declaration_accepted),
     },
+    // --- EMAIL VERIFICATION DISABLED (Dec 2026) ------------------------
+    // Off with the check behind it. Left on, every application in the queue
+    // would show a red cross against evidence nothing asks for any more,
+    // which reads to a reviewer as an incomplete application. One switch:
+    //     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+    //
+    // Not evidence about the applicant's teaching, and here anyway: it is the
+    // address every message about this application is sent to, including the
+    // decision recorded below. An application cannot be submitted without it
+    // (`missing_requirements`), so on a queued application this is always
+    // ticked — it is on the strip so a reviewer can see *which* address, and
+    // that somebody opened a link in it.
+    //
+    // {
+    //   icon: Mail,
+    //   label: "Email confirmed",
+    //   detail: application.teacher?.email || "no address",
+    //   ok: Boolean(application.email_verified),
+    // },
+    // -------------------------------------------------------------------
   ];
 
   return (
@@ -306,7 +332,9 @@ export default function TeacherOnboardingDetailModal({ isOpen, onClose, applicat
       icon={Gavel}
       title={data?.teacher?.name || "Teacher application"}
       subtitle={data?.teacher?.email || "Review this application"}
-      maxWidth="max-w-3xl"
+      // Wider than the usual admin dialog because the documents open inside
+      // it: a scanned certificate or a PDF page is unreadable at 48rem.
+      maxWidth="max-w-4xl"
     >
       {isLoading && <Loader tone="cobalt" label="Loading application..." />}
 
@@ -345,8 +373,13 @@ export default function TeacherOnboardingDetailModal({ isOpen, onClose, applicat
             </div>
           )}
 
-          <div className="border-t border-cn-p-line pt-1">
-            <ApplicationSummary application={data} withDocuments />
+          {/* Every document opens **inside** its own row here — see
+              `CredentialRow`. A reviewer reads the evidence against the rest
+              of the application, and a new tab puts the two in different
+              windows while a nested dialog would render off screen for the
+              reason the confirmation below is asked in place. */}
+          <div className="border-t border-cn-p-line pt-5">
+            <ApplicationSummary application={data} />
           </div>
 
           {isApproved ? (

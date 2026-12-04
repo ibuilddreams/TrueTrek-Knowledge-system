@@ -16,6 +16,7 @@ import {
   Video,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { useTeacherApprovalState } from "@/hooks/useTeacherApprovalState";
 import { useTeacherEnrolledStudents } from "@/hooks/useTeacherEnrolledStudents";
 import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES } from "@/constants/routes";
@@ -25,12 +26,14 @@ import PortalShell from "@/components/features/portal/shell/PortalShell";
 import {
   DEFAULT_PORTAL_SLUG,
   isValidPortalSlug,
+  pendingApprovalLockedSlugs,
   portalHref,
 } from "@/components/features/portal/shell/portalNav";
 import WarRoomScreen from "@/components/features/warroom/WarRoomScreen";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
 import ProfileForm from "@/components/features/profile/ProfileForm";
 import TeacherApplicationBanner from "@/components/features/teachers/onboarding/TeacherApplicationBanner";
+import LockedUntilApprovedPanel from "@/components/features/teachers/onboarding/LockedUntilApprovedPanel";
 import DashboardTab from "./tabs/DashboardTab";
 import MyCoursesTab from "./tabs/MyCoursesTab";
 import EnrollmentScoresTab from "./tabs/EnrollmentScoresTab";
@@ -56,11 +59,24 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const { isAuthenticated, role, user } = useAuth();
   const isFacultyLoggedIn = isAuthenticated && role === AUTH_ROLES.FACULTY;
 
+  // A teacher who applied and is still with the review team gets the portal,
+  // not a holding page — but every screen in it needs a course, a roster or a
+  // class that an unapproved account has none of, and the server refuses to
+  // create the first of those anyway. So the rail shows them locked and this
+  // is what stands in for one reached by URL. An approved teacher, a teacher
+  // an admin created, and a status we could not read all lock nothing.
+  const { isAwaitingApproval } = useTeacherApprovalState();
+
   // `user` is passed so an advisor-only slug reached by URL by a teacher who
   // is not one resolves to the dashboard rather than rendering an empty tab.
   const activeTab = isValidPortalSlug(AUTH_ROLES.FACULTY, slug, user)
     ? slug
     : DEFAULT_PORTAL_SLUG;
+
+  const lockedSlugs = isAwaitingApproval
+    ? pendingApprovalLockedSlugs(AUTH_ROLES.FACULTY, user)
+    : [];
+  const isTabLocked = lockedSlugs.includes(activeTab);
 
   useEffect(() => {
     if (isFacultyLoggedIn) {
@@ -118,6 +134,8 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
       user={{ name: user?.name, isAdvisor: Boolean(user?.isAdvisor) }}
       today={new Date()}
       badges={{ students: studentsTotal || students.length || null }}
+      lockedSlugs={lockedSlugs}
+      lockedHint="Locked until an admin approves your application"
     >
       {/* Renders nothing for an approved teacher, and for every teacher an
           admin created. A teacher who applied and is waiting gets the portal
@@ -126,20 +144,26 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
       <TeacherApplicationBanner />
 
       <TabTransition activeKey={activeTab}>
-        {activeTab === "dashboard" && <DashboardTab students={students} />}
-        {activeTab === "courses" && <MyCoursesTab />}
-        {activeTab === "students" && <EnrollmentScoresTab />}
-        {activeTab === "classes" && <LiveClassesTab />}
-        {activeTab === "warroom" && <WarRoomScreen />}
-        {activeTab === "messages" && <MessagesScreen />}
-        {activeTab === "advisor" && user?.isAdvisor && <AdvisorQuestionsTab />}
-        {activeTab === "progress" && <ProgressTab />}
-        {activeTab === "manuals" && <InstructionalManualsTab />}
-        {activeTab === "documents" && <CurriculumDocumentsTab />}
-        {activeTab === "public-profile" && <InstructorProfileTab />}
-        {activeTab === "profile" && <ProfileForm />}
-        {activeTab === "requests" && <RequestsTab />}
-        {activeTab === "concerns" && <StudentConcernsTab />}
+        {isTabLocked ? (
+          <LockedUntilApprovedPanel slug={activeTab} />
+        ) : (
+          <>
+            {activeTab === "dashboard" && <DashboardTab students={students} />}
+            {activeTab === "courses" && <MyCoursesTab />}
+            {activeTab === "students" && <EnrollmentScoresTab />}
+            {activeTab === "classes" && <LiveClassesTab />}
+            {activeTab === "warroom" && <WarRoomScreen />}
+            {activeTab === "messages" && <MessagesScreen />}
+            {activeTab === "advisor" && user?.isAdvisor && <AdvisorQuestionsTab />}
+            {activeTab === "progress" && <ProgressTab />}
+            {activeTab === "manuals" && <InstructionalManualsTab />}
+            {activeTab === "documents" && <CurriculumDocumentsTab />}
+            {activeTab === "public-profile" && <InstructorProfileTab />}
+            {activeTab === "profile" && <ProfileForm />}
+            {activeTab === "requests" && <RequestsTab />}
+            {activeTab === "concerns" && <StudentConcernsTab />}
+          </>
+        )}
       </TabTransition>
     </PortalShell>
   );

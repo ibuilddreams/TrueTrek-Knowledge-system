@@ -211,9 +211,10 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
           <p className={ERROR_CLASS}>{errors.file}</p>
         ) : (
           <p className={HINT_CLASS}>
-            PDF or image, up to {MAX_DOCUMENT_SIZE_MB}MB. A scan or a clear photo is fine.
+            PDF, Word or an image, up to {MAX_DOCUMENT_SIZE_MB}MB. A scan or a clear
+            photo is fine.
             {isResume
-              ? " Export your resume to PDF — Word files are not accepted, because a reviewer has to be able to open it on screen."
+              ? " A .docx straight out of Word is read on screen by the review team, so there is no need to export it first."
               : ""}
           </p>
         )}

@@ -103,7 +103,11 @@ export default function SignupForm() {
     setFormError("");
     setIsSubmitting(true);
     try {
-      const { user } = await signup({
+      // `emailVerificationSent` is read by the commented block below, under
+      // EMAIL VERIFICATION DISABLED — left destructured so turning it back on
+      // is uncommenting and nothing else.
+      // eslint-disable-next-line no-unused-vars
+      const { user, emailVerificationSent } = await signup({
         username: generateUsername(form.email.trim()),
         firstName: form.firstName.trim(),
         lastName: form.lastName.trim(),
@@ -116,6 +120,28 @@ export default function SignupForm() {
           ? `Welcome, ${user.name || user.email}. Let's get your teaching application started.`
           : `Welcome, ${user.name || user.email}. Let's find your pathway.`,
       );
+      /* --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
+       * Off with the email it announces. Re-enable by uncommenting this and
+       * every other block carrying the marker — they are one switch:
+       *     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+       *
+       * Said separately from the welcome, and after it, because it is an
+       * instruction rather than a greeting. Only ever claimed when the server
+       * says the mail actually left: a mailer that is down would otherwise
+       * produce a cheerful "check your inbox" over nothing. `null` means the
+       * send had not finished when the response was built, so nothing is said
+       * rather than something unfounded.
+       *
+       * if (emailVerificationSent === true) {
+       *   toastSuccess(
+       *     `We've emailed ${form.email.trim()} a link to confirm your address.`,
+       *   );
+       * } else if (emailVerificationSent === false) {
+       *   toastError(
+       *     "We couldn't send your confirmation email just now. You can ask for a new link any time from Profile & settings.",
+       *   );
+       * }
+       * ----------------------------------------------------------------- */
     } catch (error) {
       const message = getApiErrorMessage(
         error,

@@ -92,7 +92,15 @@ export async function signup({ username, firstName, lastName, email, password, r
     password,
     ...(role ? { role } : {}),
   });
-  return persistBackendSession(response?.data);
+  return {
+    ...persistBackendSession(response?.data),
+    // Whether the confirmation link actually left the server: true sent,
+    // false the mailer refused it, null not attempted yet. The screen has to
+    // tell those apart — promising "check your inbox" over a send that failed
+    // is what sends somebody to an empty mailbox wondering what they did
+    // wrong.
+    emailVerificationSent: response?.data?.email_verification_sent ?? null,
+  };
 }
 
 // `credential` is the ID token JWT Google's Identity Services callback hands
@@ -119,6 +127,42 @@ export async function resetPassword({ uid, token, newPassword, confirmPassword }
     confirm_password: confirmPassword,
   });
   return response?.message;
+}
+
+/**
+ * Confirms an email address from the link that was sent to it.
+ *
+ * Deliberately **not** sent with the caller's credentials — `backendClient`
+ * attaches a bearer token when there is one, and the server ignores it here:
+ * the uid/token pair out of the link is the whole credential, so the link
+ * works in whatever browser the person reads their mail in, signed in or not.
+ *
+ * Resolves to `{ message, alreadyVerified }` — following the same link twice
+ * is an ordinary thing somebody does, and a mail client prefetching it does
+ * it without being asked, so the second time is a success that says so rather
+ * than a failure.
+ */
+export async function verifyEmail({ uid, token }) {
+  const response = await backendClient.post("/auth/verify-email/", { uid, token });
+  return {
+    message: response?.message,
+    alreadyVerified: Boolean(response?.data?.already_verified),
+  };
+}
+
+/**
+ * Sends a fresh confirmation link to the signed-in user's own address.
+ *
+ * There is no email parameter on purpose: the endpoint only ever mails the
+ * caller's own address, which is what keeps it from being an account
+ * enumeration oracle or a way to mail a stranger on demand.
+ */
+export async function resendVerificationEmail() {
+  const response = await backendClient.post("/auth/resend-verification/", {});
+  return {
+    message: response?.message,
+    sent: Boolean(response?.data?.sent),
+  };
 }
 
 export function getStoredBackendUser() {

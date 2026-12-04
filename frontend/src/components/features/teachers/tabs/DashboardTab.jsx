@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import {
   Users, TrendingUp, AlertCircle, Sparkles, RefreshCw,
   GraduationCap, BookOpen, ClipboardList, CircleHelp, BookText,
+  Clock3, MessageCircle, Plus, Video,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -13,15 +14,15 @@ import { useTeacherDashboard } from '@/hooks/useTeacherDashboard';
 import { requestAdvisorAdvice } from '@/services/advisorService';
 import MarkdownMiniRenderer from '@/components/ui/MarkdownMiniRenderer';
 import { useAuth } from '@/hooks/useAuth';
-import PortalCard, {
-  PortalCardHead,
-  PortalStat,
-} from '@/components/features/portal/shell/PortalCard';
+import { useTeacherApprovalState } from '@/hooks/useTeacherApprovalState';
+import { AUTH_ROLES } from '@/constants/auth';
+import PortalCard, { PortalStat } from '@/components/features/portal/shell/PortalCard';
 import {
   PortalButton,
   PortalEmpty,
   PortalPill,
 } from '@/components/features/portal/shell/PortalUI';
+import { portalHref } from '@/components/features/portal/shell/portalNav';
 
 // Seeded course titles open with their code ("CEO-101: The Athlete CEO..."),
 // which is all that fits on a bar chart's axis — and is how the design labels
@@ -70,8 +71,93 @@ function CourseAxisTick({ x, y, payload }) {
   );
 }
 
+/**
+ * What the dashboard is while an application is still with the review team.
+ *
+ * Every figure on this screen is built from the courses a teacher holds and
+ * the students inside them, and an unapproved teacher has neither — the
+ * server refuses course creation outright
+ * (`teacher_onboarding.permissions.IsApprovedTeacher`). So the ordinary empty
+ * state is not merely unhelpful here, it is wrong: "once students begin
+ * enrolling" points at something that cannot start, and leaves somebody
+ * waiting on an admin believing they are waiting on learners.
+ *
+ * It says what opens instead, and nothing more — the application's own status
+ * and what is left of the review are `TeacherApplicationBanner`'s job,
+ * directly above this on the same page, and repeating them here would give
+ * one answer two voices.
+ */
+function AwaitingApprovalDashboard() {
+  const opens = [
+    {
+      icon: BookOpen,
+      title: "Build and publish courses",
+      text: "Modules, lessons, assignments and quizzes, with your own students enrolled on them.",
+    },
+    {
+      icon: Video,
+      title: "Schedule live classes",
+      text: "Your own video classroom, with a whiteboard, a register and notes written up afterwards.",
+    },
+    {
+      icon: TrendingUp,
+      title: "Follow every learner",
+      text: "Progress, grades and submissions waiting on you — which is what fills this page.",
+    },
+    {
+      icon: MessageCircle,
+      title: "Talk to your cohort",
+      text: "The War Room chat for each course you teach, and messages with the rest of the team.",
+    },
+  ];
+
+  return (
+    <PortalCard className="p-8 sm:p-10">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <span className="grid h-12 w-12 place-items-center rounded-cn-p-sm bg-cn-p-soft text-cn-p-soft-ink">
+          <Clock3 className="h-6 w-6" />
+        </span>
+        <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink sm:text-2xl">
+          Your dashboard fills in once you are approved
+        </h2>
+        <p className="max-w-[58ch] text-sm leading-relaxed font-light text-cn-p-ink-2">
+          These figures come from the courses you teach and the people on them, so there
+          is nothing to show yet. Nothing here is waiting on you — an admin is reading
+          your application, and this is what opens when they approve it.
+        </p>
+      </div>
+
+      <div className="mt-8 grid gap-3 sm:grid-cols-2">
+        {opens.map((item) => (
+          <div
+            key={item.title}
+            className="flex items-start gap-3 rounded-xl border border-cn-p-line bg-cn-p-page p-4"
+          >
+            <span className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-cn-p-line bg-cn-p-card text-cn-p-accent">
+              <item.icon className="h-[18px] w-[18px]" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-cn-p-ink">{item.title}</p>
+              <p className="mt-0.5 text-xs leading-relaxed font-light text-cn-p-ink-2">
+                {item.text}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p className="mt-6 text-center text-xs font-light text-cn-p-ink-2">
+        Messages and your profile stay open in the meantime — both are in the sidebar.
+      </p>
+    </PortalCard>
+  );
+}
+
 export default function DashboardTab({ students }) {
   const { user } = useAuth();
+  // Nothing on this screen is reachable for an unapproved teacher, including
+  // the AI assessment below — see `AwaitingApprovalDashboard`.
+  const { isAwaitingApproval } = useTeacherApprovalState();
   const teacherFirstName = (user?.name || "").trim().split(" ")[0] || "";
   const {
     data: dashboardData,
@@ -96,6 +182,9 @@ export default function DashboardTab({ students }) {
     ? Math.round(students.reduce((acc, s) => acc + (s.average_progress || 0), 0) / totalEnrollments)
     : 0;
   const highlyActiveCount = students.filter((s) => (s.average_progress || 0) >= 80).length;
+  // What the AI assessment below is allowed to run on: its whole input is the
+  // roster, so with an empty one there is nothing to summarise.
+  const hasCohort = totalEnrollments > 0;
 
   const dashboardStatistics = dashboardData?.statistics || {};
   const dashboardRecentActivities = dashboardData?.recent_activities || [];
@@ -172,15 +261,34 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
       if (data.advice) {
         setAiReport(data.advice);
       } else {
-        setAiReport(`### Cohort Strategic Review\n\n- **General Performance Rating:** Strong (${averageComplianceScore}% average test rating).\n- **Key Vulnerability:** Active founders track students (such as Devon Vance) show restricted pre-seed progress of 40% compared to core high school athletic commitments.\n- **Action Protocol:** Instruct faculty to implement **Module 3: Pre-Seed SAFE Governance** worksheets to support financial intelligence and accelerate compliance rates.`);
+        // Both of these paths used to print a worked example naming students
+        // who do not exist ("Devon Vance", "Julian Chen") with invented
+        // scores beside them. On a teacher's own dashboard that reads as
+        // their cohort, which is the one thing an assessment must never
+        // fabricate — a failure says it failed.
+        setAiReport(
+          "### No assessment came back\n\nThe advisor replied with nothing. Your figures above are unaffected — try compiling the report again in a moment.",
+        );
       }
     } catch (err) {
       console.error(err);
-      setAiReport(`### Diagnostic Advisory Outage\n\n*Failed to connect to the automated AI evaluator.* Here is the standard calculated diagnostic overview instead:\n\n- **Highest Scoring Area:** Core Athletic Tiers (average 91% alignment score)\n- **Action Needed:** Student **Julian Chen** (Tier 1c) is in 'Under Review' standing with 20% progress. Initiate direct global transcript review. Download **FERPA & Cohort Privacy Action Guidelines** from the document center to protect institutional metadata.`);
+      setAiReport(
+        "### The advisor could not be reached\n\nThis is a problem with the assessment service, not with your cohort — the figures above are read straight from your courses. Try again shortly, and tell an admin if it keeps failing.",
+      );
     } finally {
       setIsGeneratingAiReport(false);
     }
   };
+
+  // Before the figures, the skeletons and the AI panel: all three are about
+  // courses and learners this account cannot have yet.
+  if (isAwaitingApproval) {
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+        <AwaitingApprovalDashboard />
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
@@ -219,13 +327,26 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
         </PortalCard>
       )}
 
+      {/* An approved teacher with nothing yet. "No data" is true and useless:
+          the thing standing between them and a full dashboard is a course,
+          and they can make one right now — so this says that and offers the
+          link rather than describing the absence. */}
       {dashboardStatus === 'succeeded' && isDashboardEmpty && (
         <PortalCard>
           <PortalEmpty
             icon={GraduationCap}
-            title="No dashboard data yet"
-            text="Once you are assigned courses and students begin enrolling, your figures and charts appear here."
-          />
+            title="Your dashboard is ready and waiting"
+            text="Enrolments, progress and work waiting to be graded all fill in here. Build your first course and it starts from there."
+          >
+            <PortalButton
+              as="link"
+              href={portalHref(AUTH_ROLES.FACULTY, 'courses')}
+              className="mt-2"
+            >
+              <Plus className="h-4 w-4" />
+              Go to my courses
+            </PortalButton>
+          </PortalEmpty>
         </PortalCard>
       )}
 
@@ -472,18 +593,38 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
             activity across your courses.
           </p>
 
+          {/* The assessment is only ever as good as the roster behind it. Run
+              against nobody it returns a confident briefing about a cohort
+              that does not exist, so the control is closed until there is one
+              and says which. */}
+          {!hasCohort && (
+            <p className="mt-3 flex items-start gap-2 rounded-xl border border-cn-p-line bg-cn-p-page p-3 text-sm font-light text-cn-p-ink-2">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-ink-2" />
+              <span>
+                Nobody is enrolled on your courses yet, so there is nothing to assess.
+                This opens as soon as your first students join.
+              </span>
+            </p>
+          )}
+
           <div className="mt-5 flex flex-col gap-3 sm:flex-row">
             <input
               type="text"
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
               aria-label="What should the assessment focus on?"
-              className="h-11 flex-grow rounded-cn-p-sm border border-cn-p-line-2 bg-cn-p-card px-3 text-sm text-cn-p-ink transition outline-none placeholder:text-cn-p-muted focus:border-cn-p-accent"
+              disabled={!hasCohort}
+              className="h-11 flex-grow rounded-cn-p-sm border border-cn-p-line-2 bg-cn-p-card px-3 text-sm text-cn-p-ink transition outline-none placeholder:text-cn-p-muted focus:border-cn-p-accent disabled:cursor-not-allowed disabled:opacity-60"
               placeholder="What should the assessment focus on?"
             />
             <PortalButton
               onClick={handleGenerateClassReport}
-              disabled={isGeneratingAiReport}
+              disabled={isGeneratingAiReport || !hasCohort}
+              title={
+                hasCohort
+                  ? "Compile the assessment"
+                  : "There is nobody enrolled to assess yet"
+              }
               className="flex-none"
             >
               {isGeneratingAiReport ? (

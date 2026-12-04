@@ -2,6 +2,7 @@
 
 import { useCallback, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
+import { Lock } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { portalHref, portalNavGroups } from "./portalNav";
 import PortalAccountMenu from "./PortalAccountMenu";
@@ -52,12 +53,19 @@ export default function PortalSidebar({
   activeSlug,
   user,
   badges = {},
+  lockedSlugs,
+  lockedHint = "Not available yet",
   isOpen = false,
   onNavigate,
 }) {
   // Filtered by what this user may actually reach — a teacher who is not an
   // advisor has no "Ask an advisor" entry rather than one that opens nothing.
   const groups = portalNavGroups(role, user);
+  // A screen this account may see listed but not open yet — the teacher
+  // waiting on approval is the only caller so far. It is a `Set` rather than
+  // the array the caller passes because the rail asks per item, and the
+  // default is empty, so a portal that sends nothing locks nothing.
+  const locked = new Set(lockedSlugs ?? []);
   const navRef = useRef(null);
   const activeRef = useRef(null);
 
@@ -146,8 +154,75 @@ export default function PortalSidebar({
             </p>
             {group.items.map((item) => {
               const Icon = item.icon;
+              const isLocked = locked.has(item.slug);
               const isActive = item.slug === activeSlug;
-              const badge = item.badge ? badges[item.badge] : null;
+              // A locked row carries the padlock where the badge would go, and
+              // a count of work it cannot open would only be confusing.
+              const badge = isLocked || !item.badge ? null : badges[item.badge];
+
+              // The locked row keeps the active treatment, muted rather than
+              // accented: the slug is still reachable by URL, so somebody who
+              // typed one has to be able to see which row the screen in front
+              // of them belongs to.
+              const className = `flex min-h-[42px] w-full items-center gap-3 rounded-cn-p-sm px-3 text-sm no-underline transition-colors duration-[120ms] ${
+                isLocked
+                  ? `cursor-not-allowed font-medium ${
+                      isActive ? "bg-cn-p-page text-cn-p-ink-2" : "text-cn-p-muted"
+                    }`
+                  : isActive
+                    ? "bg-cn-p-accent font-semibold text-white"
+                    : "font-medium text-cn-p-ink-2 hover:bg-cn-p-page hover:text-cn-p-ink"
+              }`;
+
+              const content = (
+                <>
+                  <Icon className="h-5 w-5 flex-none" strokeWidth={1.9} />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {isLocked ? (
+                    <>
+                      <Lock
+                        aria-hidden="true"
+                        className="h-[15px] w-[15px] flex-none"
+                        strokeWidth={2.2}
+                      />
+                      {/* `title` is a hover tooltip and nothing else reads it
+                          off a span, so the reason is given to a screen
+                          reader in text as well. */}
+                      <span className="sr-only">{lockedHint}</span>
+                    </>
+                  ) : badge ? (
+                    <span
+                      className={`grid h-[22px] min-w-[22px] place-items-center rounded-full px-[7px] text-xs font-bold ${
+                        isActive
+                          ? "bg-white/20 text-white"
+                          : "bg-cn-p-soft text-cn-p-soft-ink"
+                      }`}
+                    >
+                      {badge}
+                    </span>
+                  ) : null}
+                </>
+              );
+
+              // Rendered as a span rather than a disabled link: an anchor with
+              // an href is followable by keyboard and by middle click whatever
+              // its styling says, and there is nothing at the other end to
+              // show yet.
+              if (isLocked) {
+                return (
+                  <span
+                    key={item.slug}
+                    ref={isActive ? activeRef : undefined}
+                    aria-disabled="true"
+                    aria-current={isActive ? "page" : undefined}
+                    title={lockedHint}
+                    className={className}
+                  >
+                    {content}
+                  </span>
+                );
+              }
+
               return (
                 <Link
                   key={item.slug}
@@ -161,25 +236,9 @@ export default function PortalSidebar({
                     if (navRef.current) writeStoredScroll(role, navRef.current.scrollTop);
                     onNavigate?.(event);
                   }}
-                  className={`flex min-h-[42px] w-full items-center gap-3 rounded-cn-p-sm px-3 text-sm no-underline transition-colors duration-[120ms] ${
-                    isActive
-                      ? "bg-cn-p-accent font-semibold text-white"
-                      : "font-medium text-cn-p-ink-2 hover:bg-cn-p-page hover:text-cn-p-ink"
-                  }`}
+                  className={className}
                 >
-                  <Icon className="h-5 w-5 flex-none" strokeWidth={1.9} />
-                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                  {badge ? (
-                    <span
-                      className={`grid h-[22px] min-w-[22px] place-items-center rounded-full px-[7px] text-xs font-bold ${
-                        isActive
-                          ? "bg-white/20 text-white"
-                          : "bg-cn-p-soft text-cn-p-soft-ink"
-                      }`}
-                    >
-                      {badge}
-                    </span>
-                  ) : null}
+                  {content}
                 </Link>
               );
             })}

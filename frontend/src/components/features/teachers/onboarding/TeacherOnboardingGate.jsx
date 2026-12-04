@@ -1,10 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { getTeacherOnboardingStatus } from "@/services/teacherOnboardingService";
+import { useTeacherApprovalState } from "@/hooks/useTeacherApprovalState";
 import Loader from "@/components/ui/Loader";
 import TeacherOnboardingScreen from "./TeacherOnboardingScreen";
-import { TEACHER_ONBOARDING_STATUS_QUERY_KEY } from "./queryKeys";
 
 /**
   * Stands in front of the Faculty Portal.
@@ -19,21 +17,10 @@ import { TEACHER_ONBOARDING_STATUS_QUERY_KEY } from "./queryKeys";
    * renders (`teacher_onboarding.permissions.IsApprovedTeacher`).
    */
 export default function TeacherOnboardingGate({ enabled = true, children }) {
-  const { data, isLoading, isError } = useQuery({
-    queryKey: TEACHER_ONBOARDING_STATUS_QUERY_KEY,
-    queryFn: async () => (await getTeacherOnboardingStatus())?.data,
-    enabled,
-    // An approval arrives from somebody else's browser, so nothing here would
-    // otherwise notice it. A minute's polling is what makes the waiting
-    // teacher's portal open up on its own — the banner clears and course
-    // creation starts working — and it keys off approval rather than portal
-    // access, since a submitted teacher is already inside the portal and is
-    // still waiting on exactly that. Once approved, it stops.
-    refetchInterval: (query) => {
-      const state = query.state.data;
-      return state?.requires_onboarding && !state?.is_approved ? 60000 : false;
-    },
-  });
+  // The query, and the minute's poll that reopens a portal the moment an
+  // admin approves somebody, live in the hook — the banner and the sidebar's
+  // locks read the same one, so the three can never disagree about the state.
+  const { state, isLoading, isError } = useTeacherApprovalState();
 
   if (!enabled) return children;
 
@@ -43,7 +30,7 @@ export default function TeacherOnboardingGate({ enabled = true, children }) {
 
   // A failed check never locks a teacher out of a portal they may well be
   // entitled to — the server is still the thing that refuses anything real.
-  if (isError || !data?.requires_onboarding || data?.can_access_portal) {
+  if (isError || !state?.requires_onboarding || state?.can_access_portal) {
     return children;
   }
 

@@ -1,3 +1,6 @@
+import re
+from urllib.parse import parse_qs, urlparse
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from rest_framework import status
@@ -32,6 +35,18 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
         self.admin = make_admin()
         self.category = Category.objects.create(name="Mathematics")
 
+    @staticmethod
+    def _verification_link_parts(body):
+        """The uid/token out of the link in a confirmation email.
+
+        Read out of the real message rather than minted in the test, so the
+        pair this posts back is the pair a person would actually click.
+        """
+        match = re.search(r"/verify-email\?(\S+)", body)
+        assert match, f"No verification link in: {body}"
+        query = parse_qs(urlparse(f"http://x/?{match.group(1)}").query)
+        return query["uid"][0], query["token"][0]
+
     def _course_payload(self):
         return {
             "title": "Intro to Algebra",
@@ -42,21 +57,38 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
 
     def test_signup_to_approved_and_teaching(self):
         # 1. A teacher signs themselves up and is logged straight in.
-        signup = self.client.post(
-            "/api/auth/signup/",
-            {
-                "username": "newteacher",
-                "first_name": "Riley",
-                "last_name": "Novak",
-                "email": "riley@example.com",
-                "password": "StrongPass123!",
-                "role": UserModel.Roles.TEACHER,
-            },
-            format="json",
-        )
+        mail.outbox.clear()
+        # The confirmation mail is queued on transaction commit, which a
+        # TestCase's own wrapping transaction never reaches on its own.
+        with self.captureOnCommitCallbacks(execute=True):
+            signup = self.client.post(
+                "/api/auth/signup/",
+                {
+                    "username": "newteacher",
+                    "first_name": "Riley",
+                    "last_name": "Novak",
+                    "email": "riley@example.com",
+                    "password": "StrongPass123!",
+                    "role": UserModel.Roles.TEACHER,
+                },
+                format="json",
+            )
         self.assertEqual(signup.status_code, status.HTTP_201_CREATED)
         teacher = UserModel.objects.get(email="riley@example.com")
         self.client.force_authenticate(teacher)
+
+        # --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
+        # 1b. Signing up sent a link to the address they typed, and following
+        # it is what proves the address exists — every later message about
+        # this application is sent there, which is why the application cannot
+        # be submitted until it has been followed. Restore with the rest of
+        # the switch, together with the block in step 4:
+        #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+        #
+        # self.assertEqual(len(mail.outbox), 1)
+        # self.assertIn("riley@example.com", mail.outbox[0].to)
+        self.assertFalse(teacher.is_verified)
+        # -----------------------------------------------------------------
 
         # 2. The portal is closed and nothing can be authored yet.
         state = self.client.get("/api/teacher-onboarding/status/").data["data"]
@@ -149,6 +181,32 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
             },
             format="multipart",
         )
+
+        # --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
+        # 4. Everything about the application itself is done, and the one
+        # thing left is the address — so they open the link from step 1b.
+        # Restore with the rest of the switch; `_verification_link_parts` is
+        # kept below for it.
+        #
+        # before_verifying = self.client.get("/api/teacher-onboarding/me/").data["data"]
+        # self.assertEqual(len(before_verifying["missing_requirements"]), 1)
+        # self.assertIn(
+        #     "Confirm your email address", before_verifying["missing_requirements"][0]
+        # )
+        # self.assertFalse(before_verifying["email_verified"])
+        # self.assertEqual(
+        #     self.client.post("/api/teacher-onboarding/me/submit/").status_code,
+        #     status.HTTP_400_BAD_REQUEST,
+        # )
+        #
+        # uid, token = self._verification_link_parts(mail.outbox[0].body)
+        # confirmed = self.client.post(
+        #     "/api/auth/verify-email/", {"uid": uid, "token": token}, format="json"
+        # )
+        # self.assertEqual(confirmed.status_code, status.HTTP_200_OK)
+        # teacher.refresh_from_db()
+        # self.assertTrue(teacher.is_verified)
+        # -----------------------------------------------------------------
 
         # 4. The review step says there is nothing left to do.
         application = self.client.get("/api/teacher-onboarding/me/").data["data"]

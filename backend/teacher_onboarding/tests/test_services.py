@@ -1,3 +1,5 @@
+from unittest import skip
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -26,6 +28,7 @@ from .factories import (
     make_admin,
     make_student,
     make_teacher,
+    verify_email,
 )
 
 UserModel = get_user_model()
@@ -147,6 +150,8 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
     def test_empty_application_lists_every_requirement(self):
         missing = missing_requirements(self.onboarding)
+        # 11 once EMAIL VERIFICATION DISABLED is lifted — the confirmed
+        # address is the eleventh requirement.
         self.assertEqual(len(missing), 10)
 
     def test_only_the_evidence_remains_once_the_text_is_filled_in(self):
@@ -154,20 +159,42 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
         missing = missing_requirements(self.onboarding)
 
         # The four pieces of evidence, each asked for separately: where they
-        # teach now, a degree or resume, the video, and the declaration.
+        # teach now, a degree or resume, the video, and the declaration. Five
+        # once EMAIL VERIFICATION DISABLED is lifted, the fifth being the
+        # confirmed address the decision on the other four is sent to.
         self.assertEqual(len(missing), 4)
         self.assertTrue(any("place you teach" in item for item in missing))
         self.assertTrue(any("degree certificate or your resume" in item for item in missing))
         self.assertTrue(any("verification video" in item for item in missing))
         self.assertTrue(any("declaration" in item for item in missing))
+        # self.assertTrue(any("Confirm your email address" in item for item in missing))
 
     def test_a_complete_application_has_nothing_left(self):
         fill_profile(self.onboarding)
         add_teaching_platform(self.onboarding)
         add_credential(self.onboarding)
         add_verification_video(self.onboarding)
+        verify_email(self.onboarding)
 
         self.assertEqual(missing_requirements(self.onboarding), [])
+
+    @skip("EMAIL VERIFICATION DISABLED — submitting no longer asks for it")
+    def test_an_unconfirmed_email_is_the_only_thing_left(self):
+        """The one requirement that is not about the application's contents.
+
+        Every message about this application — the receipt, a request for
+        changes, the decision — is sent to that address, so an application
+        whose address nobody has proved is one whose answer may go nowhere.
+        """
+        fill_profile(self.onboarding)
+        add_teaching_platform(self.onboarding)
+        add_credential(self.onboarding)
+        add_verification_video(self.onboarding)
+
+        missing = missing_requirements(self.onboarding)
+
+        self.assertEqual(len(missing), 1)
+        self.assertIn("Confirm your email address", missing[0])
 
     def test_somewhere_they_used_to_teach_is_not_somewhere_they_teach_now(self):
         fill_profile(self.onboarding)
@@ -361,14 +388,24 @@ class ReviewTests(TestCase):
             "https://youtu.be/abc123",
         )
 
-    def test_the_teacher_is_told_about_a_decision_but_not_about_a_pick_up(self):
+    def test_the_teacher_is_told_at_every_step_including_the_pick_up(self):
+        """Being picked up is not a decision, and is still worth saying.
+
+        It used to be deliberately silent. From the applicant's side that
+        silence is the whole gap between sending an application and a verdict
+        that may be days away, which is what makes people write in to ask
+        whether anything arrived — so the pick-up now carries its own line,
+        and `_DECISION_EMAILS` says why.
+        """
         review_onboarding(
             self.onboarding,
             admin=self.admin,
             status=TeacherOnboarding.ApplicationStatus.UNDER_REVIEW,
         )
-        self.assertFalse(
-            Notification.objects.filter(recipient=self.teacher).exists()
+        self.assertTrue(
+            Notification.objects.filter(
+                recipient=self.teacher, verb="TEACHER_ONBOARDING_UNDER_REVIEW"
+            ).exists()
         )
 
         review_onboarding(

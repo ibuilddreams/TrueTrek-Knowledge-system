@@ -33,7 +33,13 @@ function ToolbarButton({ onClick, disabled, children, title }) {
   );
 }
 
-export default function PdfLessonViewer({ fileUrl, title }) {
+/**
+ * `maxHeightClass` lets a caller that is already inside a scrolling box — the
+ * admin's teacher-application modal is the one — cap the page strip so the
+ * preview does not swallow the dialog. The default is what every existing
+ * caller already got.
+ */
+export default function PdfLessonViewer({ fileUrl, title, maxHeightClass = "max-h-[75vh]" }) {
   const { download, isDownloading } = useFileDownload();
   const [numPages, setNumPages] = useState(null);
   const [scale, setScale] = useState(1);
@@ -91,7 +97,7 @@ export default function PdfLessonViewer({ fileUrl, title }) {
         </div>
       </div>
 
-      <div className="max-h-[75vh] overflow-y-auto flex flex-col items-center gap-3 p-4">
+      <div className={`${maxHeightClass} overflow-y-auto flex flex-col items-center gap-3 p-4`}>
         {loadError ? (
           <div className="py-16 text-center space-y-2">
             <TriangleAlert

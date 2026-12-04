@@ -10,17 +10,32 @@ import os
 
 from rest_framework import serializers
 
-# A document is something an admin reads on screen. PDFs and images are what
-# a scan or a photo of a certificate actually is, and a resume exports to PDF
-# from everything that writes one; .docx is excluded for the same reason
-# brand_validator excludes it — accepting it means rendering somebody's Word
-# file in a review panel that cannot show it.
+# A document is something an admin reads on screen, so the rule is simply
+# whether the review panel can show it. PDFs and images are what a scan or a
+# photo of a certificate actually is, and Word is what a resume is written in
+# before anybody thinks to export it.
+#
+# `.docx` is read in the browser by `mammoth` — the same library the student
+# course player already uses for a Word lesson — so it renders inline beside
+# the PDFs. `.doc` is the legacy binary format, which nothing in a browser
+# can render; it is accepted anyway and the panel offers it as a download
+# with that said in words, because refusing a teacher's only copy of their
+# own resume is worse than one extra click for the reviewer.
+#
+# This is deliberately *not* `brand_validator`'s rule, which refuses `.docx`:
+# there the file is sent to a model that reads formats natively, and a media
+# kit is a designed page whose layout is the thing being judged. Here a human
+# reads it, and what matters is the content.
 ALLOWED_DOCUMENT_TYPES = {
     ".pdf": "application/pdf",
     ".png": "image/png",
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
+    ".doc": "application/msword",
+    ".docx": (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    ),
 }
 
 # Formats a browser's <video> element plays natively — the admin watches the

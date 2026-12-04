@@ -124,6 +124,7 @@ class MyApplicationViewTests(TempMediaMixin, APITestCase):
         data = response.data["data"]
         self.assertFalse(data["is_complete"])
         self.assertTrue(data["can_edit"])
+        # 11 once EMAIL VERIFICATION DISABLED is lifted.
         self.assertEqual(len(data["missing_requirements"]), 10)
 
     def test_saving_a_step_persists_it(self):
@@ -293,8 +294,14 @@ class SubmitViewTests(TempMediaMixin, APITestCase):
         self.assertEqual(self.onboarding.status, TeacherOnboarding.ApplicationStatus.DRAFT)
 
     def test_every_piece_of_evidence_is_required_on_its_own(self):
-        """Each of the four can be the only thing missing, and each one on its
-        own is enough to hold the application back."""
+        """Each of these can be the only thing missing, and each one on its
+        own is enough to hold the application back.
+
+        The confirmed email address is in here with the four pieces of
+        evidence because the submit endpoint treats it the same way: it is on
+        `missing_requirements`, so the review step's checklist and this
+        refusal can never disagree about it.
+        """
         self._complete()
         cases = {
             "place you teach": lambda: self.onboarding.teaching_platforms.all().delete(),
@@ -307,6 +314,11 @@ class SubmitViewTests(TempMediaMixin, APITestCase):
             "declaration": lambda: TeacherOnboarding.objects.filter(
                 pk=self.onboarding.pk
             ).update(identity_declaration_accepted=False),
+            # EMAIL VERIFICATION DISABLED — restore with the rest of the
+            # switch; the submit no longer refuses an unconfirmed address.
+            # "Confirm your email address": lambda: UserModel.objects.filter(
+            #     pk=self.teacher.pk
+            # ).update(is_verified=False),
         }
 
         for phrase, remove in cases.items():
@@ -368,11 +380,31 @@ class CredentialViewTests(TempMediaMixin, APITestCase):
 
     def test_an_unreadable_file_type_is_refused(self):
         response = self._upload(
-            document=SimpleUploadedFile("degree.docx", b"junk", content_type="application/msword")
+            document=SimpleUploadedFile("degree.zip", b"junk", content_type="application/zip")
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual(TeacherCredential.objects.count(), 0)
+
+    def test_a_word_document_is_accepted(self):
+        """A resume is usually a Word file, and the review panel renders one.
+
+        Pinned as a pair with the refusal above, because the two are one
+        decision: what the reviewer's screen can show is what is allowed, and
+        `.docx` moved from one side of that line to the other.
+        """
+        for name, content_type in (
+            ("resume.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            ("resume.doc", "application/msword"),
+        ):
+            with self.subTest(name=name):
+                TeacherCredential.objects.all().delete()
+                response = self._upload(
+                    document=SimpleUploadedFile(name, b"junk", content_type=content_type)
+                )
+
+                self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+                self.assertEqual(TeacherCredential.objects.get().original_name, name)
 
     def test_an_oversized_file_is_refused(self):
         oversized = SimpleUploadedFile(
