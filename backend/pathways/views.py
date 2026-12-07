@@ -5,6 +5,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from common.models import Status
 from common.pagination import Pagination
 from common.response import error_response, success_response
+from student_onboarding.permissions import IsApprovedStudent
 from users.permissions import IsAdmin, IsStudent
 
 from .models import Audience, Pathway, PathwayBundleRule, PathwayCourse, PathwayEnrollment
@@ -349,10 +350,26 @@ class PathwayBundleRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
 class PathwayCheckoutView(generics.GenericAPIView):
     """Dummy-payment checkout: no real payment gateway yet — the frontend simulates
     payment success, then calls this to grant pathway entitlements + enroll the
-    student in every published course inside the purchased pathway(s)."""
+    student in every published course inside the purchased pathway(s).
+
+    One of the **two doors** a student application gates
+    (`student_onboarding.services.can_learn`), the other being
+    `enrollments.CoursePurchaseView`. Joining the programme is the only thing
+    approval decides: every other student-facing write already requires an
+    enrolment, so acquiring one is the only place an unapproved account could
+    become a participant.
+
+    The two are listed rather than OR'd: `IsStudent` still leads, so a teacher
+    reaching a student checkout is told what they always were, and
+    `IsApprovedStudent` adds "and is not sitting behind an undecided
+    application of its own". DRF reports the first failing class's `.message`,
+    so a waiting applicant reads that one's sentence rather than a bare "you do
+    not have permission". A student holding no application — every student an
+    admin created, invited or seeded — passes it unchanged.
+    """
 
     serializer_class = PathwayCheckoutRequestSerializer
-    permission_classes = [IsStudent]
+    permission_classes = [IsStudent, IsApprovedStudent]
 
     def post(self, request):
         serializer = self.get_serializer(data=request.data)

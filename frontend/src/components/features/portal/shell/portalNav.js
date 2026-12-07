@@ -153,6 +153,16 @@ const ADMIN_NAV = [
     heading: "People",
     items: [
       { slug: "students", label: "Students", icon: GraduationCap, title: "Students" },
+      // Who is asking to join, beside the roster of who already has. Its own
+      // entry rather than a tab inside Students because it is a queue waiting
+      // on an admin, which is what the badge says.
+      {
+        slug: "student-applications",
+        label: "Student applications",
+        icon: ClipboardList,
+        badge: "studentApplications",
+        title: "Student applications",
+      },
       { slug: "teachers", label: "Teachers", icon: Users, title: "Teachers" },
       // The advisory council. Under People rather than Support because it is
       // a roster of staff, and deliberately **without** a badge: everything it
@@ -166,6 +176,18 @@ const ADMIN_NAV = [
         title: "Advisors",
       },
       { slug: "teacher-applications", label: "Teacher applications", icon: Briefcase, badge: "teacherApplications", title: "Teacher applications" },
+      // The advisory council's own queue, beside the teachers' and directly
+      // under Advisors — the roster above it is who is already on the
+      // council, this is who is asking to be. Its own entry rather than a tab
+      // inside that screen because it is a queue waiting on an admin, which
+      // is what the badge says.
+      {
+        slug: "advisor-applications",
+        label: "Advisor applications",
+        icon: Handshake,
+        badge: "advisorApplications",
+        title: "Advisor applications",
+      },
       { slug: "invitations", label: "Invitations", icon: Mail, title: "Invitations" },
     ],
   },
@@ -332,20 +354,43 @@ export const HIDDEN_PORTAL_SLUGS = {
 export const TEACHER_PENDING_APPROVAL_SLUGS = ["dashboard", "messages", "profile"];
 
 /**
- * Every slug locked for a teacher who is waiting on approval.
+ * The same, for a student whose application is still with the review team.
+ *
+ * The three are the same three, and for the same reasons: `dashboard` carries
+ * the application's own status banner and is where every portal link falls
+ * back to, `messages` is how an applicant reaches the admin reviewing them,
+ * and `profile` is their own account details. Everything else in the student
+ * rail reads a course, an enrolment, a drill streak or a points balance that
+ * an unapproved account has none of — the server refuses the one thing that
+ * would create them (`student_onboarding.permissions.IsApprovedStudent` on the
+ * course purchase and the pathway checkout) — so the rail shows those locked,
+ * with the reason, rather than opening screens that can only ever come back
+ * empty.
+ */
+export const STUDENT_PENDING_APPROVAL_SLUGS = ["dashboard", "messages", "profile"];
+
+/** What each role is allowed to reach while it waits on a decision. */
+const PENDING_APPROVAL_SLUGS_BY_ROLE = {
+  [AUTH_ROLES.FACULTY]: TEACHER_PENDING_APPROVAL_SLUGS,
+  [AUTH_ROLES.STUDENT]: STUDENT_PENDING_APPROVAL_SLUGS,
+};
+
+/**
+ * Every slug locked for somebody who is waiting on approval.
  *
  * *Derived* from the navigation rather than listed beside it, so a tab added
- * to `TEACHER_NAV` later is locked by default instead of quietly becoming the
- * one hole in the gate — the allow-list above is the thing somebody has to
+ * to a role's nav later is locked by default instead of quietly becoming the
+ * one hole in the gate — the allow-lists above are the thing somebody has to
  * edit on purpose.
  *
- * Empty for every other role, so the shell's locking stays inert unless a
- * portal actually asks for it.
+ * Empty for a role with no application of its own (an admin), so the shell's
+ * locking stays inert unless a portal actually asks for it.
  */
 export function pendingApprovalLockedSlugs(role, user) {
-  if (role !== AUTH_ROLES.FACULTY) return [];
+  const allowed = PENDING_APPROVAL_SLUGS_BY_ROLE[role];
+  if (!allowed) return [];
   return [...portalSlugs(role, user), ...(HIDDEN_PORTAL_SLUGS[role] ?? [])].filter(
-    (slug) => !TEACHER_PENDING_APPROVAL_SLUGS.includes(slug),
+    (slug) => !allowed.includes(slug),
   );
 }
 

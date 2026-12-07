@@ -144,25 +144,55 @@ class CreateStudentSerializer(serializers.ModelSerializer):
 
 
 class SignupSerializer(serializers.ModelSerializer):
-    """Self-service signup — creates a STUDENT or TEACHER account (the visitor
-    picks on the signup form) and, unlike CreateStudentSerializer /
-    CreateTeacherSerializer (both admin-only), returns JWT tokens immediately so
-    a new student can move straight into the onboarding questionnaire and a new
-    teacher straight into their portal, without a separate login step.
+    """Self-service signup — creates the account a visitor asked for and,
+    unlike CreateStudentSerializer / CreateTeacherSerializer (both admin-only),
+    returns JWT tokens immediately so every new account can move straight into
+    its own application, without a separate login step.
 
-    `role` is a ChoiceField restricted to SELF_SIGNUP_ROLES rather than the
-    model's full Roles.choices, so ADMIN is rejected with an ordinary 400 — an
-    admin account is only ever made by another admin or by createsuperuser, and
+    **All three answers now open an application**, which is the whole of what
+    self-signup means here: this is a programme people apply to, and holding a
+    record created below is what makes an account one an admin has not yet
+    vouched for. A student's is `student_onboarding.StudentOnboarding`, and it
+    is read before the pathway questionnaire rather than instead of it — the
+    questionnaire ends in a purchase, so it runs once somebody is in.
+
+    **`role` is what the visitor is applying *as*, which is not quite the same
+    as the account role they get.** The form offers three answers and the
+    model has two to give them: a student is a STUDENT, while both a teacher
+    and an advisor are a TEACHER-role account — an advisor has always been a
+    TEACHER carrying `is_advisor` everywhere else in this codebase
+    (`advisor.permissions.IsActiveAdvisor`, `advisor.meetings.human_advisors`),
+    and inventing a fourth role for the signup form would have meant teaching
+    every permission class, every `limit_choices_to` and the frontend's
+    `BACKEND_ROLE_MAP` about it. What the third answer really selects is
+    **which application the account has to pass**, so that is what it does:
+    one creates a `TeacherOnboarding`, the other an `AdvisorOnboarding`, and
+    `is_advisor` itself is granted only when an admin approves
+    (`advisor_onboarding.services.apply_to_profiles`).
+
+    The choices are restricted to SELF_SIGNUP_CHOICES rather than the model's
+    full Roles.choices, so ADMIN is rejected with an ordinary 400 — an admin
+    account is only ever made by another admin or by createsuperuser, and
     leaving the model choices here would have made it a public request field.
     It stays optional, defaulting to STUDENT, so callers that predate the role
     field (and Google sign-in, which has no form) keep working unchanged."""
 
-    #: The roles a visitor may give themselves on the public signup endpoint.
+    #: What a visitor may apply as. `ADVISOR` is deliberately **not** a member
+    #: of `UserModel.Roles` — see the class docstring.
+    ADVISOR_CHOICE = "ADVISOR"
+
+    #: The account roles a visitor may give themselves directly.
     SELF_SIGNUP_ROLES = [UserModel.Roles.STUDENT, UserModel.Roles.TEACHER]
+
+    #: Everything the public form may send, with the label each one reads as.
+    SELF_SIGNUP_CHOICES = [
+        *[(role, UserModel.Roles(role).label) for role in SELF_SIGNUP_ROLES],
+        (ADVISOR_CHOICE, "Advisor"),
+    ]
 
     password = serializers.CharField(write_only=True, validators=[validate_password])
     role = serializers.ChoiceField(
-        choices=[(role, UserModel.Roles(role).label) for role in SELF_SIGNUP_ROLES],
+        choices=SELF_SIGNUP_CHOICES,
         required=False,
         default=UserModel.Roles.STUDENT,
     )
@@ -183,13 +213,24 @@ class SignupSerializer(serializers.ModelSerializer):
         return value
 
     def create(self, validated_data):
-        # Imported here rather than at module scope: teacher_onboarding reads
-        # the user model, and importing it while `users` is still being
+        # Imported here rather than at module scope: both onboarding apps read
+        # the user model, and importing them while `users` is still being
         # imported is a cycle waiting to happen.
+        from advisor_onboarding.services import (
+            start_onboarding_for_signup as start_advisor_onboarding,
+        )
+        from student_onboarding.services import (
+            start_onboarding_for_signup as start_student_onboarding,
+        )
         from teacher_onboarding.services import start_onboarding_for_signup
 
         password = validated_data.pop("password")
-        role = validated_data.pop("role", UserModel.Roles.STUDENT)
+        applying_as = validated_data.pop("role", UserModel.Roles.STUDENT)
+        # An advisor applicant is a TEACHER-role account; what makes them an
+        # advisor is the application created below and the `is_advisor` flag an
+        # admin grants by approving it. See the class docstring.
+        is_advisor_applicant = applying_as == self.ADVISOR_CHOICE
+        role = UserModel.Roles.TEACHER if is_advisor_applicant else applying_as
         user = UserModel.objects.create_user(
             password=password,
             role=role,
@@ -226,14 +267,32 @@ class SignupSerializer(serializers.ModelSerializer):
         # transaction.on_commit(_send)
         # ------------------------------------------------------------------
 
-        if user.role == UserModel.Roles.TEACHER:
-            # A teacher who signed themselves up is the one kind of teacher
+        if is_advisor_applicant:
+            # An advisor who signed themselves up is the one kind of advisor
             # nobody has vouched for, so they get an application to complete
-            # and an admin reviews it. Holding that record is exactly what
-            # `teacher_onboarding.services.can_teach` gates on, which is why
-            # teachers an admin created (who get no record here) keep working
-            # as they always did.
+            # and an admin reviews it. Holding that record is what the portal
+            # gates on, which is why the advisors `seeddata` creates from the
+            # client's council roster — who get no record here — keep working
+            # exactly as they always did.
+            start_advisor_onboarding(user)
+        elif user.role == UserModel.Roles.TEACHER:
+            # The same story for a teacher, and the reason `can_teach` reads
+            # the row's existence rather than a flag on the account.
             start_onboarding_for_signup(user)
+        elif user.role == UserModel.Roles.STUDENT:
+            # And the same story again for a student who signed themselves up.
+            # Cool Nerdz is a programme people apply to — the public form says
+            # "Apply to Cool Nerdz" in the heading — so a visitor who creates
+            # their own account completes an application and an admin reads it
+            # before they can join a course.
+            #
+            # **Only here.** A student an admin created, invited or seeded, and
+            # one who came in through Google sign-in (which has no form to ask
+            # the question on), all hold no record and keep working exactly as
+            # they always did — which is what `student_onboarding.can_learn`
+            # reads, and why adding this took nothing away from anybody who was
+            # already learning here.
+            start_student_onboarding(user)
 
         return user
 

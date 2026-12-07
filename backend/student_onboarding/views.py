@@ -1,0 +1,448 @@
+from django.db.models import Count, Q
+from rest_framework import generics
+from rest_framework.permissions import IsAuthenticated
+
+from common.pagination import Pagination
+from common.response import error_response, success_response
+from users.permissions import IsAdmin, IsStudent
+
+from .models import StudentDocument, StudentGuardian, StudentOnboarding
+from .options import grade_options, interest_options
+from .serializers import (
+    AdminStudentOnboardingListSerializer,
+    StudentDocumentCreateSerializer,
+    StudentGuardianWriteSerializer,
+    StudentOnboardingReviewSerializer,
+    StudentOnboardingSerializer,
+    StudentOnboardingUpdateSerializer,
+)
+from .services import (
+    MAX_DOCUMENTS,
+    MAX_GUARDIANS,
+    access_state,
+    delete_document,
+    delete_guardian,
+    ensure_primary_guardian,
+    get_onboarding,
+    missing_requirements,
+    review_onboarding,
+    set_primary_guardian,
+    submit_onboarding,
+)
+
+NOT_EDITABLE_MESSAGE = (
+    "Your application is with the review team and can't be edited right now."
+)
+# A student an admin created, invited or seeded holds no application and needs
+# none, so every applicant-facing endpoint here answers them with this rather
+# than quietly creating one — holding a row is what the gate reads.
+NO_APPLICATION_MESSAGE = "There is no student application for this account."
+
+
+def _no_application():
+    return error_response(message=NO_APPLICATION_MESSAGE, status_code=404)
+
+
+class StudentOnboardingAccessView(generics.GenericAPIView):
+    """What the portal gates on: does this account need an approved student
+    application, and does it have one?
+
+    Deliberately `IsAuthenticated` rather than `IsStudent` — every portal asks
+    this on load, and a teacher or admin getting a clean "nothing required" is
+    a better answer than a 403 they then have to interpret. It is the same
+    contract both siblings' status endpoints answer, so one hook shape serves
+    all three.
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = StudentOnboardingSerializer  # for schema generation only
+
+    def get(self, request):
+        return success_response(
+            access_state(request.user), message="Onboarding status fetched successfully"
+        )
+
+
+class StudentOnboardingOptionsView(generics.GenericAPIView):
+    """The two lists the application's form is built from.
+
+    Served rather than hard-coded in the browser because both are *derived
+    from live data* (`options.py`): the pathways are the published catalog's
+    own names, so one the client publishes becomes applicable without a
+    frontend release, and the grades are `courses.grades`' axis, so a
+    student's answer and a course's range are the same integers.
+
+    One endpoint rather than two because they are read together, by one step
+    each of the same wizard, on the same page load.
+
+    Open to any signed-in user: the pathway names are already on the public
+    catalog and the grade labels are on the public curriculum filter.
+    """
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = StudentOnboardingSerializer  # for schema generation only
+
+    def get(self, request):
+        return success_response(
+            {"interests": interest_options(), "grades": grade_options()},
+            message="Application options fetched successfully",
+        )
+
+
+class MyStudentOnboardingView(generics.GenericAPIView):
+    """The applicant's own application, saved a step at a time.
+
+    404s for an account that has none — see NO_APPLICATION_MESSAGE above."""
+
+    permission_classes = [IsStudent]
+
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            return StudentOnboardingUpdateSerializer
+        return StudentOnboardingSerializer
+
+    def get_object(self):
+        return get_onboarding(self.request.user)
+
+    def get(self, request):
+        onboarding = self.get_object()
+        if onboarding is None:
+            return _no_application()
+        return success_response(
+            StudentOnboardingSerializer(onboarding, context=self.get_serializer_context()).data,
+            message="Application fetched successfully",
+        )
+
+    def patch(self, request):
+        onboarding = self.get_object()
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+
+        serializer = self.get_serializer(onboarding, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        return success_response(
+            StudentOnboardingSerializer(updated, context=self.get_serializer_context()).data,
+            message="Application saved successfully",
+        )
+
+
+class StudentOnboardingSubmitView(generics.GenericAPIView):
+    """Hands a complete application to the admins."""
+
+    permission_classes = [IsStudent]
+    serializer_class = StudentOnboardingSerializer
+
+    def post(self, request):
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(
+                message="This application has already been submitted.", status_code=400
+            )
+
+        missing = missing_requirements(onboarding)
+        if missing:
+            # The same list the review step shows as a checklist, so a submit
+            # the server refuses is one the screen already flagged.
+            return error_response(
+                message="Your application isn't complete yet. " + " ".join(missing),
+                status_code=400,
+            )
+
+        submitted = submit_onboarding(onboarding)
+        return success_response(
+            StudentOnboardingSerializer(submitted, context=self.get_serializer_context()).data,
+            message="Application submitted for review",
+        )
+
+
+class MyStudentGuardianListCreateView(generics.GenericAPIView):
+    """The parents and guardians on the current applicant's application.
+
+    Its own endpoints rather than folded into the application PATCH, for the
+    same reason the documents are separate: each entry is its own row with its
+    own validation, and a wizard step that adds one at a time has nothing for
+    the step save to batch.
+    """
+
+    permission_classes = [IsStudent]
+    serializer_class = StudentGuardianWriteSerializer
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        # The duplicate check and the "not your own address" rule both need to
+        # know whose application this is, and a create has no instance to read
+        # it from.
+        context["onboarding"] = getattr(self, "onboarding", None)
+        return context
+
+    def post(self, request):
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        if onboarding.guardians.count() >= MAX_GUARDIANS:
+            return error_response(
+                message=f"You can add up to {MAX_GUARDIANS} people.", status_code=400
+            )
+
+        self.onboarding = onboarding
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        guardian = serializer.save(onboarding=onboarding)
+
+        # The first adult added is who we write to, and anybody who asked to
+        # be takes it over — an application with guardians and no primary is
+        # one where "contact the parent" resolves to nobody.
+        if guardian.is_primary or onboarding.guardians.count() == 1:
+            set_primary_guardian(guardian)
+            guardian.refresh_from_db()
+
+        return success_response(
+            serializer.to_representation(guardian),
+            message="Added successfully",
+            status_code=201,
+        )
+
+
+class MyStudentGuardianDetailView(generics.GenericAPIView):
+    """Editing or removing one of those entries. Another applicant's row is a
+    404, never a 403 — the same rule the custom-pathway endpoints follow."""
+
+    permission_classes = [IsStudent]
+    serializer_class = StudentGuardianWriteSerializer
+
+    def get_queryset(self):
+        return StudentGuardian.objects.filter(
+            onboarding__user=self.request.user
+        ).select_related("onboarding", "onboarding__user")
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["onboarding"] = getattr(self, "onboarding", None)
+        return context
+
+    def _get_editable(self, pk):
+        """The row, plus the refusal to use instead of it."""
+        guardian = self.get_queryset().filter(pk=pk).first()
+        if guardian is None:
+            return None, error_response(message="Entry not found.", status_code=404)
+        if not guardian.onboarding.is_editable:
+            return None, error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        return guardian, None
+
+    def patch(self, request, pk):
+        guardian, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
+
+        self.onboarding = guardian.onboarding
+        serializer = self.get_serializer(guardian, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        if updated.is_primary:
+            set_primary_guardian(updated)
+        else:
+            # Clearing the flag on the only row carrying it would otherwise
+            # leave an application with guardians and nobody to write to.
+            ensure_primary_guardian(updated.onboarding)
+        updated.refresh_from_db()
+        return success_response(
+            serializer.to_representation(updated), message="Saved successfully"
+        )
+
+    def delete(self, request, pk):
+        guardian, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
+
+        delete_guardian(guardian)
+        return success_response(None, message="Removed successfully")
+
+
+class MyStudentDocumentListCreateView(generics.GenericAPIView):
+    """Proof of enrollment, transcripts and anything else the applicant attaches."""
+
+    permission_classes = [IsStudent]
+    serializer_class = StudentDocumentCreateSerializer
+
+    def post(self, request):
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        if onboarding.documents.count() >= MAX_DOCUMENTS:
+            return error_response(
+                message=f"You can attach up to {MAX_DOCUMENTS} documents.",
+                status_code=400,
+            )
+
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        document = serializer.save(onboarding=onboarding)
+        return success_response(
+            serializer.to_representation(document),
+            message="Document uploaded successfully",
+            status_code=201,
+        )
+
+
+class MyStudentDocumentDetailView(generics.GenericAPIView):
+    """Removing a document from the current applicant's own application.
+    Another applicant's document is a 404, never a 403."""
+
+    permission_classes = [IsStudent]
+    serializer_class = StudentDocumentCreateSerializer
+
+    def get_queryset(self):
+        return StudentDocument.objects.filter(onboarding__user=self.request.user)
+
+    def delete(self, request, pk):
+        document = self.get_queryset().filter(pk=pk).first()
+        if document is None:
+            return error_response(message="Document not found.", status_code=404)
+        if not document.onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+
+        delete_document(document)
+        return success_response(None, message="Document removed successfully")
+
+
+class AdminStudentOnboardingListView(generics.ListAPIView):
+    """The review queue."""
+
+    permission_classes = [IsAdmin]
+    pagination_class = Pagination
+    serializer_class = AdminStudentOnboardingListSerializer
+
+    def get_queryset(self):
+        queryset = StudentOnboarding.objects.select_related("user", "reviewed_by").annotate(
+            # `distinct=True` on both: two counts over two different joins
+            # multiply each other's rows, so without it an application with
+            # three documents and two guardians reports six of each.
+            documents_count=Count("documents", distinct=True),
+            guardians_count=Count("guardians", distinct=True),
+        )
+
+        params = self.request.query_params
+
+        # A comma-separated list as well as a single value, because two of the
+        # admin queue's tabs cover more than one status — "Awaiting review" is
+        # SUBMITTED plus UNDER_REVIEW, and "Still drafting" is DRAFT plus
+        # CHANGES_REQUESTED. Filtering those client-side would mean merging two
+        # paginated responses, which cannot be paged correctly.
+        status_filter = params.get("status")
+        if status_filter:
+            statuses = [s.strip().upper() for s in status_filter.split(",") if s.strip()]
+            if statuses:
+                queryset = queryset.filter(status__in=statuses)
+
+        grade = params.get("grade")
+        if grade:
+            try:
+                queryset = queryset.filter(grade_level=int(grade))
+            except (TypeError, ValueError):
+                # A grade that isn't a number is a malformed query string, not
+                # a reason to 500 a queue somebody is working through.
+                pass
+
+        search = params.get("search")
+        if search:
+            queryset = queryset.filter(
+                Q(user__name__icontains=search)
+                | Q(user__email__icontains=search)
+                | Q(user__username__icontains=search)
+                | Q(school_name__icontains=search)
+                | Q(interest_pathway__icontains=search)
+                | Q(current_focus__icontains=search)
+                # A parent writing in gives their own name, not the
+                # applicant's, so the queue has to be searchable by it.
+                | Q(guardians__full_name__icontains=search)
+                | Q(guardians__email__icontains=search)
+            ).distinct()
+
+        # Waiting applications first, then the most recently submitted — the
+        # queue's own axis, not the model's Meta ordering.
+        return queryset.order_by("-submitted_at", "-updated_at")
+
+    def list(self, request, *args, **kwargs):
+        queryset = self.filter_queryset(self.get_queryset())
+        page = self.paginate_queryset(queryset)
+        serializer = self.get_serializer(page, many=True)
+        paginated_data = self.paginator.get_paginated_response(serializer.data).data
+        return success_response(paginated_data, message="Applications fetched successfully")
+
+
+class AdminStudentOnboardingSummaryView(generics.GenericAPIView):
+    """Counts per status for the queue header — one query rather than the
+    table trying to total a paginated list it can only see one page of."""
+
+    permission_classes = [IsAdmin]
+    serializer_class = AdminStudentOnboardingListSerializer  # schema only
+
+    def get(self, request):
+        counts = {
+            row["status"]: row["total"]
+            for row in StudentOnboarding.objects.values("status").annotate(total=Count("id"))
+        }
+        data = {
+            status.value: counts.get(status.value, 0)
+            for status in StudentOnboarding.ApplicationStatus
+        }
+        data["AWAITING_REVIEW"] = sum(
+            counts.get(status.value, 0) for status in StudentOnboarding.QUEUED_STATUSES
+        )
+        data["TOTAL"] = sum(counts.values())
+        return success_response(data, message="Summary fetched successfully")
+
+
+class AdminStudentOnboardingDetailView(generics.GenericAPIView):
+    """One application in full, and the decision on it."""
+
+    permission_classes = [IsAdmin]
+
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            return StudentOnboardingReviewSerializer
+        return StudentOnboardingSerializer
+
+    def get_queryset(self):
+        return StudentOnboarding.objects.select_related("user", "reviewed_by").prefetch_related(
+            "documents", "guardians"
+        )
+
+    def get_object(self, pk):
+        return self.get_queryset().filter(pk=pk).first()
+
+    def get(self, request, pk):
+        onboarding = self.get_object(pk)
+        if onboarding is None:
+            return error_response(message="Application not found.", status_code=404)
+        return success_response(
+            StudentOnboardingSerializer(onboarding, context=self.get_serializer_context()).data,
+            message="Application fetched successfully",
+        )
+
+    def patch(self, request, pk):
+        onboarding = self.get_object(pk)
+        if onboarding is None:
+            return error_response(message="Application not found.", status_code=404)
+
+        serializer = self.get_serializer(onboarding, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        reviewed = review_onboarding(
+            onboarding,
+            admin=request.user,
+            status=serializer.validated_data["status"],
+            notes=serializer.validated_data.get("review_notes", ""),
+        )
+        return success_response(
+            StudentOnboardingSerializer(reviewed, context=self.get_serializer_context()).data,
+            message="Application updated successfully",
+        )

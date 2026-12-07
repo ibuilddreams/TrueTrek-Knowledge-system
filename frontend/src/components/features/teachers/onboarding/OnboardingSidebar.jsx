@@ -13,20 +13,34 @@ import { Check, GraduationCap } from "lucide-react";
    * whether to start needs to see all six at once — a horizontal rail of
    * numbered dots can only say "six of these" without saying what they are.
    *
-   * Completed steps are clickable so a teacher can go back and change an
+   * Completed steps are clickable so an applicant can go back and change an
    * answer without walking forward through the whole wizard again; steps
    * ahead are not, since each one is saved as it is left.
+   *
+   * **The copy is a prop, and the defaults are the teacher application's.**
+   * The advisor application (`../advisor-onboarding/`) and the student one
+   * (`features/portal/student-onboarding/`) are the same rail over different
+   * sets of steps asking for different evidence, so each passes its own words
+   * rather than carrying a second copy of this layout — and a teacher screen
+   * that passes nothing renders exactly what it always did. `steps` is read
+   * generically, so the student application's seven render as readily as the
+   * other two's six.
    */
 export default function OnboardingSidebar({
   steps,
   activeIndex,
   onStepSelect,
   disabled = false,
+  eyebrow = "FACULTY ONBOARDING",
+  title = "Apply to teach.",
+  intro = "Six short steps. A person reads every application and checks what you send before your portal opens.",
+  outro = "An admin reviews what you sent — your teaching profiles, your documents and your video. You will hear by email, and your portal opens the moment you are approved.",
+  icon: Icon = GraduationCap,
 }) {
   return (
     <aside className="relative grid min-w-0 content-start gap-6 overflow-hidden rounded-cn-p bg-cn-p-accent p-6 text-white sm:p-8 min-[60rem]:sticky min-[60rem]:top-6">
       {/* The design's faint watermark, bled off the bottom-right corner. */}
-      <GraduationCap
+      <Icon
         aria-hidden="true"
         className="pointer-events-none absolute -bottom-12 -right-10 h-56 w-56 opacity-[0.14]"
         strokeWidth={1.2}
@@ -34,14 +48,13 @@ export default function OnboardingSidebar({
 
       <div className="relative">
         <span className="mb-2 block text-[11px] font-semibold tracking-[0.1em] text-white/70">
-          FACULTY ONBOARDING
+          {eyebrow}
         </span>
         <h1 className="text-[26px] font-bold leading-[1.15] tracking-[-0.015em]">
-          Apply to teach.
+          {title}
         </h1>
         <p className="mt-2 text-sm font-light leading-relaxed text-white/80">
-          Six short steps. A person reads every application and checks what you
-          send before your portal opens.
+          {intro}
         </p>
       </div>
 
@@ -92,11 +105,7 @@ export default function OnboardingSidebar({
 
       <div className="relative grid gap-2 border-t border-white/20 pt-6 text-sm">
         <b className="font-semibold">What happens next</b>
-        <p className="font-light leading-relaxed text-white/80">
-          An admin reviews what you sent — your teaching profiles, your
-          documents and your video. You will hear by email, and your portal
-          opens the moment you are approved.
-        </p>
+        <p className="font-light leading-relaxed text-white/80">{outro}</p>
       </div>
     </aside>
   );

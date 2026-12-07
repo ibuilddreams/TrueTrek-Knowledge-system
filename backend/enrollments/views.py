@@ -9,6 +9,7 @@ from common.pagination import Pagination
 from common.response import error_response, success_response
 from courses.models import Course
 from courses.serializers import CourseListSerializer
+from student_onboarding.permissions import IsApprovedStudent
 from users.permissions import IsAdmin, IsStudent, IsTeacher
 
 from progress.models import CourseProgress
@@ -308,9 +309,24 @@ class CoursePurchaseView(generics.GenericAPIView):
     Replaces the cart's checkout, which drained a stored basket. A purchase
     now names the courses outright, so a student can buy one from the portal
     without anything having to be kept between pages.
+
+    One of the **two doors** a student application gates
+    (`student_onboarding.services.can_learn`), the other being
+    `pathways.PathwayCheckoutView`. Joining the programme is the only thing
+    approval decides: every other student-facing write already requires an
+    enrolment, so acquiring one is the only place an unapproved account could
+    become a participant.
+
+    The two permissions are listed rather than OR'd: `IsStudent` still leads,
+    so anybody who was refused here before is refused for the same reason, and
+    `IsApprovedStudent` adds "and is not sitting behind an undecided
+    application of its own". DRF reports the first failing class's `.message`,
+    so a waiting applicant reads that one's sentence rather than a bare "you
+    do not have permission". A student holding no application — every student
+    an admin created, invited or seeded — passes it unchanged.
     """
 
-    permission_classes = [IsStudent]
+    permission_classes = [IsStudent, IsApprovedStudent]
 
     def post(self, request):
         course_ids = request.data.get("course_ids")

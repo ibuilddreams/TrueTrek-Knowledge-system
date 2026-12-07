@@ -7,6 +7,7 @@ import { Lock } from "lucide-react";
 import { usePortalSession } from "@/hooks/usePortalSession";
 import { useStudentProfile } from "@/hooks/useStudentProfile";
 import { useNeedsOnboarding } from "@/hooks/useNeedsOnboarding";
+import { useStudentApprovalState } from "@/hooks/useStudentApprovalState";
 import { useDailyDrillToday } from "@/hooks/student/useDailyDrillToday";
 import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES } from "@/constants/routes";
@@ -20,6 +21,7 @@ import { StreakChip } from "./shell/PortalTopbar";
 import {
   DEFAULT_PORTAL_SLUG,
   isValidPortalSlug,
+  pendingApprovalLockedSlugs,
   portalHref,
 } from "./shell/portalNav";
 import { PORTAL_LOADING_LABEL } from "./portalConstants";
@@ -40,6 +42,9 @@ import StreakTab from "./tabs/StreakTab";
 import AskAdvisorTab from "./tabs/AskAdvisorTab";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
 import ProfileForm from "@/components/features/profile/ProfileForm";
+import StudentApplicationBanner from "./student-onboarding/StudentApplicationBanner";
+import AwaitingApprovalDashboard from "./student-onboarding/AwaitingApprovalDashboard";
+import LockedUntilApprovedPanel from "@/components/features/teachers/onboarding/LockedUntilApprovedPanel";
 
 function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const router = useRouter();
@@ -64,9 +69,35 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   // dashboard, whether they landed here via login or a direct/bookmarked URL.
   const { isChecking: isCheckingOnboarding, needsOnboarding } = useNeedsOnboarding(isLoggedIn);
 
+  // Somebody who applied and is still with the review team gets the portal,
+  // not a holding page — but nothing inside it is theirs yet, and the server
+  // refuses the one thing that would make it so
+  // (`student_onboarding.permissions.IsApprovedStudent` on the course
+  // purchase and the pathway checkout). So the rail shows the rest locked and
+  // `LockedUntilApprovedPanel` stands in for one reached by URL. An approved
+  // student, one an admin created or invited, and a status we could not read
+  // all lock nothing.
+  //
+  // The hook shares its query by key with the gate above and the banner
+  // below, so this costs no extra request.
+  const {
+    isAwaitingApproval,
+    isLoading: isCheckingApproval,
+  } = useStudentApprovalState();
+
+  // **The questionnaire waits on the application, never the other way round.**
+  // It ends in a checkout an unapproved account would be refused at, so
+  // bouncing a submitted applicant into it would walk them up to a payment
+  // screen and turn them away — and would hide the banner that is the only
+  // thing telling them where their review has got to. Approval is what lets
+  // this fire, which is also the order the two were designed in: apply, then
+  // pick a pathway.
+  const shouldPickAPathway =
+    needsOnboarding && !isCheckingApproval && !isAwaitingApproval;
+
   useEffect(() => {
-    if (needsOnboarding) router.replace(ROUTES.ONBOARDING);
-  }, [needsOnboarding, router]);
+    if (shouldPickAPathway) router.replace(ROUTES.ONBOARDING);
+  }, [shouldPickAPathway, router]);
 
   // Fetched once here (regardless of which screen is open) so the header's
   // streak chip reflects real data as soon as the portal loads.
@@ -88,6 +119,11 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const activeSlug = isValidPortalSlug(AUTH_ROLES.STUDENT, slug)
     ? slug
     : DEFAULT_PORTAL_SLUG;
+
+  const lockedSlugs = isAwaitingApproval
+    ? pendingApprovalLockedSlugs(AUTH_ROLES.STUDENT)
+    : [];
+  const isTabLocked = lockedSlugs.includes(activeSlug);
 
   const goToSlug = useCallback(
     (nextSlug) => {
@@ -207,7 +243,16 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
     );
   }
 
-  if (isCheckingOnboarding || needsOnboarding) {
+  // `needsOnboarding && isCheckingApproval` is the window where the two
+  // checks disagree: the pathway check has come back saying "no pathway yet"
+  // while the application check is still in flight. Rendering the portal
+  // through it would flash a dashboard at somebody who is about to be
+  // redirected into the questionnaire.
+  if (
+    isCheckingOnboarding ||
+    (needsOnboarding && isCheckingApproval) ||
+    shouldPickAPathway
+  ) {
     return <Loader tone="portal" label={PORTAL_LOADING_LABEL} />;
   }
 
@@ -218,33 +263,57 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
       user={{ name: displayName }}
       today={new Date()}
       chip={<StreakChip days={streakDays} onClick={() => goToSlug("streak")} />}
+      lockedSlugs={lockedSlugs}
+      lockedHint="Locked until an admin approves your application"
     >
       <PortalToast
         notification={lastNotification}
         onDismiss={() => setLastNotification(null)}
       />
 
-      {activeSlug === "dashboard" && <StudentDashboard onNavigate={goToSlug} />}
-      {activeSlug === "courses" && <CoursesTab />}
-      {activeSlug === "assignments" && <AssignmentsTab />}
-      {activeSlug === "quizzes" && <QuizzesTab />}
-      {activeSlug === "certificates" && <CertificatesTab studentName={displayName} />}
-      {activeSlug === "live-classes" && <LiveClassesTab />}
-      {activeSlug === "daily" && (
-        <DailyActivityTab
-          onNotify={setLastNotification}
-          onOpenRewards={() => goToSlug("rewards")}
-        />
+      {/* Renders nothing unless this account holds an application and is
+          waiting on it. Somebody who applied and is waiting gets the portal
+          now rather than a read-only holding page, so this is what says where
+          the review has got to and why the rest of it is still closed. */}
+      <StudentApplicationBanner />
+
+      {isTabLocked && (
+        <LockedUntilApprovedPanel slug={activeSlug} role={AUTH_ROLES.STUDENT} />
       )}
-      {activeSlug === "wargamer" && <WargamerTab />}
-      {activeSlug === "brand-validator" && <BrandValidatorTab />}
-      {activeSlug === "warroom-live" && <WarRoomLiveTab />}
-      {activeSlug === "rewards" && <RewardsTab />}
-      {activeSlug === "advisor" && <AskAdvisorTab />}
-      {activeSlug === "messages" && <MessagesScreen />}
-      {activeSlug === "profile" && <ProfileForm />}
-      {activeSlug === "streak" && (
-        <StreakTab onBack={() => goToSlug(DEFAULT_PORTAL_SLUG)} />
+
+      {!isTabLocked && (
+        <>
+        {/* The real dashboard is built entirely from courses, assignments and
+            streaks an unapproved account has none of, and its headings read as
+            things the student is behind on. See `AwaitingApprovalDashboard`. */}
+        {activeSlug === "dashboard" &&
+          (isAwaitingApproval ? (
+            <AwaitingApprovalDashboard />
+          ) : (
+            <StudentDashboard onNavigate={goToSlug} />
+          ))}
+        {activeSlug === "courses" && <CoursesTab />}
+        {activeSlug === "assignments" && <AssignmentsTab />}
+        {activeSlug === "quizzes" && <QuizzesTab />}
+        {activeSlug === "certificates" && <CertificatesTab studentName={displayName} />}
+        {activeSlug === "live-classes" && <LiveClassesTab />}
+        {activeSlug === "daily" && (
+          <DailyActivityTab
+            onNotify={setLastNotification}
+            onOpenRewards={() => goToSlug("rewards")}
+          />
+        )}
+        {activeSlug === "wargamer" && <WargamerTab />}
+        {activeSlug === "brand-validator" && <BrandValidatorTab />}
+        {activeSlug === "warroom-live" && <WarRoomLiveTab />}
+        {activeSlug === "rewards" && <RewardsTab />}
+        {activeSlug === "advisor" && <AskAdvisorTab />}
+        {activeSlug === "messages" && <MessagesScreen />}
+        {activeSlug === "profile" && <ProfileForm />}
+        {activeSlug === "streak" && (
+          <StreakTab onBack={() => goToSlug(DEFAULT_PORTAL_SLUG)} />
+        )}
+        </>
       )}
 
       <BuyCourseModal

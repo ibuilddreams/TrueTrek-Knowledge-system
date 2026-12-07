@@ -10,7 +10,8 @@ import {
 } from "@/components/features/portal/shell/portalNav";
 
 /**
- * What a teacher sees in place of a tab their application has not yet earned.
+ * What somebody waiting on approval sees in place of a tab their application
+ * has not yet earned.
  *
  * The rail shows those tabs locked, but a slug is still reachable by URL — a
  * bookmark from a previous account, a link in an email, anything typed — and
@@ -18,14 +19,25 @@ import {
  * whether they had mistyped. So the screen says plainly which tab it is, that
  * nothing is required of them, and what they *can* do meanwhile: the two
  * surfaces that stay open ahead of approval
- * (`TEACHER_PENDING_APPROVAL_SLUGS`). Signing out is in the account menu at
- * the foot of the rail.
+ * (`TEACHER_PENDING_APPROVAL_SLUGS` / `STUDENT_PENDING_APPROVAL_SLUGS`).
+ * Signing out is in the account menu at the foot of the rail.
  *
  * The heading is read from the navigation rather than written here, so a tab
  * renamed in `portalNav.js` cannot end up called two things.
+ *
+ * **`role` is a prop and defaults to the teacher portal's**, the convention
+ * `OnboardingSidebar` and `CredentialUploadForm` set: the student portal locks
+ * its own rail the same way and reaches the same two surfaces, so it passes
+ * its role rather than carrying a second copy of this panel — and the two
+ * links below resolve against the right portal rather than sending a student
+ * to `/teacherportal/messages`. A caller that passes nothing renders exactly
+ * what it always did.
  */
-export default function LockedUntilApprovedPanel({ slug }) {
-  const label = portalTitle(AUTH_ROLES.FACULTY, slug);
+export default function LockedUntilApprovedPanel({
+  slug,
+  role = AUTH_ROLES.FACULTY,
+}) {
+  const label = portalTitle(role, slug);
 
   return (
     <PortalCard className="flex flex-col items-center gap-4 p-8 text-center sm:p-12">
@@ -39,15 +51,15 @@ export default function LockedUntilApprovedPanel({ slug }) {
         </h2>
         <p className="mx-auto max-w-[62ch] text-sm leading-relaxed font-light text-cn-p-ink-2">
           An admin is reading your application. Nothing more is needed from you
-          — the moment they approve you, this screen and the rest of the
-          Faculty Suite unlock, and we will email you the decision.
+          — the moment they approve you, this screen and the rest of your
+          portal unlock, and we will email you the decision.
         </p>
       </div>
 
       <div className="mt-1 flex flex-wrap items-center justify-center gap-3">
         <PortalButton
           as="link"
-          href={portalHref(AUTH_ROLES.FACULTY, "messages")}
+          href={portalHref(role, "messages")}
           variant="pri"
         >
           <Mail aria-hidden="true" className="h-4 w-4" />
@@ -55,7 +67,7 @@ export default function LockedUntilApprovedPanel({ slug }) {
         </PortalButton>
         <PortalButton
           as="link"
-          href={portalHref(AUTH_ROLES.FACULTY, "profile")}
+          href={portalHref(role, "profile")}
           variant="sec"
         >
           <UserRound aria-hidden="true" className="h-4 w-4" />

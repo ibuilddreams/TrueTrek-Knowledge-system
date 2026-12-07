@@ -176,6 +176,39 @@ export function getStoredBackendUser() {
   }
 }
 
+/**
+ * Records that this session's account is now an advisor.
+ *
+ * `is_advisor` is read off the account when a session is created and mirrored
+ * into the user cookie, so a flag granted *after* sign-in — which is exactly
+ * what approving an advisor application does, and what an admin ticking the
+ * box in Admin → Teachers has always done — is invisible to this browser
+ * until the next sign-in. That would leave a freshly approved advisor
+ * watching their application banner clear while the advisor tab it unlocks
+ * stays missing.
+ *
+ * It is only ever called when the **server** has said so
+ * (`/advisor-onboarding/status/` reporting the application approved), never
+ * optimistically, and it only ever turns the flag on: withdrawing an advisor
+ * is an admin clearing the flag or suspending the account, and the server is
+ * what refuses anything real either way.
+ *
+ * Returns the updated public user, or null when there is no session to
+ * update or it already says so — so the caller can tell "nothing to do" from
+ * "changed", and re-running it is a no-op.
+ */
+export function markSessionAsAdvisor() {
+  const user = getStoredBackendUser();
+  if (!user || user.isAdvisor) return null;
+
+  const updated = { ...user, isAdvisor: true };
+  // The same lifetime the session was created with, so this never silently
+  // promotes a "don't keep me signed in" session to a year-long cookie.
+  const days = getClientCookie(AUTH_COOKIE.PERSIST) === "0" ? null : 365;
+  setClientCookie(AUTH_COOKIE.USER, JSON.stringify(updated), days);
+  return updated;
+}
+
 export function clearBackendSession() {
   removeClientCookie(AUTH_COOKIE.ACCESS_TOKEN);
   removeClientCookie(AUTH_COOKIE.REFRESH_TOKEN);

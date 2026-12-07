@@ -6,10 +6,30 @@ import { X } from "lucide-react";
 export const MAX_SKILLS = 12;
 export const MAX_SKILL_LENGTH = 40;
 
-// Chip input for the "Skills I teach" list: Enter or comma adds a skill,
-// Backspace on an empty field removes the last one. Duplicates (ignoring
-// case) and blanks are ignored.
-export default function SkillsTagInput({ values, onChange, disabled = false, error }) {
+/**
+ * Chip input for a short list of short phrases: Enter or comma adds one,
+ * Backspace on an empty field removes the last. Duplicates (ignoring case)
+ * and blanks are ignored.
+ *
+ * **Every label and limit is a prop, and the defaults are the "Skills I
+ * teach" list this was written for.** The advisor application's topics and
+ * the student application's goals are the same control over different words
+ * and a different cap, so they pass their own rather than carrying a second
+ * copy of the chip behaviour — and a caller that passes nothing renders
+ * exactly what it always did. The cap matters: a field that let somebody add
+ * twelve when the server accepts eight is a 400 at the end of the step.
+ */
+export default function SkillsTagInput({
+  values,
+  onChange,
+  disabled = false,
+  error,
+  max = MAX_SKILLS,
+  maxLength = MAX_SKILL_LENGTH,
+  noun = "skills",
+  placeholder = "e.g. Algebra, Latin, Public speaking",
+  ariaLabel = "Add a skill",
+}) {
   const [draft, setDraft] = useState("");
 
   const commit = () => {
@@ -17,8 +37,8 @@ export default function SkillsTagInput({ values, onChange, disabled = false, err
     setDraft("");
     if (!text) return;
     if (values.some((value) => value.toLowerCase() === text.toLowerCase())) return;
-    if (values.length >= MAX_SKILLS) return;
-    onChange([...values, text.slice(0, MAX_SKILL_LENGTH)]);
+    if (values.length >= max) return;
+    onChange([...values, text.slice(0, maxLength)]);
   };
 
   const handleKeyDown = (event) => {
@@ -30,7 +50,7 @@ export default function SkillsTagInput({ values, onChange, disabled = false, err
     }
   };
 
-  const isFull = values.length >= MAX_SKILLS;
+  const isFull = values.length >= max;
 
   return (
     <div>
@@ -61,14 +81,14 @@ export default function SkillsTagInput({ values, onChange, disabled = false, err
           onKeyDown={handleKeyDown}
           onBlur={commit}
           disabled={disabled || isFull}
-          maxLength={MAX_SKILL_LENGTH}
-          placeholder={isFull ? "Maximum reached" : values.length ? "Add another…" : "e.g. Algebra, Latin, Public speaking"}
-          aria-label="Add a skill"
+          maxLength={maxLength}
+          placeholder={isFull ? "Maximum reached" : values.length ? "Add another…" : placeholder}
+          aria-label={ariaLabel}
           className="flex-1 min-w-32 bg-transparent text-sm text-cn-p-ink placeholder:text-cn-p-muted focus:outline-none"
         />
       </div>
       <p className="mt-1.5 text-[11px] text-cn-p-ink-2">
-        Press Enter or comma to add. Up to {MAX_SKILLS} skills.
+        Press Enter or comma to add. Up to {max} {noun}.
       </p>
       {error && <p className="text-xs text-cn-p-bad mt-1">{error}</p>}
     </div>

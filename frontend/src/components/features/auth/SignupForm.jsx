@@ -12,11 +12,25 @@ import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
 
-// Backend roles (users.CustomUser.Roles) — the signup endpoint accepts these
-// two only, so ADMIN is deliberately absent here and rejected server-side too.
+// What a visitor may apply as (`users.SignupSerializer.SELF_SIGNUP_CHOICES`).
+// ADMIN is deliberately absent here and rejected server-side too.
+//
+// **ADVISOR is not a backend role.** An advisor has always been a TEACHER-role
+// account carrying `is_advisor` everywhere in this codebase, so what this
+// third option really selects is *which application the account has to pass*:
+// the server creates an `AdvisorOnboarding` instead of a `TeacherOnboarding`,
+// and `is_advisor` is granted only when an admin approves it.
+//
+// **All three answers now open an application**, which is what the heading
+// beside this form has always promised: this is a programme people apply to.
+// A student gets a `StudentOnboarding` and an admin reads it before they can
+// join a course — which is why the student copy below describes an
+// application rather than the pathway questionnaire. That questionnaire still
+// happens; it runs after approval, because it ends in a purchase.
 const SIGNUP_ROLES = {
   STUDENT: "STUDENT",
   TEACHER: "TEACHER",
+  ADVISOR: "ADVISOR",
 };
 
 const ROLE_OPTIONS = [
@@ -30,7 +44,31 @@ const ROLE_OPTIONS = [
     label: "Teacher",
     hint: "Faculty applying to teach",
   },
+  {
+    value: SIGNUP_ROLES.ADVISOR,
+    label: "Advisor",
+    hint: "A professional joining the advisory council",
+  },
 ];
+
+// What the side rail says happens after the account is made, per option. Each
+// one is a different journey and the rail is the only place it is described
+// before somebody commits to it.
+const NEXT_STEPS = {
+  [SIGNUP_ROLES.STUDENT]:
+    "You'll complete a short application — your school, why you're applying, a parent or guardian if you're under 18, and a quick verification video. A real person reads it before your courses open.",
+  [SIGNUP_ROLES.TEACHER]:
+    "You'll land in the teacher portal and complete a short application. An admin reviews it before you can publish a course.",
+  [SIGNUP_ROLES.ADVISOR]:
+    "You'll complete a short application — where you practise, your licence or resume, a verification video and a safeguarding commitment. An admin reads it before students can book you.",
+};
+
+// And what the toast says the moment the account exists.
+const WELCOME_NEXT = {
+  [SIGNUP_ROLES.STUDENT]: "Let's get your application started.",
+  [SIGNUP_ROLES.TEACHER]: "Let's get your teaching application started.",
+  [SIGNUP_ROLES.ADVISOR]: "Let's get your advisor application started.",
+};
 
 // The three steps the design's side rail lists. Only the first happens on this
 // page: creating the account is what this form does, and the goals step is the
@@ -39,8 +77,8 @@ const ROLE_OPTIONS = [
 // promising two more screens that live here.
 const JOURNEY = [
   { title: "Create your account", hint: "Name, email and who you are" },
-  { title: "Your goals", hint: "Pathway and level, in the portal" },
-  { title: "Start learning", hint: "Your first course is waiting" },
+  { title: "Your application", hint: "A few short steps, then we read it" },
+  { title: "Start learning", hint: "Once you're approved" },
 ];
 
 const FIELD =
@@ -85,7 +123,6 @@ export default function SignupForm() {
     );
   }
 
-  const isTeacherSignup = form.role === SIGNUP_ROLES.TEACHER;
 
   function updateField(field) {
     return (event) => {
@@ -95,9 +132,14 @@ export default function SignupForm() {
 
   // Navigation itself is NOT done here — useGuestOnlyRoute (above) reacts to
   // isAuthenticated flipping true and routes by role: a new student goes to
-  // /onboarding (landing on the Questionnaire step, since signup already logs
-  // them in) and a new teacher straight to their portal, pathways being a
-  // student-only concept. Doing it here too would race that check.
+  // /onboarding and a new teacher or advisor straight to their portal. Doing
+  // it here too would race that check.
+  //
+  // Whichever of those they land on, the matching onboarding gate takes the
+  // screen and hands them their application — `StudentOnboardingGate` sits on
+  // both /onboarding and the student portal for exactly that reason, so a new
+  // student reaches their application by either route rather than the
+  // pathway questionnaire they cannot finish yet.
   async function handleSubmit(event) {
     event.preventDefault();
     setFormError("");
@@ -116,9 +158,7 @@ export default function SignupForm() {
         role: form.role,
       });
       toastSuccess(
-        isTeacherSignup
-          ? `Welcome, ${user.name || user.email}. Let's get your teaching application started.`
-          : `Welcome, ${user.name || user.email}. Let's find your pathway.`,
+        `Welcome, ${user.name || user.email}. ${WELCOME_NEXT[form.role] ?? WELCOME_NEXT[SIGNUP_ROLES.STUDENT]}`,
       );
       /* --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
        * Off with the email it announces. Re-enable by uncommenting this and
@@ -215,9 +255,7 @@ export default function SignupForm() {
           <div className="relative grid gap-2 border-t border-white/20 pt-6 text-cn-sm">
             <b>What happens next</b>
             <p className="text-cn-on-ink-2">
-              {isTeacherSignup
-                ? "You'll land in the teacher portal and complete a short application. An admin reviews it before you can publish a course."
-                : "You'll be signed in straight away and taken through a short questionnaire that picks your pathway."}
+              {NEXT_STEPS[form.role] ?? NEXT_STEPS[SIGNUP_ROLES.STUDENT]}
             </p>
           </div>
         </aside>
@@ -246,7 +284,7 @@ export default function SignupForm() {
             <legend className="mb-1 text-cn-sm font-semibold text-cn-ink">
               I&apos;m applying as
             </legend>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 sm:grid-cols-3">
               {ROLE_OPTIONS.map((option) => {
                 const isChecked = form.role === option.value;
                 return (

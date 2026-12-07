@@ -15,26 +15,44 @@ import {
   PRIMARY_BUTTON_CLASS,
 } from "./fieldStyles";
 
-const EMPTY_FORM = {
-  credential_type: CREDENTIAL_TYPE_OPTIONS[0].value,
-  title: "",
-  institution: "",
-  year_awarded: "",
-};
-
 const CURRENT_YEAR = new Date().getFullYear();
 
 /**
   * Adds one qualification document.
    *
    * The size and extension are checked here as well as on the server, because
-   * the alternative is a teacher on a phone connection uploading a 200MB video
-   * of their graduation before being told it is the wrong thing — the server
-   * re-checks regardless, and `constants/teacherOnboarding.js` says which file
-   * the two lists have to move with.
+   * the alternative is an applicant on a phone connection uploading a 200MB
+   * video of their graduation before being told it is the wrong thing — the
+   * server re-checks regardless, and `constants/teacherOnboarding.js` says
+   * which file the two lists have to move with.
+   *
+   * **Every list and label is a prop, and the defaults are the teacher
+   * application's.** The advisor application asks for the same kind of thing —
+   * a document a human reviewer opens — from a different list (a professional
+   * licence rather than a teaching one, a background check rather than an
+   * award), and the student application from a third (a school ID, a report
+   * card), where "Institution" and "Year awarded" are the wrong words for a
+   * school and a school year. Each passes its own rather than carrying a
+   * second copy of this form, and a caller that passes nothing behaves exactly
+   * as it always did.
    */
-export default function CredentialUploadForm({ onUpload, isUploading, disabled }) {
-  const [form, setForm] = useState(EMPTY_FORM);
+export default function CredentialUploadForm({
+  onUpload,
+  isUploading,
+  disabled,
+  typeOptions = CREDENTIAL_TYPE_OPTIONS,
+  titlePlaceholder = "e.g. BSc Mathematics",
+  institutionLabel = "Institution",
+  institutionPlaceholder = "e.g. State University",
+  yearLabel = "Year awarded",
+}) {
+  const emptyForm = {
+    credential_type: typeOptions[0].value,
+    title: "",
+    institution: "",
+    year_awarded: "",
+  };
+  const [form, setForm] = useState(emptyForm);
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const fileInputRef = useRef(null);
@@ -67,7 +85,7 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
   };
 
   const reset = () => {
-    setForm(EMPTY_FORM);
+    setForm(emptyForm);
     setFile(null);
     setErrors({});
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -119,7 +137,7 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
             disabled={disabled || isUploading}
             className={`${FIELD_CLASS} cn-p-select`}
           >
-            {CREDENTIAL_TYPE_OPTIONS.map((option) => (
+            {typeOptions.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -138,7 +156,7 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
             value={form.title}
             onChange={updateField("title")}
             disabled={disabled || isUploading}
-            placeholder={isResume ? "e.g. Teaching resume 2026" : "e.g. BSc Mathematics"}
+            placeholder={isResume ? "e.g. Professional resume 2026" : titlePlaceholder}
             className={FIELD_CLASS}
           />
           {errors.title && <p className={ERROR_CLASS}>{errors.title}</p>}
@@ -146,7 +164,7 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
 
         <div>
           <label htmlFor="credential-institution" className={LABEL_CLASS}>
-            Institution
+            {institutionLabel}
           </label>
           <input
             id="credential-institution"
@@ -155,14 +173,14 @@ export default function CredentialUploadForm({ onUpload, isUploading, disabled }
             value={form.institution}
             onChange={updateField("institution")}
             disabled={disabled || isUploading}
-            placeholder="e.g. State University"
+            placeholder={institutionPlaceholder}
             className={FIELD_CLASS}
           />
         </div>
 
         <div>
           <label htmlFor="credential-year" className={LABEL_CLASS}>
-            Year awarded
+            {yearLabel}
           </label>
           <input
             id="credential-year"
