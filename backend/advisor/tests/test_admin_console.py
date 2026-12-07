@@ -156,6 +156,29 @@ class AdminAdvisorRosterTests(AdminAdvisorConsoleTestCase):
         )
         self.assertEqual(suspended["account_status"], UserModel.AccountStatus.SUSPENDED)
 
+    def test_the_roster_says_how_each_advisor_reached_it(self):
+        """The application decision is a second axis beside the account one.
+
+        Only an approval ever sets `is_advisor`, so a rejected applicant is
+        not on this list at all — they are a teacher row in Admin → Teachers.
+        What this separates is an advisor who came through the queue from one
+        an admin appointed, who holds no application and must not be reported
+        as though a decision were outstanding.
+        """
+        from advisor_onboarding.models import AdvisorOnboarding
+
+        AdvisorOnboarding.objects.create(
+            user=self.advisor,
+            status=AdvisorOnboarding.ApplicationStatus.APPROVED,
+        )
+
+        rows = {row["id"]: row for row in self.api(self.admin).get(self.list_url()).data["data"]}
+
+        self.assertEqual(rows[self.advisor.pk]["application_status"], "APPROVED")
+        self.assertEqual(rows[self.advisor.pk]["application_status_display"], "Approved")
+        self.assertIsNone(rows[self.other_advisor.pk]["application_status"])
+        self.assertIsNone(rows[self.other_advisor.pk]["application_status_display"])
+
     def test_a_teacher_nobody_flagged_is_not_on_the_roster(self):
         response = self.api(self.admin).get(self.list_url())
         ids = {row["id"] for row in response.data["data"]}

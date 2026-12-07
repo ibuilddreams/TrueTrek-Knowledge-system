@@ -118,6 +118,22 @@ export default function AdminTeacherDetailScreen({ teacherId, onBack }) {
         subtitle={teacher.email}
       >
         <StatusBadge tone="cobalt" size="lg" status={teacher.account_status} />
+        {/* Each application is a second axis beside the account one —
+            reviewing one never touches the account — so both are labelled
+            rather than left as bare badges, and each is absent when this
+            teacher holds no such application. */}
+        {teacher.application_status ? (
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-cn-p-ink-2">
+            Teacher application
+            <StatusBadge tone="cobalt" size="lg" status={teacher.application_status} />
+          </span>
+        ) : null}
+        {teacher.advisor_application_status ? (
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-cn-p-ink-2">
+            Advisor application
+            <StatusBadge tone="cobalt" size="lg" status={teacher.advisor_application_status} />
+          </span>
+        ) : null}
         <PortalButton onClick={() => setIsAssignOpen(true)}>
           <Plus className="h-4 w-4" />
           Assign course

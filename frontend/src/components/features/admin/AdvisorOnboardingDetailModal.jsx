@@ -348,6 +348,13 @@ export default function AdvisorOnboardingDetailModal({ isOpen, onClose, applicat
           <EvidenceStrip application={data} />
 
           <div className="border-t border-cn-p-line pt-3">
+            {/* Who they already are here, before what they are asking for.
+                "Already teaching here" means there is a history on this
+                platform a reviewer can look at — and nothing more: approval
+                to teach a course is not approval to sit alone on video with
+                one young person, which is what the six requirements below
+                are for. */}
+            <InfoRow label="Applicant" value={data.origin_display} />
             <InfoRow label="Applying for" value={data.advisory_category} />
             <InfoRow label="Time they can give" value={data.availability_display} />
             <InfoRow label="Submitted" value={formatDateTime(data.submitted_at)} />

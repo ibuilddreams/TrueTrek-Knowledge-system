@@ -116,6 +116,15 @@ export default function AdminAdvisorDetailScreen({ advisorId, onBack }) {
         subtitle={advisor.email}
       >
         <StatusBadge tone="cobalt" size="lg" status={advisor.account_status} />
+        {/* How they reached the roster, which is not what their account
+            status answers. Absent for an advisor an admin appointed, who
+            holds no application at all. */}
+        {advisor.application_status ? (
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-cn-p-ink-2">
+            Application
+            <StatusBadge tone="cobalt" size="lg" status={advisor.application_status} />
+          </span>
+        ) : null}
         {/* The advisor flag, the account's status and everything else about
             this person is edited on their teacher record — one form rather
             than a second copy of it here. */}

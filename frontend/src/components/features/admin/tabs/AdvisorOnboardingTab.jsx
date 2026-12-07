@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
-import { Check, Handshake, X } from "lucide-react";
+import { Check, GraduationCap, Handshake, X } from "lucide-react";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import {
   getAdminAdvisorApplicationSummary,
@@ -11,7 +11,10 @@ import {
 } from "@/services/advisorOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatDate } from "@/lib/adminFormatters";
-import { APPLICATION_STATUS } from "@/constants/advisorOnboarding";
+import {
+  APPLICATION_ORIGIN,
+  APPLICATION_STATUS,
+} from "@/constants/advisorOnboarding";
 import Loader from "@/components/ui/Loader";
 import SearchBar from "@/components/ui/SearchBar";
 import Pagination from "@/components/ui/Pagination";
@@ -271,6 +274,19 @@ export default function AdvisorOnboardingTab() {
                       <b className="truncate font-semibold text-cn-p-ink">{name}</b>
                       {summary && (
                         <span className="truncate text-sm text-cn-p-muted">{summary}</span>
+                      )}
+                      {row.origin === APPLICATION_ORIGIN.EXISTING_TEACHER && (
+                        /* Who the applicant already is here. A teacher on the
+                           platform has a history a reviewer can look at — their
+                           courses, their classes, their students — which is
+                           worth knowing before opening the application, and is
+                           never a reason to check it less closely: being
+                           approved to teach a course says nothing about
+                           sitting alone on video with one young person. */
+                        <span className="inline-flex w-fit items-center gap-1 rounded-full border border-cn-p-line bg-cn-p-page px-2 py-0.5 text-[10px] text-cn-p-ink-2">
+                          <GraduationCap aria-hidden="true" className="h-2.5 w-2.5" />
+                          Already teaching here
+                        </span>
                       )}
                       <EvidenceChips row={row} />
                     </span>

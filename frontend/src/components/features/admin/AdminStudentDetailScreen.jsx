@@ -158,6 +158,16 @@ export default function AdminStudentDetailScreen({ studentId, onBack }) {
         subtitle={student.email}
       >
         <StatusBadge tone="cobalt" size="lg" status={student.account_status} />
+        {/* The application decision is a second axis beside the account one —
+            approving or rejecting an application never touches the account —
+            so it is labelled rather than left as a second bare badge, and it
+            is absent for the students who hold no application at all. */}
+        {student.application_status ? (
+          <span className="inline-flex items-center gap-2 text-xs font-semibold text-cn-p-ink-2">
+            Application
+            <StatusBadge tone="cobalt" size="lg" status={student.application_status} />
+          </span>
+        ) : null}
         <PortalButton variant="sec" onClick={handleToggleSuspend} disabled={isSuspending}>
           {isSuspended ? "Reactivate" : "Suspend"}
         </PortalButton>

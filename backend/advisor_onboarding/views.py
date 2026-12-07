@@ -1,3 +1,4 @@
+from django.db import IntegrityError
 from django.db.models import Count, Q
 from rest_framework import generics
 from rest_framework.permissions import IsAuthenticated
@@ -20,11 +21,13 @@ from .services import (
     MAX_CREDENTIALS,
     MAX_PRACTICES,
     access_state,
+    can_apply_as_advisor,
     delete_credential,
     delete_practice,
     get_onboarding,
     missing_requirements,
     review_onboarding,
+    start_onboarding_for_teacher,
     submit_onboarding,
 )
 
@@ -120,6 +123,77 @@ class MyAdvisorOnboardingView(generics.GenericAPIView):
         return success_response(
             AdvisorOnboardingSerializer(updated, context=self.get_serializer_context()).data,
             message="Application saved successfully",
+        )
+
+
+class AdvisorOnboardingStartView(generics.GenericAPIView):
+    """Opens an advisor application for a teacher who is already here.
+
+    The portal's own door into this app, and the counterpart of
+    `users.SignupSerializer` creating one for somebody who signed up as an
+    advisor. It exists because the two kinds of applicant arrive from opposite
+    directions: the signup form hands an unvetted account an application it
+    must pass, while this hands a vetted teacher an application that adds to
+    what they already have and takes nothing away if it is refused
+    (`AdvisorOnboarding.Origin`).
+
+    **Creating the row is the only thing this does**, and it is idempotent in
+    the way that matters: an account that already holds an application is
+    handed that one back rather than refused, so a double-tapped button, a
+    retried request and a second tab all land on the same draft. Everything
+    after this is the wizard's existing `/me/` endpoints, unchanged.
+    """
+
+    permission_classes = [IsTeacher]
+    serializer_class = AdvisorOnboardingSerializer
+
+    def post(self, request):
+        existing = get_onboarding(request.user)
+        if existing is not None:
+            return success_response(
+                AdvisorOnboardingSerializer(
+                    existing, context=self.get_serializer_context()
+                ).data,
+                message="You already have an advisor application.",
+            )
+
+        if not can_apply_as_advisor(request.user):
+            # Which of the two it is matters to the person reading it: one is
+            # "you already have this" and the other is "finish the application
+            # you are already in". Anything else that reaches here is a
+            # teacher account whose own application has not been decided.
+            if getattr(request.user, "is_advisor", False):
+                message = (
+                    "You are already on the advisory council — there is nothing "
+                    "to apply for."
+                )
+            else:
+                message = (
+                    "Your teaching application needs to be approved before you "
+                    "can apply to advise."
+                )
+            return error_response(message=message, status_code=400)
+
+        try:
+            onboarding = start_onboarding_for_teacher(request.user)
+        except IntegrityError:
+            # Two requests raced the OneToOne — a double-tapped button or a
+            # second tab. The row one of them wrote is the right answer, so
+            # this is the same reply the check at the top of this method
+            # would have given a moment later.
+            onboarding = get_onboarding(request.user)
+
+        if onboarding is None:
+            return error_response(
+                message="Unable to start your advisor application.", status_code=400
+            )
+
+        return success_response(
+            AdvisorOnboardingSerializer(
+                onboarding, context=self.get_serializer_context()
+            ).data,
+            message="Advisor application started",
+            status_code=201,
         )
 
 

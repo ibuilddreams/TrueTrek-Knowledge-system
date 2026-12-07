@@ -116,6 +116,7 @@ export default function AdvisorsTab() {
   const sortAccessors = {
     name: (advisor) => advisor.name || "",
     status: (advisor) => advisor.account_status || "",
+    application: (advisor) => advisor.application_status || "",
     questions: (advisor) => advisor.inquiry_count || 0,
     meetings: (advisor) => advisor.meeting_count || 0,
     availability: (advisor) => advisor.availability_window_count || 0,
@@ -140,6 +141,29 @@ export default function AdvisorsTab() {
       render: (advisor) => (
         <StatusBadge tone="cobalt" size="lg" status={advisor.account_status} />
       ),
+    },
+    {
+      // How this advisor reached the roster, which is a different question
+      // from whether their account works. The flag is what puts somebody
+      // here and only an approval ever sets it, so a rejected applicant is
+      // not on this list at all — they are a teacher row in Admin → Teachers,
+      // where both applications are shown. What this column separates is the
+      // advisors who came through the queue from the ones an admin appointed,
+      // invited or seeded, who hold no application at all.
+      key: "application",
+      header: "Application",
+      sortable: true,
+      render: (advisor) =>
+        advisor.application_status ? (
+          <StatusBadge tone="cobalt" size="lg" status={advisor.application_status} />
+        ) : (
+          <span
+            className="text-xs font-semibold text-cn-p-ink-2"
+            title="No application — this advisor was added by an admin."
+          >
+            Appointed
+          </span>
+        ),
     },
     {
       key: "questions",

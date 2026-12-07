@@ -83,6 +83,11 @@ class WhoNeedsVettingTests(TestCase):
                 "needs_action": False,
                 "can_access_portal": True,
                 "is_approved": True,
+                "has_application": False,
+                "origin": None,
+                # Already on the council, so there is nothing to apply for.
+                "can_apply": False,
+                "is_advisor": True,
             },
         )
 

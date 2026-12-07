@@ -425,6 +425,13 @@ class AdminAdvisorSerializer(serializers.Serializer):
     `accepts_meetings` is deliberately absent, although the picker has it:
     answering it runs the whole slot calculation per advisor, and
     `availability_window_count` says the same thing for a roster at a glance.
+
+    `application_status` is the `advisor_onboarding` decision, and it answers
+    **how this person reached the roster** rather than whether they belong on
+    it — the flag is what puts them here and only an approval ever sets it, so
+    an applicant who was rejected is not on this list at all. It is null for
+    every advisor an admin appointed, invited or seeded, which is the whole
+    council roster: null means "no application", never "not approved".
     """
 
     id = serializers.IntegerField()
@@ -434,6 +441,8 @@ class AdminAdvisorSerializer(serializers.Serializer):
     skills = serializers.SerializerMethodField()
     avatar = serializers.SerializerMethodField()
     account_status = serializers.CharField()
+    application_status = serializers.SerializerMethodField()
+    application_status_display = serializers.SerializerMethodField()
     date_joined = serializers.DateTimeField()
 
     inquiry_count = serializers.IntegerField(read_only=True, default=0)
@@ -455,6 +464,19 @@ class AdminAdvisorSerializer(serializers.Serializer):
 
     def get_avatar(self, user):
         return _avatar_url(user, self.context.get("request"))
+
+    def _application(self, user):
+        # The reverse side of a OneToOne, so free on the queryset
+        # `meetings.admin_advisor_queryset` builds, which selects it.
+        return getattr(user, "advisor_onboarding", None)
+
+    def get_application_status(self, user):
+        application = self._application(user)
+        return application.status if application else None
+
+    def get_application_status_display(self, user):
+        application = self._application(user)
+        return application.get_status_display() if application else None
 
 
 class AdminMeetingParticipantSerializer(MeetingParticipantSerializer):

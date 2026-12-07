@@ -25,6 +25,22 @@ export const APPLICATION_STATUS = {
   REJECTED: "REJECTED",
 };
 
+/**
+ * How an application came to exist — mirrors `AdvisorOnboarding.Origin`.
+ *
+ * It is not decoration: `SIGNUP` is an account that exists only because
+ * somebody asked to join the council, and holding that application is what
+ * keeps them out of the Faculty Portal until it is approved. `EXISTING_TEACHER`
+ * is a teacher who is already here asking for an extra capability — their
+ * application gates nothing, so the portal, the rail and their courses are
+ * untouched while it is read, and the server says so by answering
+ * `requires_onboarding: false` for it.
+ */
+export const APPLICATION_ORIGIN = {
+  SIGNUP: "SIGNUP",
+  EXISTING_TEACHER: "EXISTING_TEACHER",
+};
+
 /** Statuses the applicant may still edit in — matches `EDITABLE_STATUSES`. */
 export const EDITABLE_STATUSES = [
   APPLICATION_STATUS.DRAFT,

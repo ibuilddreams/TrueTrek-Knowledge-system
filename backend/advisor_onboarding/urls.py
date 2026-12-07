@@ -5,6 +5,7 @@ from .views import (
     AdminAdvisorOnboardingListView,
     AdminAdvisorOnboardingSummaryView,
     AdvisorOnboardingAccessView,
+    AdvisorOnboardingStartView,
     AdvisorOnboardingSubmitView,
     AdvisoryCategoryListView,
     MyAdvisorCredentialDetailView,
@@ -22,6 +23,14 @@ urlpatterns = [
         name="advisor-onboarding-categories",
     ),
     path("me/", MyAdvisorOnboardingView.as_view(), name="advisor-onboarding-me"),
+    # The Faculty Portal's door in, for a teacher who is already here. The
+    # signup form's equivalent is `users.SignupSerializer`, which creates the
+    # row itself — these are the only two ways an application begins.
+    path(
+        "me/start/",
+        AdvisorOnboardingStartView.as_view(),
+        name="advisor-onboarding-start",
+    ),
     path("me/submit/", AdvisorOnboardingSubmitView.as_view(), name="advisor-onboarding-submit"),
     path(
         "me/practice/",

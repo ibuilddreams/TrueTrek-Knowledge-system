@@ -372,7 +372,31 @@ class GoogleAuthSerializer(serializers.Serializer):
 
 
 class StudentSerializer(serializers.ModelSerializer):
+    """One student row, for the admin's student list.
+
+    **`account_status` and `application_status` are two different decisions
+    and the list has to show both.** `account_status` is the admin's
+    account-level one — Active, Suspended, Deactivated, the thing the row's
+    own Deactivate/Activate actions write — and it defaults to ACTIVE the
+    moment anybody signs up. `application_status` is
+    `student_onboarding.StudentOnboarding.status`, the decision an admin made
+    about letting this person into the programme, and `review_onboarding`
+    deliberately never touches the account: a rejected applicant can still
+    sign in to read why, a mistaken rejection is reopenable, and `can_learn`
+    is what actually refuses them at the two checkout doors. Serving only the
+    first left a rejected applicant reading "Active" on this screen with
+    nothing anywhere saying they had been turned away.
+
+    It is **null for every student holding no application**, which is most of
+    them — the ones an admin created, invited or seeded and the ones who came
+    in through Google sign-in all hold no row and are vouched for by having
+    been let in some other way (`StudentOnboarding`'s own docstring). Null
+    means "nothing to review", never "not approved".
+    """
+
     full_name = serializers.CharField(source="name", read_only=True)
+    application_status = serializers.SerializerMethodField()
+    application_status_display = serializers.SerializerMethodField()
 
     class Meta:
         model = UserModel
@@ -385,9 +409,25 @@ class StudentSerializer(serializers.ModelSerializer):
             "email",
             "role",
             "account_status",
+            "application_status",
+            "application_status_display",
             "date_joined",
         ]
         read_only_fields = fields
+
+    def _application(self, student):
+        # `student_onboarding` is the reverse side of a OneToOne, so this is
+        # free on a queryset that `select_related`s it (the list view does)
+        # and one small query on one that does not.
+        return getattr(student, "student_onboarding", None)
+
+    def get_application_status(self, student):
+        application = self._application(student)
+        return application.status if application else None
+
+    def get_application_status_display(self, student):
+        application = self._application(student)
+        return application.get_status_display() if application else None
 
 
 class StudentDetailSerializer(StudentSerializer):
@@ -488,7 +528,38 @@ class CreateTeacherSerializer(serializers.ModelSerializer):
 
 
 class TeacherSerializer(serializers.ModelSerializer):
+    """One teacher row, for the admin's teacher list.
+
+    Carries **both** applications a TEACHER-role account can hold, beside the
+    account's own status, for the reason `StudentSerializer` carries one:
+    `teacher_onboarding.review_onboarding` and
+    `advisor_onboarding.review_onboarding` record a decision about an
+    application and deliberately never touch `account_status`, which defaults
+    to ACTIVE at signup — so a rejected applicant read "Active" here with
+    nothing on the screen saying they had been turned away.
+
+    There are two because a TEACHER account can be waiting on either, and the
+    pair is not interchangeable:
+
+    * `application_status` is the **teacher** application, which
+      `teacher_onboarding.can_teach` gates course creation on;
+    * `advisor_application_status` is the **advisor** one. It appears on this
+      list as well as the advisor roster because an account that signed itself
+      up as an advisor *is* a TEACHER row here from the moment it exists,
+      while `is_advisor` — and so a place on Admin → Advisors — is granted
+      only at approval. Without it, a rejected advisor applicant is a teacher
+      row that reads "Active" and appears nowhere else in the portal at all.
+
+    Either is null when the account holds no such application, which is every
+    teacher and advisor an admin created, invited or seeded: null means
+    "nothing to review", never "not approved".
+    """
+
     full_name = serializers.CharField(source="name", read_only=True)
+    application_status = serializers.SerializerMethodField()
+    application_status_display = serializers.SerializerMethodField()
+    advisor_application_status = serializers.SerializerMethodField()
+    advisor_application_status_display = serializers.SerializerMethodField()
 
     class Meta:
         model = UserModel
@@ -502,9 +573,37 @@ class TeacherSerializer(serializers.ModelSerializer):
             "role",
             "account_status",
             "is_advisor",
+            "application_status",
+            "application_status_display",
+            "advisor_application_status",
+            "advisor_application_status_display",
             "date_joined",
         ]
         read_only_fields = fields
+
+    def _teacher_application(self, teacher):
+        # Both are the reverse side of a OneToOne, so these are free on a
+        # queryset that `select_related`s them (the two views here do).
+        return getattr(teacher, "teacher_onboarding", None)
+
+    def _advisor_application(self, teacher):
+        return getattr(teacher, "advisor_onboarding", None)
+
+    def get_application_status(self, teacher):
+        application = self._teacher_application(teacher)
+        return application.status if application else None
+
+    def get_application_status_display(self, teacher):
+        application = self._teacher_application(teacher)
+        return application.get_status_display() if application else None
+
+    def get_advisor_application_status(self, teacher):
+        application = self._advisor_application(teacher)
+        return application.status if application else None
+
+    def get_advisor_application_status_display(self, teacher):
+        application = self._advisor_application(teacher)
+        return application.get_status_display() if application else None
 
 
 class TeacherUpdateSerializer(serializers.ModelSerializer):

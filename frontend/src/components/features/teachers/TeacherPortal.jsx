@@ -21,6 +21,7 @@ import { useAdvisorApprovalState } from "@/hooks/useAdvisorApprovalState";
 import { useTeacherEnrolledStudents } from "@/hooks/useTeacherEnrolledStudents";
 import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES } from "@/constants/routes";
+import { APPLICATION_STATUS } from "@/constants/advisorOnboarding";
 import Loader from "@/components/ui/Loader";
 import TabTransition from "@/components/ui/TabTransition";
 import PortalShell from "@/components/features/portal/shell/PortalShell";
@@ -46,6 +47,7 @@ import RequestsTab from "./tabs/RequestsTab";
 import StudentConcernsTab from "./tabs/StudentConcernsTab";
 import InstructorProfileTab from "./tabs/InstructorProfileTab";
 import AdvisorQuestionsTab from "./tabs/AdvisorQuestionsTab";
+import AdvisorApplicationTab from "@/components/features/teachers/advisor-onboarding/AdvisorApplicationTab";
 import LiveClassesTab from "./tabs/LiveClassesTab";
 
 
@@ -76,7 +78,9 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const { isAwaitingApproval: isAwaitingTeacherApproval } = useTeacherApprovalState();
   const {
     isAwaitingApproval: isAwaitingAdvisorApproval,
-    state: advisorApplicationState,
+    isAdvisor: isAdvisorOnServer,
+    canOpenApplication: canApplyAsAdvisor,
+    status: advisorApplicationStatus,
   } = useAdvisorApprovalState();
   const isAwaitingApproval =
     isAwaitingTeacherApproval || isAwaitingAdvisorApproval;
@@ -84,26 +88,40 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   // An approved advisor application is what grants `is_advisor` on the server
   // (`advisor_onboarding.services.apply_to_profiles`) — but this session's
   // copy of that flag was captured at sign-in, and the rail filters the
-  // advisor tab on it. Without this an applicant watches the banner clear on
-  // the minute's poll while the screen it unlocks stays missing until they
-  // sign out and back in. Driven by the server's own answer, never guessed,
-  // and a no-op once the flag is already set.
-  const advisorApplicationApproved = Boolean(
-    advisorApplicationState?.requires_onboarding &&
-      advisorApplicationState?.is_approved,
-  );
+  // advisor tab on it. Without this an approved applicant watches the banner
+  // clear on the minute's poll while the screen it unlocks stays missing
+  // until they sign out and back in.
+  //
+  // It reads the server's own copy of the flag rather than inferring approval
+  // from the application's status, because the two kinds of application grant
+  // it at different moments to different people — a teacher who applied from
+  // inside this portal is never "required_onboarding" at all — and because
+  // the flag is the thing the rail actually filters on. A no-op once the
+  // session already carries it.
   useEffect(() => {
-    if (advisorApplicationApproved) grantAdvisorAccess();
-  }, [advisorApplicationApproved, grantAdvisorAccess]);
+    if (isAdvisorOnServer) grantAdvisorAccess();
+  }, [isAdvisorOnServer, grantAdvisorAccess]);
 
-  // `user` is passed so an advisor-only slug reached by URL by a teacher who
-  // is not one resolves to the dashboard rather than rendering an empty tab.
-  const activeTab = isValidPortalSlug(AUTH_ROLES.FACULTY, slug, user)
+  // What the rail and the route validator judge capability-gated slugs
+  // against. `isAdvisor` rides in the session cookie and is there on the first
+  // render; `canApplyAsAdvisor` is the answer to a query and arrives a moment
+  // later, which is why `advisor-application` is also a hidden slug — see
+  // `portalNav.js`, where both halves of that are documented.
+  const portalUser = {
+    name: user?.name,
+    isAdvisor: Boolean(user?.isAdvisor),
+    canApplyAsAdvisor,
+  };
+
+  // `portalUser` is passed so a capability-gated slug reached by URL by a
+  // teacher who does not hold it resolves to the dashboard rather than
+  // rendering an empty tab.
+  const activeTab = isValidPortalSlug(AUTH_ROLES.FACULTY, slug, portalUser)
     ? slug
     : DEFAULT_PORTAL_SLUG;
 
   const lockedSlugs = isAwaitingApproval
-    ? pendingApprovalLockedSlugs(AUTH_ROLES.FACULTY, user)
+    ? pendingApprovalLockedSlugs(AUTH_ROLES.FACULTY, portalUser)
     : [];
   const isTabLocked = lockedSlugs.includes(activeTab);
 
@@ -120,7 +138,7 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
     if (!legacyTab) return;
     const params = new URLSearchParams(searchParams.toString());
     params.delete("tab");
-    const target = isValidPortalSlug(AUTH_ROLES.FACULTY, legacyTab, user)
+    const target = isValidPortalSlug(AUTH_ROLES.FACULTY, legacyTab, portalUser)
       ? legacyTab
       : DEFAULT_PORTAL_SLUG;
     const query = params.toString();
@@ -157,12 +175,22 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
     <PortalShell
       role={AUTH_ROLES.FACULTY}
       activeSlug={activeTab}
-      // `isAdvisor` travels with the name because the sidebar filters its own
-      // items by capability (`portalNavGroups`) — without it the advisor entry
-      // is hidden from the advisors themselves.
-      user={{ name: user?.name, isAdvisor: Boolean(user?.isAdvisor) }}
+      // The capability flags travel with the name because the sidebar filters
+      // its own items on them (`portalNavGroups`) — without `isAdvisor` the
+      // advisor entry is hidden from the advisors themselves, and without
+      // `canApplyAsAdvisor` nobody is ever offered the application.
+      user={portalUser}
       today={new Date()}
-      badges={{ students: studentsTotal || students.length || null }}
+      badges={{
+        students: studentsTotal || students.length || null,
+        // The one state where the application is back with them and they may
+        // not have noticed. Null everywhere else, including while it is with
+        // the review team, because nothing is waiting on them there.
+        advisorApplication:
+          advisorApplicationStatus === APPLICATION_STATUS.CHANGES_REQUESTED
+            ? 1
+            : null,
+      }}
       lockedSlugs={lockedSlugs}
       lockedHint="Locked until an admin approves your application"
     >
@@ -186,6 +214,7 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
             {activeTab === "warroom" && <WarRoomScreen />}
             {activeTab === "messages" && <MessagesScreen />}
             {activeTab === "advisor" && user?.isAdvisor && <AdvisorQuestionsTab />}
+            {activeTab === "advisor-application" && <AdvisorApplicationTab />}
             {activeTab === "progress" && <ProgressTab />}
             {activeTab === "manuals" && <InstructionalManualsTab />}
             {activeTab === "documents" && <CurriculumDocumentsTab />}
