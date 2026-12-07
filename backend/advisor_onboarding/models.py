@@ -22,9 +22,16 @@ class AdvisorOnboarding(BaseModel):
     created, invited or seeded (`courses.management.commands._advisor_roster`)
     hold no row and are treated as already vouched for — which is why adding
     this feature takes nothing away from the council the client already has on
-    the homepage. `users.SignupSerializer` creates the row for somebody who
-    signed themselves up as an advisor, and that is the only place one is ever
-    created.
+    the homepage.
+
+    **A teacher who is already here may also apply**, and that is the one case
+    where holding a row must *not* gate the account — see `Origin`. There are
+    therefore exactly two places a row is created, one per origin:
+    `services.start_onboarding_for_signup` (from the public signup form, via
+    `users.SignupSerializer`) and `services.start_onboarding_for_teacher` (from
+    the Faculty Portal). Nothing else creates one, and in particular no
+    endpoint here creates one lazily on a GET: that would hand an application
+    to every advisor an admin appointed the moment they opened a screen.
 
     **What an applicant has to produce is the point of the application**, and
     for an advisor it is deliberately *not* the same four things a teacher
@@ -87,6 +94,34 @@ class AdvisorOnboarding(BaseModel):
         VERIFICATION = "VERIFICATION", "Identity & Safeguarding"
         REVIEW = "REVIEW", "Review & Submit"
 
+    class Origin(models.TextChoices):
+        """How this application came to exist, which is what decides whether
+        holding it *gates* the account or merely adds to it.
+
+        The rest of this app reads a row's existence as "this account has not
+        been vouched for" — that is what `has_unapproved_application` means and
+        what `teacher_onboarding.services.can_teach` consults. That reading is
+        right for `SIGNUP`, where the account exists *only* because somebody
+        asked to join the council and nothing about them has been checked.
+
+        It is exactly wrong for `EXISTING_TEACHER`. A teacher already on the
+        platform has been vetted, may have courses, a roster and live classes,
+        and is asking for an **additional** capability. Gating them on this row
+        would take their own portal away the moment they opened the
+        application, lock the rail behind them and refuse the course creation
+        they were doing yesterday — so an upgrade application gates nothing,
+        and the only thing approval changes for them is `is_advisor`.
+
+        Both kinds are reviewed identically, by the same admin on the same
+        queue, against the same six requirements. The origin travels onto that
+        queue because it is a fact about the applicant worth knowing — somebody
+        already teaching here has a history an admin can look at — never
+        because it shortens the check.
+        """
+
+        SIGNUP = "SIGNUP", "Signed up as an advisor"
+        EXISTING_TEACHER = "EXISTING_TEACHER", "Already teaching here"
+
     class Qualification(models.TextChoices):
         HIGH_SCHOOL = "HIGH_SCHOOL", "High School Diploma"
         ASSOCIATE = "ASSOCIATE", "Associate Degree"
@@ -132,6 +167,14 @@ class AdvisorOnboarding(BaseModel):
     # `onboarding.OnboardingProgress.step` makes to students and
     # `TeacherOnboarding.step` makes to teachers.
     step = models.CharField(max_length=20, choices=Step.choices, default=Step.PROFILE)
+    # Defaults to SIGNUP so every row written before this field existed keeps
+    # the meaning it was created with — all of them came through the public
+    # form — and so `start_onboarding_for_signup` needs no edit to stay right.
+    # `services.start_onboarding_for_teacher` is the only thing that ever
+    # writes the other value.
+    origin = models.CharField(
+        max_length=20, choices=Origin.choices, default=Origin.SIGNUP
+    )
 
     # --- Step 1: professional profile ---
     headline = models.CharField(max_length=120, blank=True)
@@ -228,6 +271,18 @@ class AdvisorOnboarding(BaseModel):
     @property
     def is_awaiting_review(self):
         return self.status in self.QUEUED_STATUSES
+
+    @property
+    def is_gating(self):
+        """Whether holding this application is what stands between its owner
+        and the portal.
+
+        True only for a `SIGNUP` application — see `Origin`. Every gate in
+        this app and the one in `teacher_onboarding` asks this rather than
+        testing the status alone, so an existing teacher's upgrade application
+        can never shut a door that was already open to them.
+        """
+        return self.origin == self.Origin.SIGNUP
 
 
 class AdvisorPractice(BaseModel):

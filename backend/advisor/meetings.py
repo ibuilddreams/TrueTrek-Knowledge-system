@@ -728,7 +728,9 @@ def admin_advisor_queryset(now=None):
 
     return (
         user_model.objects.filter(role=user_model.Roles.TEACHER, is_advisor=True)
-        .select_related("instructor_profile", "profile")
+        # `advisor_onboarding` is selected because the roster shows how each
+        # advisor reached it — approved through the queue, or appointed.
+        .select_related("instructor_profile", "profile", "advisor_onboarding")
         .annotate(
             inquiry_count=Count("advisor_inquiries", distinct=True),
             new_inquiry_count=Count(

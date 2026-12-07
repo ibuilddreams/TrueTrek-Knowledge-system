@@ -546,3 +546,227 @@ class StudentDetailExtrasTests(APITestCase):
 
         self.assertEqual(data["enrollment_count"], 2)
         self.assertEqual(data["average_progress"], 50.0)
+
+
+class StudentApplicationStatusTests(APITestCase):
+    """The admin's student screens carry the *application* decision beside the
+    account one.
+
+    Approving or rejecting a `StudentOnboarding` deliberately never touches
+    `account_status` — a rejected applicant can still sign in to read why, a
+    mistaken rejection is reopenable, and `student_onboarding.can_learn` is
+    what refuses them at the two checkout doors — so serving only
+    `account_status` left a rejected applicant reading "Active" here with
+    nothing anywhere saying they had been turned away.
+    """
+
+    def setUp(self):
+        self.admin = UserModel.objects.create_user(
+            username="applicationadmin",
+            email="applicationadmin@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.ADMIN,
+        )
+        self.applicant = UserModel.objects.create_user(
+            username="applicantstudent",
+            email="applicantstudent@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.STUDENT,
+        )
+        self.invited = UserModel.objects.create_user(
+            username="invitedstudent",
+            email="invitedstudent@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.STUDENT,
+        )
+        self.list_url = reverse("student-list-create")
+        self.client.force_authenticate(user=self.admin)
+
+    def _row_for(self, response, username):
+        rows = {item["username"]: item for item in response.data["data"]["users"]}
+        return rows[username]
+
+    def test_rejected_application_is_reported_while_the_account_stays_active(self):
+        from student_onboarding.models import StudentOnboarding
+
+        StudentOnboarding.objects.create(
+            user=self.applicant,
+            status=StudentOnboarding.ApplicationStatus.REJECTED,
+        )
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        row = self._row_for(response, "applicantstudent")
+        self.assertEqual(row["application_status"], "REJECTED")
+        self.assertEqual(row["application_status_display"], "Rejected")
+        # The account itself is untouched by a rejection, which is the whole
+        # reason both have to be on the row.
+        self.assertEqual(row["account_status"], UserModel.AccountStatus.ACTIVE)
+
+    def test_a_student_with_no_application_reports_null_rather_than_a_verdict(self):
+        response = self.client.get(self.list_url)
+
+        row = self._row_for(response, "invitedstudent")
+        self.assertIsNone(row["application_status"])
+        self.assertIsNone(row["application_status_display"])
+
+    def test_detail_carries_the_application_status_too(self):
+        from student_onboarding.models import StudentOnboarding
+
+        StudentOnboarding.objects.create(
+            user=self.applicant,
+            status=StudentOnboarding.ApplicationStatus.UNDER_REVIEW,
+        )
+
+        response = self.client.get(
+            reverse("student-detail", kwargs={"pk": self.applicant.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["application_status"], "UNDER_REVIEW")
+
+    def test_the_list_does_not_query_once_per_student(self):
+        """`select_related` is what keeps a hundred rows one query."""
+        from student_onboarding.models import StudentOnboarding
+
+        StudentOnboarding.objects.create(
+            user=self.applicant,
+            status=StudentOnboarding.ApplicationStatus.APPROVED,
+        )
+
+        # Two queries whatever the page holds: the paginator's count and the
+        # page itself, the application joined into the second. Without the
+        # `select_related` this grows by one per row.
+        with self.assertNumQueries(2):
+            self.client.get(self.list_url)
+
+
+class TeacherApplicationStatusTests(APITestCase):
+    """The admin's teacher screens carry **both** applications a TEACHER
+    account can hold, beside the account's own status.
+
+    Reviewing either one never touches `account_status`, so without this a
+    rejected applicant read "Active" here and nowhere said otherwise. The
+    advisor one belongs on this list as well as the advisor roster: an account
+    that signed itself up to advise is a teacher row from the moment it
+    exists, while `is_advisor` — and so a place on Admin → Advisors — is
+    granted only at approval, so a rejected advisor applicant appears on this
+    screen and on no other.
+    """
+
+    def setUp(self):
+        self.admin = UserModel.objects.create_user(
+            username="teacherappadmin",
+            email="teacherappadmin@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.ADMIN,
+        )
+        self.applicant = UserModel.objects.create_user(
+            username="teacherapplicant",
+            email="teacherapplicant@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.TEACHER,
+        )
+        self.hired = UserModel.objects.create_user(
+            username="hiredteacher",
+            email="hiredteacher@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.TEACHER,
+        )
+        self.list_url = reverse("teacher-list-create")
+        self.client.force_authenticate(user=self.admin)
+
+    def _row_for(self, response, username):
+        rows = {item["username"]: item for item in response.data["data"]["users"]}
+        return rows[username]
+
+    def test_rejected_teacher_application_is_reported_while_the_account_stays_active(self):
+        from teacher_onboarding.models import TeacherOnboarding
+
+        TeacherOnboarding.objects.create(
+            user=self.applicant,
+            status=TeacherOnboarding.ApplicationStatus.REJECTED,
+        )
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        row = self._row_for(response, "teacherapplicant")
+        self.assertEqual(row["application_status"], "REJECTED")
+        self.assertEqual(row["application_status_display"], "Rejected")
+        self.assertIsNone(row["advisor_application_status"])
+        self.assertEqual(row["account_status"], UserModel.AccountStatus.ACTIVE)
+
+    def test_a_rejected_advisor_applicant_is_reported_on_the_teacher_list(self):
+        from advisor_onboarding.models import AdvisorOnboarding
+
+        AdvisorOnboarding.objects.create(
+            user=self.applicant,
+            status=AdvisorOnboarding.ApplicationStatus.REJECTED,
+        )
+
+        row = self._row_for(self.client.get(self.list_url), "teacherapplicant")
+
+        self.assertEqual(row["advisor_application_status"], "REJECTED")
+        self.assertEqual(row["advisor_application_status_display"], "Rejected")
+        self.assertIsNone(row["application_status"])
+        # Never flagged, so Admin → Advisors cannot show them: this screen is
+        # the only one they appear on.
+        self.assertFalse(row["is_advisor"])
+
+    def test_an_upgrading_teacher_carries_both(self):
+        from advisor_onboarding.models import AdvisorOnboarding
+        from teacher_onboarding.models import TeacherOnboarding
+
+        TeacherOnboarding.objects.create(
+            user=self.applicant,
+            status=TeacherOnboarding.ApplicationStatus.APPROVED,
+        )
+        AdvisorOnboarding.objects.create(
+            user=self.applicant,
+            status=AdvisorOnboarding.ApplicationStatus.UNDER_REVIEW,
+            origin=AdvisorOnboarding.Origin.EXISTING_TEACHER,
+        )
+
+        row = self._row_for(self.client.get(self.list_url), "teacherapplicant")
+
+        self.assertEqual(row["application_status"], "APPROVED")
+        self.assertEqual(row["advisor_application_status"], "UNDER_REVIEW")
+
+    def test_a_teacher_with_no_application_reports_null_rather_than_a_verdict(self):
+        row = self._row_for(self.client.get(self.list_url), "hiredteacher")
+
+        self.assertIsNone(row["application_status"])
+        self.assertIsNone(row["advisor_application_status"])
+
+    def test_detail_carries_both_application_statuses(self):
+        from teacher_onboarding.models import TeacherOnboarding
+
+        TeacherOnboarding.objects.create(
+            user=self.applicant,
+            status=TeacherOnboarding.ApplicationStatus.CHANGES_REQUESTED,
+        )
+
+        response = self.client.get(
+            reverse("teacher-detail", kwargs={"pk": self.applicant.pk})
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["application_status"], "CHANGES_REQUESTED")
+        self.assertIsNone(response.data["data"]["advisor_application_status"])
+
+    def test_the_list_does_not_query_once_per_teacher(self):
+        """`select_related` is what keeps a page of rows one query."""
+        from teacher_onboarding.models import TeacherOnboarding
+
+        TeacherOnboarding.objects.create(
+            user=self.applicant,
+            status=TeacherOnboarding.ApplicationStatus.APPROVED,
+        )
+
+        # The paginator's count and the page itself, both applications joined
+        # into the second. Without the `select_related` this grows by two per
+        # row.
+        with self.assertNumQueries(2):
+            self.client.get(self.list_url)

@@ -63,20 +63,144 @@ def start_onboarding_for_signup(user):
     """Creates the DRAFT application that makes a self-signed-up advisor
     subject to review. The only caller is `users.SignupSerializer`.
 
-    **This is deliberately the only place a row is ever created.** The
-    applicant-facing endpoints look an application up and 404 when there isn't
-    one, rather than creating it on demand: `has_unapproved_application` reads
-    the row's existence as "this account has not been vouched for", so a lazy
-    get-or-create would mean an advisor an admin appointed being locked out by
-    the act of opening a screen.
+    **A `SIGNUP` row gates the account**: nothing about this person has been
+    checked, so until an admin approves it they hold the application and
+    little else. `start_onboarding_for_teacher` below is the other door, and
+    the only other place a row is ever created.
+
+    The applicant-facing endpoints look an application up and 404 when there
+    isn't one, rather than creating it on demand: `has_unapproved_application`
+    reads a gating row's existence as "this account has not been vouched for",
+    so a lazy get-or-create would mean an advisor an admin appointed being
+    locked out by the act of opening a screen.
     """
     return AdvisorOnboarding.objects.create(
-        user=user, status=AdvisorOnboarding.ApplicationStatus.DRAFT
+        user=user,
+        status=AdvisorOnboarding.ApplicationStatus.DRAFT,
+        origin=AdvisorOnboarding.Origin.SIGNUP,
     )
 
 
+def can_apply_as_advisor(user):
+    """Whether this account may open an advisor application from the portal.
+
+    Four things have to be true, and each refuses a different person for its
+    own reason:
+
+    * they are a **teacher** — an advisor is a TEACHER-role account carrying
+      `is_advisor` (see `AdvisorOnboarding`), so there is no advisor
+      application for a student or an admin to fill in;
+    * they are **not already an advisor** — the flag is the thing being
+      applied for, and offering the form to somebody who holds it would ask
+      them to be reviewed for what they already have;
+    * they **hold no application already** — the row is a OneToOne and the one
+      they have is the one to go back to, whatever state it is in. A rejected
+      application is reopened by an admin (CHANGES_REQUESTED), not by starting
+      a second one, which is the same rule the teacher queue follows;
+    * they are a **vouched-for teacher** (`teacher_onboarding.can_teach`) —
+      somebody whose own teaching application has not been decided yet has not
+      been checked by anybody, and letting them open a second application
+      alongside it would put two undecided applications from one unverified
+      account in front of two reviewers.
+
+    Admins are excluded deliberately rather than by accident: they are not
+    TEACHER-role accounts, they do not use the Faculty Portal, and
+    `can_advise` already lets them through every advisory door.
+    """
+    if not (user and user.is_authenticated):
+        return False
+    if not getattr(user, "is_teacher", False):
+        return False
+    if getattr(user, "is_advisor", False):
+        return False
+    if AdvisorOnboarding.objects.filter(user=user).exists():
+        return False
+
+    # Imported here rather than at module scope for the reason that app
+    # imports this one from inside a function: `advisor_onboarding` already
+    # depends on `teacher_onboarding`'s validators and verification module, and
+    # the two services modules calling each other at import time is a cycle
+    # waiting to happen.
+    from teacher_onboarding.services import can_teach
+
+    return can_teach(user)
+
+
+def start_onboarding_for_teacher(user):
+    """Opens an advisor application for a teacher who is already here.
+
+    The second of the two places a row is created, and the one whose row
+    **gates nothing** (`AdvisorOnboarding.Origin`): this account was vetted as
+    a teacher, may be running courses and live classes today, and is asking for
+    an additional capability. Approval grants `is_advisor` and that is the
+    whole of what changes; a refusal leaves them exactly as they were.
+
+    Returns `None` when the account may not apply, so the view answers with
+    its own sentence rather than this module raising for a case that is
+    ordinary (an advisor opening the screen out of curiosity).
+
+    The draft is seeded from the profile the teacher already maintains — the
+    mirror image of `apply_to_profiles`, which fills an approved advisor's
+    empty profile fields from their application. Nothing that counts as
+    *evidence* is ever prefilled: the places they practise, the documents, the
+    video and both declarations are the application, and they start empty.
+    """
+    if not can_apply_as_advisor(user):
+        return None
+
+    onboarding = AdvisorOnboarding.objects.create(
+        user=user,
+        status=AdvisorOnboarding.ApplicationStatus.DRAFT,
+        origin=AdvisorOnboarding.Origin.EXISTING_TEACHER,
+    )
+    _prefill_from_profiles(onboarding)
+    return onboarding
+
+
+def _prefill_from_profiles(onboarding):
+    """Copies what the teacher has already told us onto a fresh draft.
+
+    Only the editorial half of step one, and only where the application's own
+    field is still blank — which, on a row created a line ago, is all of them.
+    They still see every value on the step that asked for it and still press
+    Save, so an admin is never reading copy the applicant did not look at, and
+    `missing_requirements` still judges it: a two-word profile bio does not
+    satisfy `MIN_BIO_LENGTH` merely because it was carried over.
+    """
+    user = onboarding.user
+    instructor_profile = getattr(user, "instructor_profile", None)
+    user_profile = getattr(user, "profile", None)
+
+    updates = {}
+    if instructor_profile is not None:
+        if instructor_profile.headline:
+            updates["headline"] = instructor_profile.headline[:120]
+        if instructor_profile.linkedin_url:
+            updates["linkedin_url"] = instructor_profile.linkedin_url
+        expertise = [
+            str(skill).strip()[:MAX_EXPERTISE_LENGTH]
+            for skill in (instructor_profile.skills or [])
+            if str(skill).strip()
+        ][:MAX_EXPERTISE_ITEMS]
+        if expertise:
+            updates["expertise"] = expertise
+    if user_profile is not None:
+        if getattr(user_profile, "bio", ""):
+            updates["bio"] = user_profile.bio[:MAX_BIO_LENGTH]
+        if getattr(user_profile, "website", ""):
+            updates["portfolio_url"] = user_profile.website
+
+    if not updates:
+        return onboarding
+
+    for field, value in updates.items():
+        setattr(onboarding, field, value)
+    onboarding.save(update_fields=[*updates, "updated_at"])
+    return onboarding
+
+
 def has_unapproved_application(user):
-    """True when this account is waiting on an advisor review.
+    """True when this account is **held back** by an advisor review.
 
     Read by `teacher_onboarding.services.can_teach` as well as by this app's
     own permission class, because an advisor applicant is a TEACHER-role
@@ -84,15 +208,26 @@ def has_unapproved_application(user):
     holding an unapproved *teacher* application, and somebody who applied as an
     advisor holds none. Course authoring is not something an advisor review
     grants, so it stays shut until this one is decided.
+
+    **Only a gating application counts** (`AdvisorOnboarding.Origin`). A
+    teacher already on the platform who applies for an advisory seat keeps
+    everything they had while it is read: their courses, their classes, their
+    roster and their portal. Counting their upgrade application here would
+    make opening the form the thing that stopped them teaching, which is the
+    single worst way this feature could go wrong.
     """
     if not (user and user.is_authenticated and getattr(user, "is_teacher", False)):
         return False
-    status = (
+    row = (
         AdvisorOnboarding.objects.filter(user=user)
-        .values_list("status", flat=True)
+        .values("status", "origin")
         .first()
     )
-    return status is not None and status != AdvisorOnboarding.ApplicationStatus.APPROVED
+    if row is None:
+        return False
+    if row["origin"] != AdvisorOnboarding.Origin.SIGNUP:
+        return False
+    return row["status"] != AdvisorOnboarding.ApplicationStatus.APPROVED
 
 
 def can_advise(user):
@@ -101,9 +236,11 @@ def can_advise(user):
     Admins always can. A TEACHER-role account can when it carries
     `is_advisor` — which is what every other advisory surface already means by
     the word — and when it is not sitting behind an undecided application of
-    its own. The second clause is belt and braces rather than the gate: an
-    unapproved applicant has never had `is_advisor` turned on, because
-    `apply_to_profiles` is the only thing here that ever sets it.
+    its own. The second clause is belt and braces rather than the gate, and
+    that is why it is still correct now that it ignores upgrade applications:
+    `is_advisor` is what actually decides, and an unapproved applicant of
+    either kind has never had it turned on, because `apply_to_profiles` is the
+    only thing here that ever sets it.
     """
     if not (user and user.is_authenticated):
         return False
@@ -130,6 +267,21 @@ def access_state(user):
       has got to, because parking somebody on a read-only page with nothing to
       do and nowhere to go is not a review step, it is a dead end.
     * `is_approved` — may they actually *do* anything that needs vetting.
+
+    **Both of those describe a gating application only.** An existing teacher's
+    upgrade application answers them exactly as an account with no application
+    answers them — portal open, nothing required, nothing refused — because
+    that is the truth about it (`AdvisorOnboarding.Origin`). What that teacher's
+    portal needs instead are the four facts underneath, which no gate reads:
+
+    * `has_application` / `status` / `origin` — whether there is an
+      application to go back to, and where it has got to. The rail entry and
+      the application screen are built from these.
+    * `can_apply` — whether this account may *start* one, which is the question
+      a teacher who has never applied is asking (`can_apply_as_advisor`).
+    * `is_advisor` — the server's own copy of the flag, so the browser's
+      session can be brought into line the moment approval grants it rather
+      than at the next sign-in.
     """
     onboarding = get_onboarding(user)
     if onboarding is None:
@@ -139,13 +291,30 @@ def access_state(user):
             "needs_action": False,
             "can_access_portal": True,
             "is_approved": True,
+            "has_application": False,
+            "origin": None,
+            "can_apply": can_apply_as_advisor(user),
+            "is_advisor": bool(getattr(user, "is_advisor", False)),
         }
+
+    # An upgrade application gates nothing, so every one of the four gating
+    # answers is the one an account with no application at all gets. The
+    # portal reads those; the four facts underneath are what the Faculty
+    # Portal's own advisor-application screen and its rail entry read, and
+    # they describe the row whichever kind it is.
+    gating = onboarding.is_gating
     return {
-        "requires_onboarding": True,
+        "requires_onboarding": gating,
         "status": onboarding.status,
-        "needs_action": onboarding.is_editable,
-        "can_access_portal": not onboarding.is_editable,
-        "is_approved": onboarding.is_approved,
+        "needs_action": gating and onboarding.is_editable,
+        "can_access_portal": (not gating) or (not onboarding.is_editable),
+        "is_approved": (not gating) or onboarding.is_approved,
+        "has_application": True,
+        "origin": onboarding.origin,
+        # One application per account, so somebody holding one never starts
+        # another — a rejected one is reopened by an admin, not replaced.
+        "can_apply": False,
+        "is_advisor": bool(getattr(user, "is_advisor", False)),
     }
 
 

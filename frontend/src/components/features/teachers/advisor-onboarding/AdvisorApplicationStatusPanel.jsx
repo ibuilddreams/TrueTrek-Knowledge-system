@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock3, Mail, ShieldX } from "lucide-react";
+import { Clock3, Handshake, Mail, ShieldX } from "lucide-react";
 import { formatDateTime } from "@/lib/adminFormatters";
 import { APPLICATION_STATUS } from "@/constants/advisorOnboarding";
 import StatusBadge from "@/components/ui/StatusBadge";
@@ -14,6 +14,17 @@ const PANELS = {
     icon_accent: "border-cn-p-soft bg-cn-p-card text-cn-p-soft-ink",
     title: "Your application is with the review team",
     body: "A person reads every application and checks what you sent. We'll email you as soon as there's a decision, and you'll find it here too. You can't edit the application while it's being reviewed.",
+  },
+  // Reachable in the window between an approval landing and whichever query
+  // the surrounding screen gates on catching up with it. Its own entry rather
+  // than letting APPROVED fall through to WAITING, which would tell somebody
+  // who has just been approved that nobody has read their application yet.
+  APPROVED: {
+    icon: Handshake,
+    shell: "border-cn-p-ok-bg bg-cn-p-ok-bg",
+    icon_accent: "border-cn-p-ok-bg bg-cn-p-card text-cn-p-ok",
+    title: "You’re on the advisory council",
+    body: "Your application was approved. Students can find you on the advisor roster, ask you questions and request meetings — set your availability so they have times to book.",
   },
   REJECTED: {
     icon: ShieldX,
@@ -41,8 +52,7 @@ const PANELS = {
  * status word alone does not.
  */
 export default function AdvisorApplicationStatusPanel({ application }) {
-  const isRejected = application.status === APPLICATION_STATUS.REJECTED;
-  const panel = isRejected ? PANELS.REJECTED : PANELS.WAITING;
+  const panel = PANELS[application.status] ?? PANELS.WAITING;
   const Icon = panel.icon;
 
   return (
@@ -78,7 +88,8 @@ export default function AdvisorApplicationStatusPanel({ application }) {
           {application.reviewed_at && (
             <Fact label="Reviewed" value={formatDateTime(application.reviewed_at)} />
           )}
-          {!isRejected && (
+          {application.status !== APPLICATION_STATUS.REJECTED &&
+            application.status !== APPLICATION_STATUS.APPROVED && (
             <Fact
               label="Decision goes to"
               value={application.advisor?.email || "your email address"}

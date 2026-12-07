@@ -138,7 +138,12 @@ class GoogleAuthView(generics.GenericAPIView):
 class StudentListCreateView(generics.ListCreateAPIView):
     """Lists all users with the STUDENT role, and creates new ones."""
 
-    queryset = UserModel.objects.filter(role=UserModel.Roles.STUDENT)
+    # `student_onboarding` is selected because `StudentSerializer` renders the
+    # application decision beside the account one, and a hundred rows would
+    # otherwise be a hundred queries.
+    queryset = UserModel.objects.filter(role=UserModel.Roles.STUDENT).select_related(
+        "student_onboarding"
+    )
     permission_classes = [IsAuthenticated]
     pagination_class = Pagination
 
@@ -189,7 +194,9 @@ class StudentDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieves, updates, or deactivates a single student account."""
 
     http_method_names = ["get", "patch", "delete", "head", "options"]
-    queryset = UserModel.objects.filter(role=UserModel.Roles.STUDENT)
+    queryset = UserModel.objects.filter(role=UserModel.Roles.STUDENT).select_related(
+        "student_onboarding"
+    )
     permission_classes = [IsAuthenticated]
 
     def get_permissions(self):
@@ -286,7 +293,12 @@ class StudentBulkImportSampleView(generics.GenericAPIView):
 class TeacherListCreateView(generics.ListCreateAPIView):
     """Lists all users with the TEACHER role, and creates new ones."""
 
-    queryset = UserModel.objects.filter(role=UserModel.Roles.TEACHER)
+    # Both applications are selected because `TeacherSerializer` renders them
+    # beside the account status, and a page of rows would otherwise be two
+    # queries a row.
+    queryset = UserModel.objects.filter(role=UserModel.Roles.TEACHER).select_related(
+        "teacher_onboarding", "advisor_onboarding"
+    )
     permission_classes = [IsAuthenticated]
     pagination_class = Pagination
 
@@ -337,7 +349,9 @@ class TeacherDetailView(generics.RetrieveUpdateDestroyAPIView):
     """Retrieves, updates, or deactivates a single teacher account."""
 
     http_method_names = ["get", "patch", "delete", "head", "options"]
-    queryset = UserModel.objects.filter(role=UserModel.Roles.TEACHER)
+    queryset = UserModel.objects.filter(role=UserModel.Roles.TEACHER).select_related(
+        "teacher_onboarding", "advisor_onboarding"
+    )
     permission_classes = [IsAuthenticated]
 
     def get_permissions(self):

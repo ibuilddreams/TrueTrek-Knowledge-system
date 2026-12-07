@@ -49,6 +49,43 @@ const STATUS_FILTER_OPTIONS = [
   { value: "DEACTIVATED", label: "Deactivated" },
 ];
 
+// An application decision is a *second* axis beside the account one, never a
+// restatement of it: reviewing an application never touches `account_status`,
+// so a rejected applicant is an ACTIVE account that may not teach.
+//
+// Two of them appear here, because a TEACHER row can be waiting on either —
+// somebody who signed up to teach, and somebody who signed up to advise, who
+// is a teacher account from the moment they exist and only gains `is_advisor`
+// (and so a place on Admin → Advisors) at approval. `NONE` is every teacher
+// and advisor an admin created, invited or seeded, which is why the option
+// reads "No application" rather than anything implying a verdict.
+const NO_APPLICATION = "NONE";
+
+const APPLICATION_FILTER_OPTIONS = [
+  { value: "", label: "All applications" },
+  { value: "DRAFT", label: "Draft" },
+  { value: "SUBMITTED", label: "Submitted" },
+  { value: "UNDER_REVIEW", label: "Under review" },
+  { value: "CHANGES_REQUESTED", label: "Changes requested" },
+  { value: "APPROVED", label: "Approved" },
+  { value: "REJECTED", label: "Rejected" },
+  { value: NO_APPLICATION, label: "No application" },
+];
+
+const applicationsOf = (teacher) =>
+  [
+    teacher.application_status && {
+      key: "teacher",
+      label: "Teacher",
+      status: teacher.application_status,
+    },
+    teacher.advisor_application_status && {
+      key: "advisor",
+      label: "Advisor",
+      status: teacher.advisor_application_status,
+    },
+  ].filter(Boolean);
+
 export default function TeachersTab() {
   const router = useRouter();
   const pathname = usePathname();
@@ -59,6 +96,7 @@ export default function TeachersTab() {
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput, 300);
   const [statusFilter, setStatusFilter] = useState("");
+  const [applicationFilter, setApplicationFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sortConfig, toggleSort] = useSortConfig();
 
@@ -98,7 +136,7 @@ export default function TeachersTab() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, statusFilter, sortConfig]);
+  }, [debouncedSearch, statusFilter, applicationFilter, sortConfig]);
 
   const courseCountByTeacherId = useMemo(() => {
     const counts = {};
@@ -120,14 +158,25 @@ export default function TeachersTab() {
       const matchesSearch = !query || haystack.includes(query);
       const matchesStatus =
         !statusFilter || teacher.account_status === statusFilter;
-      return matchesSearch && matchesStatus;
+      const applications = applicationsOf(teacher);
+      // Either application answering the filter is a match: the question an
+      // admin is asking is "who is waiting on a decision", not which of the
+      // two queues they are in.
+      const matchesApplication =
+        !applicationFilter ||
+        (applicationFilter === NO_APPLICATION
+          ? applications.length === 0
+          : applications.some((entry) => entry.status === applicationFilter));
+      return matchesSearch && matchesStatus && matchesApplication;
     });
-  }, [items, debouncedSearch, statusFilter]);
+  }, [items, debouncedSearch, statusFilter, applicationFilter]);
 
   const teacherSortAccessors = {
     name: (teacher) => teacher.full_name || "",
     email: (teacher) => teacher.email || "",
     status: (teacher) => teacher.account_status || "",
+    application: (teacher) =>
+      teacher.application_status || teacher.advisor_application_status || "",
     courses: (teacher) => courseCountByTeacherId[teacher.id] || 0,
     joined: (teacher) => (teacher.date_joined ? new Date(teacher.date_joined) : null),
   };
@@ -209,6 +258,39 @@ export default function TeachersTab() {
       render: (teacher) => <StatusBadge tone="cobalt" size="lg" status={teacher.account_status} />,
     },
     {
+      key: "application",
+      header: "Application",
+      sortable: true,
+      render: (teacher) => {
+        const applications = applicationsOf(teacher);
+        if (applications.length === 0) {
+          return (
+            <span
+              className="text-cn-p-ink-2"
+              title="This teacher holds no application to review."
+            >
+              &mdash;
+            </span>
+          );
+        }
+        // Labelled, because an account may hold both and a bare pair of
+        // badges would not say which decision is which.
+        return (
+          <div className="flex flex-col gap-1">
+            {applications.map((entry) => (
+              <span
+                key={entry.key}
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cn-p-ink-2"
+              >
+                {entry.label}
+                <StatusBadge tone="cobalt" status={entry.status} />
+              </span>
+            ))}
+          </div>
+        );
+      },
+    },
+    {
       key: "courses",
       header: "Assigned courses",
       sortable: true,
@@ -288,6 +370,14 @@ export default function TeachersTab() {
               options={STATUS_FILTER_OPTIONS}
               value={statusFilter}
               onChange={setStatusFilter}
+            />
+          </div>
+          <div className="w-full sm:w-56 shrink-0">
+            <SearchableSelect tone="cobalt" size="lg"
+              placeholder="All Applications"
+              options={APPLICATION_FILTER_OPTIONS}
+              value={applicationFilter}
+              onChange={setApplicationFilter}
             />
           </div>
         </div>

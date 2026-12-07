@@ -268,6 +268,12 @@ class AdvisorOnboardingSerializer(serializers.ModelSerializer):
     advisor = AdvisorOnboardingUserSerializer(source="user", read_only=True)
     reviewed_by = AdvisorOnboardingUserSerializer(read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
+    # Where the application came from, as a sentence a reviewer reads rather
+    # than a flag. "Already teaching here" is a fact about the applicant worth
+    # knowing — there is a history on this platform to look at — and never a
+    # reason to check them less closely: an advisor meets a young person
+    # alone, which a teacher's own approval says nothing about.
+    origin_display = serializers.CharField(source="get_origin_display", read_only=True)
     highest_qualification_display = serializers.CharField(
         source="get_highest_qualification_display", read_only=True
     )
@@ -293,6 +299,8 @@ class AdvisorOnboardingSerializer(serializers.ModelSerializer):
             "advisor",
             "status",
             "status_display",
+            "origin",
+            "origin_display",
             "step",
             "headline",
             "bio",
@@ -560,6 +568,7 @@ class AdminAdvisorOnboardingListSerializer(serializers.ModelSerializer):
     advisor_name = serializers.CharField(source="user.name", read_only=True)
     advisor_email = serializers.EmailField(source="user.email", read_only=True)
     status_display = serializers.CharField(source="get_status_display", read_only=True)
+    origin_display = serializers.CharField(source="get_origin_display", read_only=True)
     credentials_count = serializers.IntegerField(read_only=True)
     practices_count = serializers.IntegerField(read_only=True)
     has_verification_video = serializers.SerializerMethodField()
@@ -577,6 +586,8 @@ class AdminAdvisorOnboardingListSerializer(serializers.ModelSerializer):
             "advisory_category",
             "status",
             "status_display",
+            "origin",
+            "origin_display",
             "years_of_experience",
             "credentials_count",
             "practices_count",

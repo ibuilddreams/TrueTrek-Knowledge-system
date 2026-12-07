@@ -12,9 +12,9 @@ import { backendClient } from "./apiClient";
  * and a safeguarding commitment on top of the identity declaration.
  *
  * `getAdvisorOnboardingStatus` is the only call any signed-in user may make:
- * it answers "does this account need an approved advisor application, and has
- * it got one". Everything under `/me/` is the applicant's own, and everything
- * under `/admin/` is the review queue.
+ * it answers "does this account need an approved advisor application, has it
+ * got one, and may it start one". Everything under `/me/` is the applicant's
+ * own, and everything under `/admin/` is the review queue.
  */
 
 export async function getAdvisorOnboardingStatus() {
@@ -34,6 +34,22 @@ export async function getAdvisoryCategories() {
 }
 
 // --- The applicant's own application ---
+
+/**
+ * Opens an advisor application for a teacher who is already on the platform.
+ *
+ * The portal's own door into this app, and the counterpart of the public
+ * signup form — which creates the row server-side as part of registering, so
+ * it has no call of its own here. Those are the only two ways an application
+ * begins; nothing creates one lazily on a read.
+ *
+ * It answers with the application either way: an account that already holds
+ * one is handed that one back rather than refused, so a double-tapped button
+ * or a second tab lands on the same draft.
+ */
+export async function startMyAdvisorApplication() {
+  return backendClient.post("/advisor-onboarding/me/start/", {});
+}
 
 export async function getMyAdvisorApplication() {
   return backendClient.get("/advisor-onboarding/me/");

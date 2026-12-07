@@ -41,11 +41,17 @@ const DESTINATIONS = {
     // it reads best — there is no application screen left to open once a
     // teacher has submitted.
     teacher_onboarding: { slug: "dashboard" },
-    // The same story for an advisor applicant, and the same screen:
-    // `AdvisorApplicationBanner` rides above the portal in exactly the same
-    // place. An advisor is a FACULTY-role account, which is why this row is
-    // here rather than under STUDENT.
-    advisor_onboarding: { slug: "dashboard" },
+    // An advisor applicant's own decision. **Not** the dashboard, unlike the
+    // two above, because an advisor application is the one that a teacher
+    // already working here can hold: nothing of theirs is locked while it is
+    // read, so no banner rides above their portal explaining it, and the
+    // dashboard would be a screen that says nothing about the thing they just
+    // tapped. The application screen carries the decision, the reviewer's
+    // notes and — when changes were asked for — the wizard to answer them.
+    // It is in `TEACHER_PENDING_APPROVAL_SLUGS` so this lands for somebody
+    // signed up as an advisor too. An advisor is a FACULTY-role account,
+    // which is why this row is here rather than under STUDENT.
+    advisor_onboarding: { slug: "advisor-application" },
   },
   [AUTH_ROLES.ADMIN]: {
     student_concern: { slug: "student-concerns", param: "concern" },

@@ -127,6 +127,29 @@ const TEACHER_NAV = [
         title: "Ask an advisor",
         requires: "advisor",
       },
+      // The other side of that entry: how a teacher who is *not* an advisor
+      // asks to become one. The two are mutually exclusive by construction —
+      // `canApplyAsAdvisor` goes false the moment an application is approved
+      // and `isAdvisor` goes true — so the rail shows exactly one of them,
+      // and a teacher with no interest in advising sees neither.
+      //
+      // The slug is also listed in HIDDEN_PORTAL_SLUGS, which is what keeps
+      // it reachable by URL while this capability is still being fetched:
+      // unlike `isAdvisor`, which rides in the session cookie, it is the
+      // answer to a query, and a route judged before that lands would bounce
+      // an applicant off their own application on every cold load.
+      {
+        slug: "advisor-application",
+        label: "Advisor application",
+        icon: Handshake,
+        title: "Advisor application",
+        requires: "advisor-application",
+        // Only ever 1, and only when the application is back with them after
+        // a reviewer asked for changes — the rail is otherwise the whole of
+        // the reminder that an application is live, and a count beside a
+        // thing nobody is waiting on reads as a queue.
+        badge: "advisorApplication",
+      },
       { slug: "concerns", label: "Student concerns", icon: Flag, title: "Student concerns" },
     ],
   },
@@ -288,6 +311,9 @@ function meetsRequirement(requirement, user) {
   if (!requirement) return true;
   if (!user) return true;
   if (requirement === "advisor") return Boolean(user.isAdvisor);
+  if (requirement === "advisor-application") {
+    return Boolean(user.canApplyAsAdvisor);
+  }
   return true;
 }
 
@@ -327,7 +353,14 @@ export const HIDDEN_PORTAL_SLUGS = {
   // account settings either — all three reach it from the account menu at the
   // foot of the rail, which is also where Messages lives for an admin.
   [AUTH_ROLES.STUDENT]: ["streak", "drill", "quests", "warroom", "profile"],
-  [AUTH_ROLES.FACULTY]: ["profile"],
+  // `advisor-application` is here as well as in the nav above, and the pair
+  // is deliberate: the nav entry controls whether it is *listed*, this
+  // controls whether the URL *resolves*. Its capability is fetched rather
+  // than carried in the session, so without this a teacher opening
+  // `/teacherportal/advisor-application` — from the rail, a bookmark or a
+  // reload — would be bounced to the dashboard in the moment before the
+  // answer arrived.
+  [AUTH_ROLES.FACULTY]: ["profile", "advisor-application"],
   [AUTH_ROLES.ADMIN]: ["messages", "profile"],
 };
 
@@ -350,8 +383,22 @@ export const HIDDEN_PORTAL_SLUGS = {
  * already lets through ahead of approval (`UNGATED_SLUGS` in
  * `TeacherPortalRoute`). Signing out lives in the account menu below the rail
  * and is never locked.
+ *
+ * `advisor-application` is the fourth, and it is open for the same reason as
+ * the other three rather than as an exception to them: for an advisor
+ * applicant it is where their own application lives, which is the opposite of
+ * a dead end — it is what the bell's decision notification opens
+ * (`notificationRoutes.js`), and it renders the review team's status panel.
+ * For a *teacher* applicant, who holds no advisor application, it says so in
+ * one sentence. Neither sees it in the rail, so it is reached by that
+ * notification or by URL.
  */
-export const TEACHER_PENDING_APPROVAL_SLUGS = ["dashboard", "messages", "profile"];
+export const TEACHER_PENDING_APPROVAL_SLUGS = [
+  "dashboard",
+  "messages",
+  "profile",
+  "advisor-application",
+];
 
 /**
  * The same, for a student whose application is still with the review team.
