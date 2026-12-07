@@ -1,0 +1,101 @@
+"use client";
+
+import { Home, Loader2, Mail, Phone, Trash2, UserRound } from "lucide-react";
+
+/**
+ * One parent or guardian on a student's application.
+ *
+ * `readOnly` is what the admin review modal and the applicant's own read-only
+ * summary render it with: the same row, minus the controls, so everybody is
+ * looking at the same list — the convention `CredentialRow` set.
+ *
+ * **The email is given the most prominence the row has**, because that is the
+ * whole reason this section exists: it is the only thing on a student's
+ * application that the applicant does not control, and the one detail a
+ * reviewer can act on by writing to a real adult and asking. The primary chip
+ * is beside it for the same reason — "contact the parent" has to resolve to
+ * one address, and this row says which.
+ */
+export default function StudentGuardianRow({
+  guardian,
+  onMakePrimary,
+  onDelete,
+  isSaving = false,
+  isDeleting = false,
+  readOnly = false,
+}) {
+  return (
+    <li className="flex items-start gap-3 rounded-xl border border-cn-p-line bg-cn-p-page p-4">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cn-p-line bg-cn-p-card text-cn-p-accent">
+        <UserRound className="h-4 w-4" />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="truncate text-sm font-semibold text-cn-p-ink">
+            {guardian.display_name}
+          </p>
+          <span className="shrink-0 rounded border border-cn-p-line bg-cn-p-card px-2 py-0.5 text-[10px] text-cn-p-ink-2">
+            {guardian.relationship_display}
+          </span>
+          {guardian.is_primary && (
+            <span className="shrink-0 rounded border border-cn-p-accent-soft bg-cn-p-ok-bg px-2 py-0.5 text-[10px] text-cn-p-accent">
+              We contact them first
+            </span>
+          )}
+        </div>
+
+        <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-cn-p-ink-2">
+          <Mail className="h-3 w-3 shrink-0 text-cn-p-accent" />
+          <span className="truncate">{guardian.email}</span>
+        </p>
+        {guardian.phone_number && (
+          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-[11px] text-cn-p-ink-2">
+            <Phone className="h-3 w-3 shrink-0" />
+            <span className="truncate">{guardian.phone_number}</span>
+          </p>
+        )}
+        {guardian.lives_with_student && (
+          <p className="mt-1 flex items-center gap-1.5 text-[11px] text-cn-p-ink-2">
+            <Home className="h-3 w-3 shrink-0" />
+            Lives with them
+          </p>
+        )}
+      </div>
+
+      {!readOnly && (
+        <div className="flex shrink-0 items-center gap-1">
+          {!guardian.is_primary && (
+            <button
+              type="button"
+              onClick={() => onMakePrimary(guardian)}
+              disabled={isSaving || isDeleting}
+              title={`Contact ${guardian.display_name} first`}
+              className="h-8 rounded-lg px-2 text-[11px] text-cn-p-ink-2 transition hover:bg-cn-p-card hover:text-cn-p-accent disabled:opacity-60"
+            >
+              {isSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                "Contact them first"
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => onDelete(guardian)}
+            disabled={isSaving || isDeleting}
+            title={`Remove ${guardian.display_name}`}
+            aria-label={`Remove ${guardian.display_name}`}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-cn-p-ink-2 transition hover:bg-cn-p-card hover:text-cn-p-warn disabled:opacity-60"
+          >
+            {isDeleting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Trash2 className="h-4 w-4" />
+            )}
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}

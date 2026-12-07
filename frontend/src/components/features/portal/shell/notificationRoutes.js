@@ -24,6 +24,11 @@ const DESTINATIONS = {
     // The team's answer on a sponsor introduction they asked for. The kit and
     // its status strip live on their own Brand validator screen.
     brand_kit: { slug: "brand-validator" },
+    // The applicant's own decision. `StudentApplicationBanner` rides above
+    // every portal screen and is what explains it, so the dashboard is where
+    // it reads best — there is no application screen left to open once a
+    // student has submitted.
+    student_onboarding: { slug: "dashboard" },
   },
   [AUTH_ROLES.FACULTY]: {
     class_session: { slug: "classes" },
@@ -36,10 +41,17 @@ const DESTINATIONS = {
     // it reads best — there is no application screen left to open once a
     // teacher has submitted.
     teacher_onboarding: { slug: "dashboard" },
+    // The same story for an advisor applicant, and the same screen:
+    // `AdvisorApplicationBanner` rides above the portal in exactly the same
+    // place. An advisor is a FACULTY-role account, which is why this row is
+    // here rather than under STUDENT.
+    advisor_onboarding: { slug: "dashboard" },
   },
   [AUTH_ROLES.ADMIN]: {
     student_concern: { slug: "student-concerns", param: "concern" },
     teacher_onboarding: { slug: "teacher-applications", param: "application" },
+    advisor_onboarding: { slug: "advisor-applications", param: "application" },
+    student_onboarding: { slug: "student-applications", param: "application" },
     live_session: { slug: "live-sessions" },
     brand_kit: { slug: "brand-kits", param: "kit" },
   },

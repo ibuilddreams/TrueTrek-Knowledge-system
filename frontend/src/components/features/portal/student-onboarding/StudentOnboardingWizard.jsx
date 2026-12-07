@@ -1,0 +1,606 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  GraduationCap,
+  Loader2,
+} from "lucide-react";
+import {
+  submitMyStudentApplication,
+  updateMyStudentApplication,
+  updateMyStudentApplicationVerification,
+} from "@/services/studentOnboardingService";
+import { getApiErrorMessage } from "@/lib/apiErrors";
+import { toastError, toastSuccess } from "@/lib/toast";
+import {
+  AGE_OF_MAJORITY,
+  MAX_VIDEO_SIZE_MB,
+  MIN_ABOUT_LENGTH,
+  MIN_PERSONAL_STATEMENT_LENGTH,
+  NOT_IN_SCHOOL,
+  ONBOARDING_STEPS,
+  QUALIFYING_DOCUMENT_TYPES,
+} from "@/constants/studentOnboarding";
+import OnboardingSidebar from "@/components/features/teachers/onboarding/OnboardingSidebar";
+import {
+  PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
+} from "@/components/features/teachers/onboarding/fieldStyles";
+import StudentProfileStep from "./StudentProfileStep";
+import StudentEducationStep from "./StudentEducationStep";
+import StudentGoalsStep from "./StudentGoalsStep";
+import StudentGuardianStep from "./StudentGuardianStep";
+import StudentDocumentsStep from "./StudentDocumentsStep";
+import StudentVerificationStep from "./StudentVerificationStep";
+import StudentReviewSubmitStep from "./StudentReviewSubmitStep";
+import {
+  STUDENT_APPLICATION_QUERY_KEY,
+  STUDENT_ONBOARDING_STATUS_QUERY_KEY,
+} from "./queryKeys";
+
+const STEP_COPY = {
+  PROFILE: {
+    title: "Tell us about you",
+    subtitle: "The basics, so we know who we're reading about.",
+  },
+  EDUCATION: {
+    title: "Where you study",
+    subtitle: "Your school and the year you're in.",
+  },
+  GOALS: {
+    title: "Why you're applying",
+    subtitle: "In your own words — this is the part we read most closely.",
+  },
+  GUARDIAN: {
+    title: "A parent or guardian",
+    subtitle: "A grown-up we can reach about your application.",
+  },
+  DOCUMENTS: {
+    title: "Your documents",
+    subtitle: "Something that shows you're at the school you named.",
+  },
+  VERIFICATION: {
+    title: "Check it's really you",
+    subtitle: "A short video, and how we treat each other here.",
+  },
+  REVIEW: {
+    title: "Review and submit",
+    subtitle: "Check it over, then send it to the review team.",
+  },
+};
+
+function toForm(application) {
+  return {
+    date_of_birth: application.date_of_birth || "",
+    phone_number: application.phone_number || "",
+    city: application.city || "",
+    country: application.country || "",
+    about: application.about || "",
+    school_name: application.school_name || "",
+    school_type: application.school_type || "",
+    grade_level:
+      application.grade_level === null || application.grade_level === undefined
+        ? ""
+        : String(application.grade_level),
+    expected_graduation_year:
+      application.expected_graduation_year === null ||
+      application.expected_graduation_year === undefined
+        ? ""
+        : String(application.expected_graduation_year),
+    current_focus: application.current_focus || "",
+    interest_pathway: application.interest_pathway || "",
+    goals: application.goals || [],
+    personal_statement: application.personal_statement || "",
+    weekly_commitment: application.weekly_commitment || "",
+    guardian_consent_accepted: Boolean(application.guardian_consent_accepted),
+    identity_declaration_accepted: Boolean(application.identity_declaration_accepted),
+    conduct_declaration_accepted: Boolean(application.conduct_declaration_accepted),
+  };
+}
+
+function stepIndexOf(stepKey) {
+  const index = ONBOARDING_STEPS.findIndex((step) => step.key === stepKey);
+  return index === -1 ? 0 : index;
+}
+
+/**
+ * Whether the applicant is a minor, judged on what they have typed rather than
+ * on what the server last saw.
+ *
+ * It has to be the typed value: a student fills the birthday in on step one
+ * and reaches the guardian step two steps later, long before anything is
+ * re-fetched, and asking the server's copy would have a fifteen-year-old told
+ * the guardian section does not apply to them. `application.is_minor` is the
+ * authority on an application reopened later, which is why that is the
+ * fallback when the field is empty.
+ */
+function readIsMinor(dateOfBirth, application) {
+  if (!dateOfBirth) return application.is_minor !== false;
+  const birthday = new Date(`${dateOfBirth}T00:00:00`);
+  if (Number.isNaN(birthday.getTime())) return application.is_minor !== false;
+
+  const today = new Date();
+  let age = today.getFullYear() - birthday.getFullYear();
+  const hadBirthday =
+    today.getMonth() > birthday.getMonth() ||
+    (today.getMonth() === birthday.getMonth() &&
+      today.getDate() >= birthday.getDate());
+  if (!hadBirthday) age -= 1;
+  return age < AGE_OF_MAJORITY;
+}
+
+/**
+ * The seven-step application a student fills in before an admin reviews it.
+ *
+ * Laid out as the teacher and advisor applications are — the rail on the left
+ * says what the steps are and what happens after they are sent, the card on
+ * the right carries one step at a time — and it shares that rail
+ * (`teachers/onboarding/OnboardingSidebar`) with its own words rather than a
+ * second copy of the layout.
+ *
+ * Each step saves as it is left rather than everything at the end, and the
+ * step itself is saved with it — so closing the browser and signing in again
+ * resumes where they stopped.
+ */
+export default function StudentOnboardingWizard({ application, queryKey }) {
+  const queryClient = useQueryClient();
+  // Lazy initial state on purpose: the application query refetches whenever a
+  // document or a guardian is added, and re-deriving these from it would throw
+  // away whatever the applicant had typed on the step they are standing on.
+  const [activeIndex, setActiveIndex] = useState(() => stepIndexOf(application.step));
+  const [form, setForm] = useState(() => toForm(application));
+  const [errors, setErrors] = useState({});
+  const [pendingVideo, setPendingVideo] = useState(null);
+  const [removeVideo, setRemoveVideo] = useState(false);
+  // Continue sits at the bottom of a long step, so a refusal rendered at the
+  // top of the card is a refusal nobody sees. Every step change and every
+  // refused one brings the card back into view.
+  const cardRef = useRef(null);
+
+  const saveMutation = useMutation({
+    mutationFn: ({ multipart, ...payload }) =>
+      multipart
+        ? updateMyStudentApplicationVerification(payload)
+        : updateMyStudentApplication(payload),
+  });
+  const submitMutation = useMutation({ mutationFn: submitMyStudentApplication });
+
+  const isBusy = saveMutation.isPending || submitMutation.isPending;
+  const activeStep = ONBOARDING_STEPS[activeIndex];
+
+  const isMinor = readIsMinor(form.date_of_birth, application);
+
+  // The two list-backed steps save as they go, so what they are judged on is
+  // the server's own copy of the application rather than anything in `form`.
+  const evidence = useMemo(() => {
+    const guardians = application.guardians || [];
+    const documents = application.documents || [];
+    return {
+      guardianCount: guardians.length,
+      documentCount: documents.length,
+      qualifyingCount: documents.filter((entry) =>
+        QUALIFYING_DOCUMENT_TYPES.includes(entry.document_type),
+      ).length,
+    };
+  }, [application.guardians, application.documents]);
+
+  // A step-level refusal has no field to hang off, so it is cleared by the
+  // thing that caused it changing rather than by a keystroke — adding the
+  // missing guardian or document takes the message away immediately.
+  useEffect(() => {
+    setErrors((previous) => (previous.step ? { ...previous, step: undefined } : previous));
+  }, [evidence.guardianCount, evidence.documentCount, evidence.qualifyingCount]);
+
+  const updateField = (field, value) => {
+    setForm((previous) => ({ ...previous, [field]: value }));
+    setErrors((previous) => ({ ...previous, [field]: undefined }));
+  };
+
+  const handleVideoSelected = (file) => {
+    if (!file) return;
+    if (file.size > MAX_VIDEO_SIZE_MB * 1024 * 1024) {
+      setErrors((previous) => ({
+        ...previous,
+        verification_video: `That video is larger than ${MAX_VIDEO_SIZE_MB}MB. A short clip of you saying your code is all we need — try recording it again at a lower quality.`,
+      }));
+      return;
+    }
+    setErrors((previous) => ({ ...previous, verification_video: undefined }));
+    setPendingVideo(file);
+    setRemoveVideo(false);
+  };
+
+  const handleRemoveVideo = () => {
+    setPendingVideo(null);
+    setRemoveVideo(true);
+  };
+
+  /**
+   * Whether the step being left is finished.
+   *
+   * **Each step is judged where it is filled in, not at the end.** The
+   * server's `missing_requirements` is still the authority and the review
+   * step still prints it, but a list of ten things to go back and fix is a
+   * worse way to learn that a document is missing than being told on the step
+   * that asked for it — so these rules mirror
+   * `student_onboarding.services.missing_requirements` one for one.
+   */
+  const validateStep = () => {
+    const nextErrors = {};
+
+    if (activeStep.key === "PROFILE") {
+      if (!form.date_of_birth) {
+        nextErrors.date_of_birth = "Add your date of birth.";
+      } else {
+        const birthday = new Date(`${form.date_of_birth}T00:00:00`);
+        if (Number.isNaN(birthday.getTime())) {
+          nextErrors.date_of_birth = "That doesn't look like a date.";
+        } else if (birthday > new Date()) {
+          nextErrors.date_of_birth = "That date is in the future.";
+        }
+      }
+      if (form.about.trim().length < MIN_ABOUT_LENGTH) {
+        nextErrors.about = `Write at least ${MIN_ABOUT_LENGTH} characters.`;
+      }
+      if (!form.country.trim()) {
+        nextErrors.country = "Say which country you are in.";
+      }
+    }
+
+    if (activeStep.key === "EDUCATION") {
+      if (!form.school_type) {
+        nextErrors.school_type = "Say what kind of school you are at.";
+      }
+      // Asked of everybody who says they are at one, and of nobody who says
+      // they are not.
+      if (form.school_type !== NOT_IN_SCHOOL && !form.school_name.trim()) {
+        nextErrors.school_name = "Name the school you are at.";
+      }
+      if (!form.grade_level) {
+        nextErrors.grade_level = "Choose the grade or level you are at.";
+      }
+    }
+
+    if (activeStep.key === "GOALS") {
+      if (!form.interest_pathway) {
+        nextErrors.interest_pathway = "Choose what you are hoping to work on.";
+      }
+      if (form.goals.length === 0) {
+        nextErrors.goals = "Add at least one goal.";
+      }
+      if (form.personal_statement.trim().length < MIN_PERSONAL_STATEMENT_LENGTH) {
+        nextErrors.personal_statement = `Write at least ${MIN_PERSONAL_STATEMENT_LENGTH} characters.`;
+      }
+      if (!form.weekly_commitment) {
+        nextErrors.weekly_commitment = "Say roughly how much time you can give.";
+      }
+    }
+
+    // The only conditional step in any of the three applications: an adult
+    // applicant may add somebody and is never made to.
+    if (activeStep.key === "GUARDIAN" && isMinor) {
+      if (evidence.guardianCount === 0) {
+        nextErrors.step = `Add a parent or guardian before you continue — everyone under ${AGE_OF_MAJORITY} needs one on their application.`;
+      } else if (!form.guardian_consent_accepted) {
+        nextErrors.guardian_consent_accepted =
+          "Tick the box to confirm they've read this and agree.";
+      }
+    }
+
+    if (activeStep.key === "DOCUMENTS") {
+      if (evidence.qualifyingCount === 0) {
+        nextErrors.step =
+          evidence.documentCount > 0
+            ? "Add proof of enrollment or a transcript. What you have uploaded so far supports your application without standing in for either."
+            : "Upload proof of enrollment or a transcript before you continue. Either one is enough.";
+      }
+    }
+
+    if (activeStep.key === "VERIFICATION") {
+      const hasVideo =
+        Boolean(pendingVideo) ||
+        (Boolean(application.verification_video_url) && !removeVideo);
+      if (!hasVideo) {
+        nextErrors.verification_video =
+          "Record your video and choose it here before you continue.";
+      }
+      if (!form.identity_declaration_accepted) {
+        nextErrors.identity_declaration_accepted =
+          "Tick the box to confirm the video and documents are yours.";
+      }
+      if (!form.conduct_declaration_accepted) {
+        nextErrors.conduct_declaration_accepted =
+          "Read the commitments and tick to confirm you agree.";
+      }
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const buildPayload = (nextStepKey) => {
+    if (activeStep.key === "PROFILE") {
+      return {
+        step: nextStepKey,
+        date_of_birth: form.date_of_birth || null,
+        phone_number: form.phone_number.trim(),
+        city: form.city.trim(),
+        country: form.country.trim(),
+        about: form.about.trim(),
+      };
+    }
+    if (activeStep.key === "EDUCATION") {
+      return {
+        step: nextStepKey,
+        // Somebody who says they are not in school keeps no stale school name
+        // on their application — a reviewer reading one beside "Not in school
+        // right now" is reading a contradiction the applicant did not mean.
+        school_name:
+          form.school_type === NOT_IN_SCHOOL ? "" : form.school_name.trim(),
+        school_type: form.school_type,
+        grade_level: form.grade_level === "" ? null : Number(form.grade_level),
+        expected_graduation_year:
+          form.expected_graduation_year === ""
+            ? null
+            : Number(form.expected_graduation_year),
+        current_focus: form.current_focus.trim(),
+      };
+    }
+    if (activeStep.key === "GOALS") {
+      return {
+        step: nextStepKey,
+        interest_pathway: form.interest_pathway,
+        goals: form.goals,
+        personal_statement: form.personal_statement.trim(),
+        weekly_commitment: form.weekly_commitment,
+      };
+    }
+    if (activeStep.key === "GUARDIAN") {
+      // The guardians save themselves as they are added; only the consent and
+      // the resume point belong to the step.
+      return {
+        step: nextStepKey,
+        guardian_consent_accepted: form.guardian_consent_accepted,
+      };
+    }
+    if (activeStep.key === "VERIFICATION") {
+      return {
+        multipart: true,
+        file: pendingVideo,
+        remove: removeVideo,
+        fields: {
+          step: nextStepKey,
+          identity_declaration_accepted: form.identity_declaration_accepted,
+          conduct_declaration_accepted: form.conduct_declaration_accepted,
+        },
+      };
+    }
+    // The documents save themselves as they are added, so for that step there
+    // is only the resume point to record.
+    return { step: nextStepKey };
+  };
+
+  const scrollToCard = () => {
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
+  const goToStep = async (index) => {
+    if (index === activeIndex) return;
+
+    // Moving backwards never validates — a half-filled step the applicant is
+    // stepping away from is exactly what a draft is for.
+    if (index < activeIndex) {
+      setErrors({});
+      setActiveIndex(index);
+      scrollToCard();
+      return;
+    }
+    if (!validateStep()) {
+      scrollToCard();
+      return;
+    }
+
+    const nextStepKey = ONBOARDING_STEPS[index].key;
+    try {
+      await saveMutation.mutateAsync(buildPayload(nextStepKey));
+      await queryClient.invalidateQueries({ queryKey });
+      setPendingVideo(null);
+      setRemoveVideo(false);
+      setActiveIndex(index);
+      scrollToCard();
+    } catch (error) {
+      toastError(getApiErrorMessage(error, "Unable to save your application."));
+    }
+  };
+
+  const handleSubmit = async () => {
+    try {
+      await submitMutation.mutateAsync();
+      // Both queries, not just the application: submitting is what opens the
+      // portal, and the gate decides that from the *status* query. Refreshing
+      // only the application would leave the applicant looking at a read-only
+      // copy of what they just sent, with the portal one stale poll away.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: STUDENT_APPLICATION_QUERY_KEY }),
+        queryClient.invalidateQueries({ queryKey: STUDENT_ONBOARDING_STATUS_QUERY_KEY }),
+      ]);
+      toastSuccess("Your application is with the review team.");
+    } catch (error) {
+      toastError(getApiErrorMessage(error, "Unable to submit your application."));
+    }
+  };
+
+  const copy = STEP_COPY[activeStep.key];
+  const stepNumber = activeIndex + 1;
+  const progress = (stepNumber / ONBOARDING_STEPS.length) * 100;
+
+  return (
+    <div className="grid items-start gap-6 min-[60rem]:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+      <OnboardingSidebar
+        steps={ONBOARDING_STEPS}
+        activeIndex={activeIndex}
+        onStepSelect={goToStep}
+        disabled={isBusy}
+        eyebrow="STUDENT APPLICATION"
+        title="Apply to Cool Nerdz."
+        intro="Seven short steps. A real person reads every application and checks what you send before your courses open."
+        outro="An admin reads what you sent — your school, your documents, your video and your commitment. We'll email you the decision, and your courses open the moment you're approved."
+        icon={GraduationCap}
+      />
+
+      <div
+        ref={cardRef}
+        className="grid min-w-0 scroll-mt-6 gap-6 rounded-cn-p border border-cn-p-line bg-cn-p-card p-5 shadow-cn-p sm:p-8"
+      >
+        <div className="grid min-w-0 gap-2">
+          <span className="text-sm font-semibold text-cn-p-accent">
+            Step {stepNumber} of {ONBOARDING_STEPS.length}
+          </span>
+          <div
+            className="h-1.5 overflow-hidden rounded-full bg-cn-p-track"
+            role="progressbar"
+            aria-valuenow={stepNumber}
+            aria-valuemin={1}
+            aria-valuemax={ONBOARDING_STEPS.length}
+            aria-label="Application progress"
+          >
+            <i
+              className="block h-full rounded-full bg-cn-p-accent transition-[width] duration-[400ms] ease-cn-out"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="min-w-0">
+          <div className="mb-6">
+            <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink sm:text-2xl">
+              {copy.title}
+            </h2>
+            <p className="mt-1 text-sm font-light text-cn-p-ink-2">{copy.subtitle}</p>
+          </div>
+
+          {/* The refusal for a step whose requirement belongs to no single
+              field — a guardian, a qualifying document. */}
+          {errors.step && (
+            <div
+              role="alert"
+              className="mb-6 flex items-start gap-3 rounded-xl border border-cn-p-bad-bg bg-cn-p-bad-bg p-4"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-bad" />
+              <p className="text-sm leading-relaxed font-light text-cn-p-ink">
+                {errors.step}
+              </p>
+            </div>
+          )}
+
+          {activeStep.key === "PROFILE" && (
+            <StudentProfileStep
+              form={form}
+              errors={errors}
+              onChange={updateField}
+              disabled={isBusy}
+              isMinor={isMinor}
+            />
+          )}
+          {activeStep.key === "EDUCATION" && (
+            <StudentEducationStep
+              form={form}
+              errors={errors}
+              onChange={updateField}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "GOALS" && (
+            <StudentGoalsStep
+              form={form}
+              errors={errors}
+              onChange={updateField}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "GUARDIAN" && (
+            <StudentGuardianStep
+              guardians={application.guardians}
+              queryKey={queryKey}
+              disabled={isBusy}
+              isMinor={isMinor}
+              studentEmail={application.student?.email}
+              consentAccepted={form.guardian_consent_accepted}
+              consentError={errors.guardian_consent_accepted}
+              onConsentChange={(value) =>
+                updateField("guardian_consent_accepted", value)
+              }
+            />
+          )}
+          {activeStep.key === "DOCUMENTS" && (
+            <StudentDocumentsStep
+              documents={application.documents}
+              queryKey={queryKey}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "VERIFICATION" && (
+            <StudentVerificationStep
+              form={form}
+              errors={errors}
+              onChange={updateField}
+              onFileSelected={handleVideoSelected}
+              onRemoveFile={handleRemoveVideo}
+              uploadedVideoUrl={removeVideo ? null : application.verification_video_url}
+              uploadedVideoName={application.verification_video_name}
+              pendingFile={pendingVideo}
+              verificationCode={application.verification_code}
+              studentName={application.student?.name}
+              isMinor={isMinor}
+              disabled={isBusy}
+            />
+          )}
+          {activeStep.key === "REVIEW" && (
+            <StudentReviewSubmitStep
+              application={application}
+              onSubmit={handleSubmit}
+              isSubmitting={submitMutation.isPending}
+            />
+          )}
+        </div>
+
+        <div className="flex min-w-0 flex-col-reverse gap-3 border-t border-cn-p-line pt-6 sm:flex-row sm:justify-between">
+          <button
+            type="button"
+            onClick={() => goToStep(activeIndex - 1)}
+            disabled={activeIndex === 0 || isBusy}
+            className={`${SECONDARY_BUTTON_CLASS} inline-flex items-center justify-center gap-2`}
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </button>
+
+          {activeIndex < ONBOARDING_STEPS.length - 1 && (
+            <button
+              type="button"
+              onClick={() => goToStep(activeIndex + 1)}
+              disabled={isBusy}
+              className={PRIMARY_BUTTON_CLASS}
+            >
+              {saveMutation.isPending ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                <>
+                  Save and continue
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

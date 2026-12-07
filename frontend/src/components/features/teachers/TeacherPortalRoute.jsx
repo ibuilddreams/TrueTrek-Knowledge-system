@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import TeacherPortal from "@/components/features/teachers/TeacherPortal";
 import TeacherOnboardingGate from "@/components/features/teachers/onboarding/TeacherOnboardingGate";
+import AdvisorOnboardingGate from "@/components/features/teachers/advisor-onboarding/AdvisorOnboardingGate";
 import { useAuth } from "@/hooks/useAuth";
 import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES, getPortalRouteForRole } from "@/constants/routes";
@@ -58,21 +59,33 @@ export default function TeacherPortalRoute({ slug }) {
     return <Loader tone="portal" label="Redirecting..." />;
   }
 
-  // A teacher who signed themselves up completes an application here first;
-  // one an admin created falls straight through to the portal. The gate asks
-  // the server which this is rather than guessing — see
+  // Somebody who signed themselves up completes an application here first;
+  // somebody an admin created falls straight through to the portal. The gates
+  // ask the server which this is rather than guessing — see
   // components/features/teachers/onboarding/TeacherOnboardingGate.jsx.
   //
-  // Messages and Profile & settings are the two screens it doesn't stand in
-  // front of. Neither is a teaching surface — one is how a teacher still
-  // drafting an application reaches the admin reviewing it, the other is
+  // **Two gates, side by side, because there are two applications.** The
+  // public signup form offers Teacher and Advisor, and an advisor is a
+  // TEACHER-role account carrying `is_advisor`, so both land in this portal.
+  // An account holds at most one of the two applications and each gate falls
+  // straight through for an account that does not hold its own, so nesting
+  // them costs one small cached request and lets neither app know the other
+  // exists.
+  //
+  // Messages and Profile & settings are the two screens they don't stand in
+  // front of. Neither is a teaching or advising surface — one is how somebody
+  // still drafting an application reaches the admin reviewing it, the other is
   // their own account details — and both were reachable from the account menu
   // before they moved inside the portal. Every other slug still meets the
-  // gate, so following any other link from here lands back on the
+  // gates, so following any other link from here lands back on the
   // application.
+  const isGated = !UNGATED_SLUGS.has(resolvedSlug);
+
   return (
-    <TeacherOnboardingGate enabled={!UNGATED_SLUGS.has(resolvedSlug)}>
-      <TeacherPortal slug={isUnknownSlug ? DEFAULT_PORTAL_SLUG : resolvedSlug} />
-    </TeacherOnboardingGate>
+    <AdvisorOnboardingGate enabled={isGated}>
+      <TeacherOnboardingGate enabled={isGated}>
+        <TeacherPortal slug={isUnknownSlug ? DEFAULT_PORTAL_SLUG : resolvedSlug} />
+      </TeacherOnboardingGate>
+    </AdvisorOnboardingGate>
   );
 }

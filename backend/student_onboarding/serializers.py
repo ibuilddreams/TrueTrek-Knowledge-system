@@ -1,0 +1,631 @@
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework import serializers
+
+from courses.grades import grade_name
+
+from .models import StudentDocument, StudentGuardian, StudentOnboarding
+from .options import is_valid_grade, is_valid_interest
+from .services import (
+    MAX_ABOUT_LENGTH,
+    MAX_GOALS,
+    MAX_GOAL_LENGTH,
+    MAX_GRADUATION_YEARS_AHEAD,
+    MAX_PERSONAL_STATEMENT_LENGTH,
+    MIN_YEAR,
+    missing_requirements,
+    verification_video_url,
+)
+from .validators import validate_credential_document, validate_verification_video
+
+UserModel = get_user_model()
+
+#: Nobody applying here was born before this, and a date in the future is a
+#: typo rather than an applicant. Checked because `date_of_birth` is the field
+#: the guardian requirement turns on — a mistyped year is the one input error
+#: that could quietly waive it.
+MIN_BIRTH_YEAR = 1900
+
+
+def _absolute_url(file_field, request):
+    if not file_field:
+        return None
+    return request.build_absolute_uri(file_field.url) if request else file_field.url
+
+
+class StudentOnboardingUserSerializer(serializers.ModelSerializer):
+    """Who the application belongs to, and who reviewed it.
+
+    Named for this app rather than `OnboardingUserSerializer`, even though it
+    is field-for-field both siblings': drf-spectacular derives an OpenAPI
+    component name from the class name, so two serializers called the same
+    thing in two apps collide into one component and the generated schema
+    silently describes one of them wrongly.
+    """
+
+    class Meta:
+        model = UserModel
+        fields = ["id", "name", "email"]
+        read_only_fields = fields
+
+
+# --------------------------------------------------------------------------
+# Parents and guardians
+# --------------------------------------------------------------------------
+
+class StudentGuardianSerializer(serializers.ModelSerializer):
+    relationship_display = serializers.CharField(
+        source="get_relationship_display", read_only=True
+    )
+    display_name = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = StudentGuardian
+        fields = [
+            "id",
+            "full_name",
+            "display_name",
+            "relationship",
+            "relationship_display",
+            "email",
+            "phone_number",
+            "lives_with_student",
+            "is_primary",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class StudentGuardianWriteSerializer(serializers.ModelSerializer):
+    """Adding or editing one parent or guardian.
+
+    One rule here is what makes the entry evidence rather than a note: **the
+    email must not be the applicant's own**. A guardian's inbox is the only
+    thing on a student's application that the applicant does not control, so a
+    "parent" reachable at the applicant's own address is the one piece of this
+    flow that is trivially faked — and trivially caught. Caught here rather
+    than left to a reviewer's eye, because a queue read quickly is a queue
+    where two similar addresses look the same.
+
+    `validate` reads through to the instance throughout, since a PATCH may
+    send only `is_primary` and the rule still has to be judged on the whole
+    row.
+    """
+
+    class Meta:
+        model = StudentGuardian
+        fields = [
+            "full_name",
+            "relationship",
+            "email",
+            "phone_number",
+            "lives_with_student",
+            "is_primary",
+        ]
+        extra_kwargs = {
+            "phone_number": {"required": False, "allow_blank": True},
+            "lives_with_student": {"required": False},
+            "is_primary": {"required": False},
+        }
+
+    def _resolve(self, attrs, field):
+        value = attrs[field] if field in attrs else getattr(self.instance, field, "")
+        return (value or "").strip() if isinstance(value, (str, type(None))) else value
+
+    def validate(self, attrs):
+        onboarding = self.context.get("onboarding") or getattr(
+            self.instance, "onboarding", None
+        )
+        full_name = self._resolve(attrs, "full_name")
+        email = self._resolve(attrs, "email")
+
+        if not full_name:
+            raise serializers.ValidationError(
+                {"full_name": "Enter your parent or guardian's full name."}
+            )
+        if not email:
+            raise serializers.ValidationError(
+                {"email": "Enter an email address we can reach them on."}
+            )
+
+        if onboarding is not None:
+            if email.lower() == (onboarding.user.email or "").strip().lower():
+                raise serializers.ValidationError(
+                    {
+                        "email": (
+                            "That is your own email address. Your parent or "
+                            "guardian needs to give us theirs, so we can reach "
+                            "them rather than you."
+                        )
+                    }
+                )
+
+            # The same adult entered twice is a reviewer reading one person as
+            # two, and would send them every email about this application
+            # twice over.
+            siblings = onboarding.guardians.filter(email__iexact=email)
+            if self.instance is not None:
+                siblings = siblings.exclude(pk=self.instance.pk)
+            if siblings.exists():
+                raise serializers.ValidationError(
+                    "You have already added somebody at that email address."
+                )
+
+        attrs["full_name"] = full_name
+        attrs["email"] = email
+        if "phone_number" in attrs:
+            attrs["phone_number"] = self._resolve(attrs, "phone_number")
+        return attrs
+
+    def to_representation(self, instance):
+        return StudentGuardianSerializer(instance, context=self.context).data
+
+
+# --------------------------------------------------------------------------
+# Documents
+# --------------------------------------------------------------------------
+
+class StudentDocumentSerializer(serializers.ModelSerializer):
+    document_type_display = serializers.CharField(
+        source="get_document_type_display", read_only=True
+    )
+    document_url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudentDocument
+        fields = [
+            "id",
+            "document_type",
+            "document_type_display",
+            "title",
+            "institution",
+            "year_awarded",
+            "document_url",
+            "original_name",
+            "file_size",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_document_url(self, obj):
+        return _absolute_url(obj.document, self.context.get("request"))
+
+
+class StudentDocumentCreateSerializer(serializers.ModelSerializer):
+    document = serializers.FileField(validators=[validate_credential_document])
+
+    class Meta:
+        model = StudentDocument
+        fields = ["document_type", "title", "institution", "year_awarded", "document"]
+
+    def validate_title(self, value):
+        value = value.strip()
+        if not value:
+            raise serializers.ValidationError("Give this document a name.")
+        return value
+
+    def validate_year_awarded(self, value):
+        if value is None:
+            return value
+        latest = timezone.now().year + 1
+        if not MIN_YEAR <= value <= latest:
+            raise serializers.ValidationError(
+                f"Enter a year between {MIN_YEAR} and {latest}."
+            )
+        return value
+
+    def create(self, validated_data):
+        document = validated_data["document"]
+        return StudentDocument.objects.create(
+            original_name=document.name[:255],
+            file_size=document.size,
+            **validated_data,
+        )
+
+    def to_representation(self, instance):
+        return StudentDocumentSerializer(instance, context=self.context).data
+
+
+# --------------------------------------------------------------------------
+# The application
+# --------------------------------------------------------------------------
+
+class StudentOnboardingSerializer(serializers.ModelSerializer):
+    """The one read shape, used by the applicant's own screen and by the admin
+    review modal alike — following both siblings, where a single read
+    serializer backs both sides so the two can't drift."""
+
+    student = StudentOnboardingUserSerializer(source="user", read_only=True)
+    reviewed_by = StudentOnboardingUserSerializer(read_only=True)
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+    school_type_display = serializers.CharField(
+        source="get_school_type_display", read_only=True
+    )
+    weekly_commitment_display = serializers.CharField(
+        source="get_weekly_commitment_display", read_only=True
+    )
+    # The catalog's own label for the integer, so the reviewer's screen and the
+    # curriculum filter call the same grade the same thing.
+    grade_level_display = serializers.SerializerMethodField()
+    age = serializers.IntegerField(read_only=True)
+    # Serialized rather than left to the client to work out from a birthday:
+    # it is what decides whether the guardian section is required, and two
+    # answers to that question is one too many.
+    is_minor = serializers.BooleanField(read_only=True)
+    guardians = StudentGuardianSerializer(many=True, read_only=True)
+    documents = StudentDocumentSerializer(many=True, read_only=True)
+    has_qualifying_document = serializers.SerializerMethodField()
+    verification_video_url = serializers.SerializerMethodField()
+    missing_requirements = serializers.SerializerMethodField()
+    is_complete = serializers.SerializerMethodField()
+    can_edit = serializers.BooleanField(source="is_editable", read_only=True)
+    # Lives on the user, not the application, which is why it is sourced
+    # rather than a field. Read by the reviewer as one more fact about the
+    # address every message on this application is delivered to.
+    email_verified = serializers.BooleanField(source="user.is_verified", read_only=True)
+
+    class Meta:
+        model = StudentOnboarding
+        fields = [
+            "id",
+            "student",
+            "status",
+            "status_display",
+            "step",
+            "date_of_birth",
+            "age",
+            "is_minor",
+            "phone_number",
+            "city",
+            "country",
+            "about",
+            "school_name",
+            "school_type",
+            "school_type_display",
+            "grade_level",
+            "grade_level_display",
+            "expected_graduation_year",
+            "current_focus",
+            "interest_pathway",
+            "goals",
+            "personal_statement",
+            "weekly_commitment",
+            "weekly_commitment_display",
+            "guardians",
+            "guardian_consent_accepted",
+            "guardian_consent_accepted_at",
+            "documents",
+            "has_qualifying_document",
+            "verification_code",
+            "verification_video_url",
+            "verification_video_name",
+            "verification_video_size",
+            "identity_declaration_accepted",
+            "identity_declaration_accepted_at",
+            "conduct_declaration_accepted",
+            "conduct_declaration_accepted_at",
+            "email_verified",
+            "submitted_at",
+            "reviewed_at",
+            "reviewed_by",
+            "review_notes",
+            "can_edit",
+            "is_complete",
+            "missing_requirements",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_grade_level_display(self, obj):
+        return grade_name(obj.grade_level) if obj.grade_level is not None else None
+
+    def get_has_qualifying_document(self, obj):
+        # Read off the prefetched list rather than re-querying: the admin
+        # detail view prefetches `documents` and this is the same question
+        # `missing_requirements` answers with a filter.
+        return any(
+            document.document_type in StudentDocument.QUALIFYING_TYPES
+            for document in obj.documents.all()
+        )
+
+    def get_verification_video_url(self, obj):
+        return verification_video_url(obj, self.context.get("request"))
+
+    def get_missing_requirements(self, obj):
+        return missing_requirements(obj)
+
+    def get_is_complete(self, obj):
+        return not missing_requirements(obj)
+
+
+class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
+    """The applicant's own draft save. Every field is optional, because the
+    wizard saves one step at a time and a half-filled application is the
+    normal state right up until it is submitted."""
+
+    verification_video = serializers.FileField(
+        required=False, allow_null=True, validators=[validate_verification_video]
+    )
+    # Clearing an upload is a different intent from leaving it alone, and a
+    # multipart PATCH has no way to say "null" for a file — hence a flag.
+    remove_verification_video = serializers.BooleanField(required=False, write_only=True)
+    identity_declaration_accepted = serializers.BooleanField(required=False)
+    conduct_declaration_accepted = serializers.BooleanField(required=False)
+    guardian_consent_accepted = serializers.BooleanField(required=False)
+
+    class Meta:
+        model = StudentOnboarding
+        fields = [
+            "step",
+            "date_of_birth",
+            "phone_number",
+            "city",
+            "country",
+            "about",
+            "school_name",
+            "school_type",
+            "grade_level",
+            "expected_graduation_year",
+            "current_focus",
+            "interest_pathway",
+            "goals",
+            "personal_statement",
+            "weekly_commitment",
+            "guardian_consent_accepted",
+            "verification_video",
+            "remove_verification_video",
+            "identity_declaration_accepted",
+            "conduct_declaration_accepted",
+        ]
+        extra_kwargs = {
+            "date_of_birth": {"required": False, "allow_null": True},
+            "phone_number": {"required": False, "allow_blank": True},
+            "city": {"required": False, "allow_blank": True},
+            "country": {"required": False, "allow_blank": True},
+            "about": {"required": False, "allow_blank": True},
+            "school_name": {"required": False, "allow_blank": True},
+            "school_type": {"required": False, "allow_blank": True},
+            "grade_level": {"required": False, "allow_null": True},
+            "expected_graduation_year": {"required": False, "allow_null": True},
+            "current_focus": {"required": False, "allow_blank": True},
+            "interest_pathway": {"required": False, "allow_blank": True},
+            "personal_statement": {"required": False, "allow_blank": True},
+            "weekly_commitment": {"required": False, "allow_blank": True},
+        }
+
+    def validate_about(self, value):
+        return value.strip()[:MAX_ABOUT_LENGTH]
+
+    def validate_personal_statement(self, value):
+        return value.strip()[:MAX_PERSONAL_STATEMENT_LENGTH]
+
+    def validate_date_of_birth(self, value):
+        """The field the guardian requirement turns on, so a typo here is the
+        one input error that could waive it."""
+        if value is None:
+            return value
+        today = date.today()
+        if value > today:
+            raise serializers.ValidationError("That date is in the future.")
+        if value.year < MIN_BIRTH_YEAR:
+            raise serializers.ValidationError("Check the year you entered.")
+        return value
+
+    def validate_grade_level(self, value):
+        """Checked against the catalog's own grade axis — see `options.py` for
+        why this is not a `choices=` list on the model."""
+        if value is None:
+            return value
+        if not is_valid_grade(value):
+            raise serializers.ValidationError(
+                "Choose one of the grades or levels offered."
+            )
+        return value
+
+    def validate_interest_pathway(self, value):
+        """The pathway they are here for, checked against the live catalog.
+
+        Validated here rather than by model `choices` so renaming or
+        publishing a pathway does not demand a migration of this app. A blank
+        value is the draft's own normal state and is left alone.
+        """
+        value = value.strip()
+        if value and not is_valid_interest(value):
+            raise serializers.ValidationError(
+                "Choose one of the pathways offered, or say you are not sure yet."
+            )
+        return value
+
+    def validate_expected_graduation_year(self, value):
+        if value is None:
+            return value
+        latest = timezone.now().year + MAX_GRADUATION_YEARS_AHEAD
+        if not MIN_YEAR <= value <= latest:
+            raise serializers.ValidationError(
+                f"Enter a year between {MIN_YEAR} and {latest}."
+            )
+        return value
+
+    def validate_goals(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError("Goals must be a list.")
+
+        cleaned = []
+        seen = set()
+        for item in value:
+            if not isinstance(item, str):
+                raise serializers.ValidationError("Each goal must be text.")
+            goal = " ".join(item.split())[:MAX_GOAL_LENGTH]
+            if not goal or goal.lower() in seen:
+                continue
+            seen.add(goal.lower())
+            cleaned.append(goal)
+
+        if len(cleaned) > MAX_GOALS:
+            raise serializers.ValidationError(f"Add up to {MAX_GOALS} goals.")
+        return cleaned
+
+    def update(self, instance, validated_data):
+        remove_video = validated_data.pop("remove_verification_video", False)
+        new_video = validated_data.pop("verification_video", None)
+        declarations = {
+            field: validated_data.pop(field)
+            for field in (
+                "identity_declaration_accepted",
+                "conduct_declaration_accepted",
+                "guardian_consent_accepted",
+            )
+            if field in validated_data
+        }
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        if remove_video and instance.verification_video:
+            instance.verification_video.delete(save=False)
+            instance.verification_video = None
+            instance.verification_video_name = ""
+            instance.verification_video_size = None
+        if new_video is not None:
+            if instance.verification_video:
+                # One verification video per application — replacing it should
+                # not leave the old file orphaned in MEDIA_ROOT forever.
+                instance.verification_video.delete(save=False)
+            instance.verification_video = new_video
+            instance.verification_video_name = new_video.name[:255]
+            instance.verification_video_size = new_video.size
+
+        for field, accepted in declarations.items():
+            if accepted == getattr(instance, field):
+                # Stamped only when it actually changes, so re-saving the step
+                # doesn't keep moving the moment the applicant signed.
+                continue
+            setattr(instance, field, accepted)
+            setattr(instance, f"{field}_at", timezone.now() if accepted else None)
+
+        instance.save()
+        return instance
+
+    def to_representation(self, instance):
+        return StudentOnboardingSerializer(instance, context=self.context).data
+
+
+class StudentOnboardingReviewSerializer(serializers.ModelSerializer):
+    """The admin's decision. `review_notes` is what the applicant reads, so it
+    is required for every decision that asks something of them — and here the
+    reader may be a child."""
+
+    REVIEWABLE_STATUSES = [
+        StudentOnboarding.ApplicationStatus.UNDER_REVIEW,
+        StudentOnboarding.ApplicationStatus.CHANGES_REQUESTED,
+        StudentOnboarding.ApplicationStatus.APPROVED,
+        StudentOnboarding.ApplicationStatus.REJECTED,
+    ]
+
+    NOTES_REQUIRED_FOR = {
+        StudentOnboarding.ApplicationStatus.CHANGES_REQUESTED,
+        StudentOnboarding.ApplicationStatus.REJECTED,
+    }
+
+    status = serializers.ChoiceField(
+        choices=[(value, value.label) for value in REVIEWABLE_STATUSES]
+    )
+    review_notes = serializers.CharField(
+        required=False, allow_blank=True, max_length=4000
+    )
+
+    class Meta:
+        model = StudentOnboarding
+        fields = ["status", "review_notes"]
+
+    def validate(self, attrs):
+        instance = self.instance
+
+        if instance.status == StudentOnboarding.ApplicationStatus.DRAFT:
+            raise serializers.ValidationError(
+                "This application hasn't been submitted yet, so there is nothing to review."
+            )
+        if instance.status == StudentOnboarding.ApplicationStatus.APPROVED:
+            # Terminal on purpose, as approval is on both siblings: by now the
+            # student may have picked a pathway, paid for it and started
+            # courses, and un-approving here would shut a paying learner out
+            # of work they are part-way through. Withdrawing a student is
+            # suspending the account in Admin → Students.
+            raise serializers.ValidationError(
+                "This application has already been approved and can no longer be changed."
+            )
+
+        notes = (attrs.get("review_notes") or "").strip()
+        if attrs["status"] in self.NOTES_REQUIRED_FOR and not notes:
+            raise serializers.ValidationError(
+                {"review_notes": "Explain your decision — the applicant reads this note."}
+            )
+        attrs["review_notes"] = notes
+        return attrs
+
+    def to_representation(self, instance):
+        return StudentOnboardingSerializer(instance, context=self.context).data
+
+
+class AdminStudentOnboardingListSerializer(serializers.ModelSerializer):
+    """Flattened row for the admin queue table — the same shape decision both
+    siblings' list serializers made, because this backs a table and a table
+    reads columns, not nested objects.
+
+    The evidence flags are here rather than left to the modal because they are
+    what the queue is triaging on: an application with no video or no
+    qualifying document is one a reviewer can set aside without opening.
+    **`is_minor` is on the row**, and it is the entry neither sibling queue
+    has — it is what tells a reviewer at a glance whether the empty guardian
+    column is a gap or simply does not apply.
+    """
+
+    student_name = serializers.CharField(source="user.name", read_only=True)
+    student_email = serializers.EmailField(source="user.email", read_only=True)
+    status_display = serializers.CharField(source="get_status_display", read_only=True)
+    grade_level_display = serializers.SerializerMethodField()
+    age = serializers.IntegerField(read_only=True)
+    is_minor = serializers.BooleanField(read_only=True)
+    documents_count = serializers.IntegerField(read_only=True)
+    guardians_count = serializers.IntegerField(read_only=True)
+    has_verification_video = serializers.SerializerMethodField()
+    reviewed_by_name = serializers.CharField(
+        source="reviewed_by.name", read_only=True, default=None
+    )
+
+    class Meta:
+        model = StudentOnboarding
+        fields = [
+            "id",
+            "student_name",
+            "student_email",
+            "age",
+            "is_minor",
+            "school_name",
+            "grade_level",
+            "grade_level_display",
+            "interest_pathway",
+            "status",
+            "status_display",
+            "documents_count",
+            "guardians_count",
+            "has_verification_video",
+            "guardian_consent_accepted",
+            "identity_declaration_accepted",
+            "conduct_declaration_accepted",
+            "submitted_at",
+            "reviewed_at",
+            "reviewed_by_name",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_grade_level_display(self, obj):
+        return grade_name(obj.grade_level) if obj.grade_level is not None else None
+
+    def get_has_verification_video(self, obj):
+        return bool(obj.verification_video)

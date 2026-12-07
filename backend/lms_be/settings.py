@@ -73,6 +73,8 @@ INSTALLED_APPS = [
     'wargamer',
     'class_sessions',
     'teacher_onboarding',
+    'advisor_onboarding',
+    'student_onboarding',
     'products',
 ]
 

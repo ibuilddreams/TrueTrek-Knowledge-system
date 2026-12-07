@@ -36,6 +36,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { getAdminTeacherApplicationSummary } from "@/services/teacherOnboardingService";
+import { getAdminAdvisorApplicationSummary } from "@/services/advisorOnboardingService";
+import { getAdminStudentApplicationSummary } from "@/services/studentOnboardingService";
 import { useAdminEnrollments } from "@/hooks/admin/useAdminEnrollments";
 import { ROUTES } from "@/constants/routes";
 import AuthGateCard from "@/components/ui/AuthGateCard";
@@ -64,6 +66,8 @@ import TiersTab from "@/components/features/admin/tabs/TiersTab";
 import QuestionnaireTab from "@/components/features/admin/tabs/QuestionnaireTab";
 import TeacherRequestsTab from "@/components/features/admin/tabs/TeacherRequestsTab";
 import TeacherOnboardingTab from "@/components/features/admin/tabs/TeacherOnboardingTab";
+import AdvisorOnboardingTab from "@/components/features/admin/tabs/AdvisorOnboardingTab";
+import StudentOnboardingTab from "@/components/features/admin/tabs/StudentOnboardingTab";
 import StudentConcernsTab from "@/components/features/admin/tabs/StudentConcernsTab";
 import RewardsTab from "@/components/features/admin/tabs/RewardsTab";
 import RedemptionsTab from "@/components/features/admin/tabs/RedemptionsTab";
@@ -86,10 +90,12 @@ const TABS = [
   { id: "courses", label: "Courses", icon: BookOpen },
   { id: "enrollments", label: "Enrollments", icon: ClipboardList },
   { id: "students", label: "Students", icon: GraduationCap },
+  { id: "student-applications", label: "Student applications", icon: ClipboardList },
   { id: "testimonials", label: "Testimonials", icon: MessageSquareQuote },
   { id: "teachers", label: "Teachers", icon: Users },
   { id: "advisors", label: "Advisors", icon: MessageCircleQuestion },
   { id: "teacher-applications", label: "Teacher applications", icon: UserCheck },
+  { id: "advisor-applications", label: "Advisor applications", icon: Handshake },
   { id: "invitations", label: "Invitations", icon: UserPlus },
   { id: "teacher-requests", label: "Teacher requests", icon: FileWarning },
   { id: "student-concerns", label: "Student concerns", icon: ShieldAlert },
@@ -119,10 +125,12 @@ const TAB_COMPONENTS = {
   courses: CoursesTab,
   enrollments: EnrollmentsTab,
   students: StudentsTab,
+  "student-applications": StudentOnboardingTab,
   testimonials: TestimonialsTab,
   teachers: TeachersTab,
   advisors: AdvisorsTab,
   "teacher-applications": TeacherOnboardingTab,
+  "advisor-applications": AdvisorOnboardingTab,
   "teacher-requests": TeacherRequestsTab,
   "student-concerns": StudentConcernsTab,
   progress: ProgressTab,
@@ -166,14 +174,28 @@ function AdminDashboardContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const { loadEnrollments } = useAdminEnrollments();
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState(false);
 
-  // The design badges the applications queue with what is waiting on an admin.
-  // The same summary endpoint the queue itself reads, so opening that tab is
-  // served from cache rather than fetched twice.
+  // The design badges each applications queue with what is waiting on an
+  // admin. All three read the same summary endpoint their own queue reads, so
+  // opening any of those tabs is served from cache rather than fetched twice.
   const { data: applicationSummary } = useQuery({
     queryKey: ["teacher-onboarding", "admin", "summary"],
     queryFn: async () => (await getAdminTeacherApplicationSummary())?.data || {},
   });
   const awaitingApplications = applicationSummary?.AWAITING_REVIEW ?? 0;
+
+  const { data: advisorApplicationSummary } = useQuery({
+    queryKey: ["advisor-onboarding", "admin", "summary"],
+    queryFn: async () => (await getAdminAdvisorApplicationSummary())?.data || {},
+  });
+  const awaitingAdvisorApplications =
+    advisorApplicationSummary?.AWAITING_REVIEW ?? 0;
+
+  const { data: studentApplicationSummary } = useQuery({
+    queryKey: ["student-onboarding", "admin", "summary"],
+    queryFn: async () => (await getAdminStudentApplicationSummary())?.data || {},
+  });
+  const awaitingStudentApplications =
+    studentApplicationSummary?.AWAITING_REVIEW ?? 0;
 
   const activeTab = isValidPortalSlug(AUTH_ROLES.ADMIN, slug)
     ? slug
@@ -222,7 +244,11 @@ function AdminDashboardContent({ slug = DEFAULT_PORTAL_SLUG }) {
       activeSlug={activeTab}
       user={{ name: user?.name }}
       today={new Date()}
-      badges={{ teacherApplications: awaitingApplications || null }}
+      badges={{
+        studentApplications: awaitingStudentApplications || null,
+        teacherApplications: awaitingApplications || null,
+        advisorApplications: awaitingAdvisorApplications || null,
+      }}
     >
       <TabTransition activeKey={activeTab}>
         <ActiveTabComponent />

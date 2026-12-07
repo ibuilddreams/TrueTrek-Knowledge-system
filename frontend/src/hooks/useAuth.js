@@ -23,6 +23,7 @@ import {
   loginWithCredentials,
   loginWithGoogle,
   logout as logoutRequest,
+  markSessionAsAdvisor,
   signup as signupRequest,
 } from "@/services/authService";
 import { AUTH_ROLES } from "@/constants/auth";
@@ -153,6 +154,23 @@ export function useAuth() {
     [dispatch, user]
   );
 
+  /**
+   * Records that this account has become an advisor, in Redux and in the user
+   * cookie so a reload keeps it.
+   *
+   * `isAdvisor` is captured when the session is created, so a flag granted
+   * afterwards — approving an advisor application, or an admin ticking the box
+   * in Admin → Teachers — is invisible here until the next sign-in. Only ever
+   * called once the server has said the application is approved, and only ever
+   * turns it on; `markSessionAsAdvisor` is a no-op when there is nothing to
+   * change, so calling this twice costs nothing.
+   */
+  const grantAdvisorAccess = useCallback(() => {
+    if (!user || user.isAdvisor) return;
+    const updated = markSessionAsAdvisor();
+    if (updated) dispatch(setAuthUser(updated));
+  }, [dispatch, user]);
+
   return {
     ...auth,
     user,
@@ -172,5 +190,6 @@ export function useAuth() {
     logout,
     refreshSession,
     updateUserName,
+    grantAdvisorAccess,
   };
 }

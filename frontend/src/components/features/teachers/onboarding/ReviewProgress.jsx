@@ -14,6 +14,13 @@ import { APPLICATION_STATUS } from "@/constants/teacherOnboarding";
  *
  * The last stage is deliberately not called "Approved": printing the hoped-for
  * outcome as a step on the road to it is a promise nobody here can make.
+ *
+ * **Shared with the advisor application** (`../advisor-onboarding/`) **and the
+ * student one** (`features/portal/student-onboarding/`), which have the same
+ * six statuses and the same three stages. It is reused rather than copied
+ * because the statuses are the same strings — all three apps mirror each
+ * other's `ApplicationStatus` — and three renderings of "what is left"
+ * drifting apart would mean three answers to the same question.
  */
 const STAGES = [
   { key: "sent", label: "Sent", detail: "Your application reached us" },

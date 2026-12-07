@@ -66,12 +66,35 @@ def can_teach(user):
     Admins always can. A teacher can unless they hold an application that has
     not been approved — which is to say: having no application at all means an
     admin vouched for the account directly, so nothing is gated.
+
+    **An advisor applicant is checked here too**, and that is not a detail. An
+    advisor is a TEACHER-role account carrying `is_advisor`
+    (`advisor_onboarding.AdvisorOnboarding`), so somebody who signed up through
+    the public form as an advisor holds no *teacher* application and would
+    otherwise sail through this gate on the strength of holding nothing. Their
+    own application has not been read yet, and being vetted as an advisor is
+    not what authoring courses rests on in any case, so course creation stays
+    shut until it is decided.
+
+    An *approved* advisor is deliberately not refused: they then look exactly
+    like every advisor an admin appointed or `seeddata` created, all of whom
+    have always been able to author courses, and singling out the ones who
+    applied through the form would be two kinds of advisor with two sets of
+    rights.
     """
     if not (user and user.is_authenticated):
         return False
     if user.is_admin:
         return True
     if not user.is_teacher:
+        return False
+
+    # Imported here rather than at module scope: `advisor_onboarding` imports
+    # this app's validators and verification module, and importing it back at
+    # module load is a cycle waiting to happen.
+    from advisor_onboarding.services import has_unapproved_application
+
+    if has_unapproved_application(user):
         return False
 
     status = (
