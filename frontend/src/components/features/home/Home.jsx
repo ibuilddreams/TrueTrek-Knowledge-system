@@ -1252,7 +1252,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
           <CobaltSectionHead
             headingId="briefing-room-heading"
             heading="Step inside the briefing room."
-            lead="Sixteen minutes from the founder on how the academy works."
+            lead="The co-founder on how the academy works, chapter by chapter."
           />
 
           <BriefingRoom />

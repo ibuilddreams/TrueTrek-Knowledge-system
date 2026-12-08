@@ -1,40 +1,63 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import AdvisorAvatar from "@/components/ui/AdvisorAvatar";
+import { ADVISORY_COUNCIL } from "@/data/advisoryCouncil";
 
 // The design's briefing room (`.brief` in new-design.html): the founder's
 // video on the left over eight columns, the chapter list on the right over
 // four. The design file ships it as a still with a "video coming" note; here
-// the same furniture drives the real `/welcome.mp4` the page has always
-// played, so the play button, the chapter rail and the progress strip are
-// wired rather than decorative.
+// the same furniture drives the real file, so the play button, the chapter
+// rail and the progress strip are wired rather than decorative.
 //
-// Durations are the design's own and double as the segment strip's flex
-// weights (372s / 285s / 330s), so the three bars under the title are drawn
-// in proportion to the chapters they stand for.
+// Only chapter one has been filmed. A chapter without a `videoUrl` is listed
+// but not playable — the rail still says there are three parts, and dropping
+// the next file in is one line here (a `videoUrl`, its `seconds`, and a
+// poster frame beside it in `/public/videos/`). Everything that reads like a
+// fact — the per-chapter runtime, the "parts ready" chip, the segment widths
+// under the title — is derived from that table rather than written out, so a
+// chapter that does not exist is never advertised as if it did.
+//
+// `seconds` is the file's real runtime and is what the strip is weighted by
+// before playback begins; once the browser has the file's metadata the
+// player uses that instead, so the clock can never disagree with the video.
 const CHAPTERS = [
   {
     id: "ch-philosophy",
     title: "Orientation, mission and core philosophy",
-    duration: "06:12",
-    seconds: 372,
-    videoUrl: "/welcome.mp4",
+    videoUrl: "/videos/introduction-to-cool-nerdz.mp4",
+    poster: "/videos/introduction-to-cool-nerdz-poster.jpg",
+    seconds: 20,
   },
   {
     id: "ch-curriculum",
     title: "The 9-tier curriculum pathing guide",
-    duration: "04:45",
-    seconds: 285,
-    videoUrl: "/welcome.mp4",
+    videoUrl: null,
+    poster: null,
+    seconds: null,
   },
   {
     id: "ch-portal",
     title: "The portal and live drills walkthrough",
-    duration: "05:30",
-    seconds: 330,
-    videoUrl: "/welcome.mp4",
+    videoUrl: null,
+    poster: null,
+    seconds: null,
   },
 ];
+
+const READY_CHAPTERS = CHAPTERS.filter((chapter) => Boolean(chapter.videoUrl));
+
+// Who is speaking, read off the council roster rather than written out again
+// here, so the name, the role and the portrait under "Narrated by" cannot
+// drift from the one record every other surface renders him from. Looked up
+// by slug rather than through `getCouncilAdvisor`, which falls back to the
+// first advisor on the rail when it does not recognise an id — a different
+// man's face under this credit is worse than no face at all, which is why
+// the strip is dropped entirely if the record ever goes.
+const NARRATOR = ADVISORY_COUNCIL.find(
+  (advisor) => advisor.slug === "oumar-hill",
+);
 
 function formatTime(secs) {
   const safe = Number.isFinite(secs) ? Math.max(0, secs) : 0;
@@ -43,28 +66,88 @@ function formatTime(secs) {
   return `${String(mins).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
+// The chip over the chapter list. Once all three are filmed it reads like the
+// design's own "3 parts, 16 min"; until then it says plainly how many are
+// ready rather than quoting a runtime for footage that does not exist.
+function partsLabel() {
+  if (READY_CHAPTERS.length === CHAPTERS.length) {
+    const total = CHAPTERS.reduce((sum, chapter) => sum + chapter.seconds, 0);
+    return `${CHAPTERS.length} parts, ${Math.max(1, Math.round(total / 60))} min`;
+  }
+  return `${READY_CHAPTERS.length} of ${CHAPTERS.length} parts ready`;
+}
+
 export default function BriefingRoom() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(CHAPTERS[0].seconds ?? 0);
   const videoRef = useRef(null);
+  const wantsPlayRef = useRef(false);
+  const mountedRef = useRef(false);
 
   const active = CHAPTERS[activeIndex];
+  const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
 
-  const play = () => {
+  const play = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
-    video.play().catch(() => {});
-  };
+    const started = video.play();
+    // Safari rejects the promise when the gesture is lost; the chrome has to
+    // come back rather than sit there hidden over a paused frame.
+    if (started && typeof started.catch === "function") {
+      started.catch(() => setIsPlaying(false));
+    }
+  }, []);
+
+  const toggle = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) play();
+    else video.pause();
+  }, [play]);
+
+  // React swaps the `src` on the render after `activeIndex` changes, so the
+  // element has to be reloaded — and played — here rather than in the click
+  // handler, which still holds the previous chapter's video.
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    video.load();
+    if (wantsPlayRef.current) {
+      wantsPlayRef.current = false;
+      play();
+    }
+  }, [activeIndex, play]);
 
   const handleSelectChapter = (index) => {
+    const chapter = CHAPTERS[index];
+    if (!chapter.videoUrl) return;
+
+    if (index === activeIndex) {
+      const video = videoRef.current;
+      if (video) video.currentTime = 0;
+      setCurrentTime(0);
+      play();
+      return;
+    }
+
+    wantsPlayRef.current = true;
     setActiveIndex(index);
     setCurrentTime(0);
-    const video = videoRef.current;
-    if (!video) return;
-    video.currentTime = 0;
-    video.play().catch(() => {});
+    setDuration(chapter.seconds ?? 0);
   };
+
+  // The video carries its own burned-in captions and opens on a branded title
+  // card, both in the band this furniture sits over — so the badge, the
+  // scrims and the caption block fade out while it plays and come back on
+  // pause and on hover. Deliberately not `group-focus-within`: clicking the
+  // play button focuses it, which would hold the chrome open over the very
+  // frames it has to clear.
 
   return (
     <div
@@ -72,51 +155,110 @@ export default function BriefingRoom() {
       className="cn-reveal grid grid-cols-1 overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-1 lg:grid-cols-[minmax(0,8fr)_minmax(0,4fr)]"
     >
       {/* The video. `min-h-full` lets it run the full depth of the chapter
-          list beside it; below the breakpoint it falls back to 4/3, exactly
-          as the design's own media query does. */}
-      <div className="relative aspect-[4/3] min-h-full overflow-hidden bg-cn-ink lg:aspect-auto">
+          list beside it; below the breakpoint it falls back to the file's own
+          16/9, so nothing is cropped off the sides of a caption. */}
+      <div className="group relative aspect-video min-h-full overflow-hidden bg-cn-ink lg:aspect-auto">
         <video
           ref={videoRef}
-          src={active.videoUrl}
-          poster="/images/design/briefing-room.webp"
+          src={active.videoUrl ?? undefined}
+          poster={active.poster ?? undefined}
+          preload="metadata"
           playsInline
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
-          onEnded={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
+            setCurrentTime(duration);
+          }}
+          onLoadedMetadata={(event) => {
+            const loaded = event.currentTarget.duration;
+            if (Number.isFinite(loaded) && loaded > 0) setDuration(loaded);
+          }}
           onTimeUpdate={(event) =>
             setCurrentTime(event.currentTarget.currentTime)
           }
-          onClick={() => {
-            const video = videoRef.current;
-            if (!video) return;
-            if (video.paused) play();
-            else video.pause();
-          }}
+          onClick={toggle}
           className="h-full w-full cursor-pointer object-cover select-none"
         />
 
-        {/* The design's two scrims: a flat wash over the whole frame and a
-            masked band under the caption so white type stays legible. */}
         <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[rgba(10,16,40,0.28)]"
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[45%] bg-[rgba(10,16,40,0.55)] [mask-image:linear-gradient(180deg,transparent,#000_70%)] [-webkit-mask-image:linear-gradient(180deg,transparent,#000_70%)]"
-        />
+          aria-hidden={isPlaying ? "true" : undefined}
+          className={`pointer-events-none absolute inset-0 z-[2] transition-opacity duration-300 ease-cn-out ${
+            isPlaying ? "opacity-0 group-hover:opacity-100" : "opacity-100"
+          }`}
+        >
+          {/* The design's two scrims: a flat wash over the whole frame and a
+              masked band under the caption so white type stays legible. */}
+          <div className="absolute inset-0 bg-[rgba(10,16,40,0.28)]" />
+          <div className="absolute inset-x-0 bottom-0 h-[45%] bg-[rgba(10,16,40,0.55)] [mask-image:linear-gradient(180deg,transparent,#000_70%)] [-webkit-mask-image:linear-gradient(180deg,transparent,#000_70%)]" />
 
-        <span className="absolute top-6 left-6 z-[2] rounded-full border border-white/[0.22] bg-white/[0.14] px-3 py-[5px] text-cn-xs font-semibold text-white backdrop-blur-[8px]">
-          Founder briefing
-        </span>
+          <span className="absolute top-6 left-6 rounded-full border border-white/[0.22] bg-white/[0.14] px-3 py-[5px] text-cn-xs font-semibold text-white backdrop-blur-[8px]">
+            Founder briefing
+          </span>
 
-        {!isPlaying && (
-          <button
-            type="button"
-            aria-label="Play chapter"
-            onClick={play}
-            className="absolute top-1/2 left-1/2 z-[3] grid h-14 w-14 -translate-x-1/2 -translate-y-[70%] place-items-center rounded-full border-0 bg-white text-cn-accent transition-transform duration-200 ease-cn-out hover:scale-[1.06] active:scale-[0.97] sm:h-[72px] sm:w-[72px] sm:-translate-y-[60%]"
-          >
+          <div className="absolute right-6 bottom-6 left-6 grid gap-3 text-white sm:right-10 sm:left-10">
+            <div className="grid gap-1">
+              <span className="text-cn-sm text-cn-on-ink-2">
+                Chapter {activeIndex + 1} of {CHAPTERS.length}
+              </span>
+              <strong className="hidden text-cn-xl leading-[1.2] tracking-[-0.02em] sm:block">
+                {active.title}
+              </strong>
+            </div>
+            {/* One segment per chapter, the active one filling with the real
+                playhead rather than snapping between whole chapters. */}
+            <div aria-hidden="true" className="mt-2 flex gap-1">
+              {CHAPTERS.map((chapter, index) => (
+                <i
+                  key={chapter.id}
+                  className="h-1 flex-1 overflow-hidden rounded-[2px] bg-white/[0.28]"
+                >
+                  <i
+                    className="block h-full rounded-[2px] bg-white"
+                    style={{
+                      width:
+                        index < activeIndex
+                          ? "100%"
+                          : index === activeIndex
+                            ? `${progress * 100}%`
+                            : "0%",
+                    }}
+                  />
+                </i>
+              ))}
+            </div>
+            <div className="flex justify-between text-cn-xs text-cn-on-ink-2 tabular-nums">
+              <span>{formatTime(currentTime)}</span>
+              <span>{formatTime(duration)}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Kept in the DOM while it plays rather than unmounted, so there is
+            always a focusable control for pausing. */}
+        <button
+          type="button"
+          aria-label={isPlaying ? "Pause chapter" : "Play chapter"}
+          onClick={toggle}
+          className={`absolute top-1/2 left-1/2 z-[3] grid h-14 w-14 -translate-x-1/2 -translate-y-[70%] place-items-center rounded-full border-0 bg-white text-cn-accent transition duration-200 ease-cn-out hover:scale-[1.06] focus-visible:opacity-100 active:scale-[0.97] sm:h-[72px] sm:w-[72px] sm:-translate-y-[60%] ${
+            isPlaying ? "opacity-0 group-hover:opacity-100" : "opacity-100"
+          }`}
+        >
+          {isPlaying ? (
+            <svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M9 5v14M15 5v14" />
+            </svg>
+          ) : (
             <svg
               width="26"
               height="26"
@@ -131,34 +273,8 @@ export default function BriefingRoom() {
             >
               <path d="M7 4l13 8-13 8z" />
             </svg>
-          </button>
-        )}
-
-        <div className="absolute right-6 bottom-6 left-6 z-[2] grid gap-3 text-white sm:right-10 sm:left-10">
-          <div className="grid gap-1">
-            <span className="text-cn-sm text-cn-on-ink-2">
-              Chapter {activeIndex + 1} of {CHAPTERS.length}
-            </span>
-            <strong className="hidden text-cn-xl leading-[1.2] tracking-[-0.02em] sm:block">
-              {active.title}
-            </strong>
-          </div>
-          <div aria-hidden="true" className="mt-2 flex gap-1">
-            {CHAPTERS.map((chapter, index) => (
-              <i
-                key={chapter.id}
-                style={{ flex: chapter.seconds }}
-                className={`h-1 rounded-[2px] ${
-                  index <= activeIndex ? "bg-white" : "bg-white/[0.28]"
-                }`}
-              />
-            ))}
-          </div>
-          <div className="flex justify-between text-cn-xs text-cn-on-ink-2 tabular-nums">
-            <span>{formatTime(currentTime)}</span>
-            <span>{active.duration}</span>
-          </div>
-        </div>
+          )}
+        </button>
       </div>
 
       {/* The chapter list. */}
@@ -166,53 +282,71 @@ export default function BriefingRoom() {
         <div className="flex items-center justify-between border-b border-cn-rule px-6 py-4">
           <b className="text-cn-base">Chapters</b>
           <span className="rounded-full bg-cn-paper-3 px-2.5 py-[3px] text-cn-xs font-semibold text-cn-accent-3">
-            {CHAPTERS.length} parts, 16 min
+            {partsLabel()}
           </span>
         </div>
 
         <ol className="m-0 grid flex-1 list-none content-start gap-0.5 p-2">
           {CHAPTERS.map((chapter, index) => {
             const isCurrent = index === activeIndex;
+            const isReady = Boolean(chapter.videoUrl);
             return (
               <li key={chapter.id}>
                 <button
                   type="button"
+                  disabled={!isReady}
                   aria-current={isCurrent ? "true" : undefined}
                   onClick={() => handleSelectChapter(index)}
                   className={`group grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-4 rounded-cn border-0 p-4 text-left text-cn-ink transition-colors duration-200 ease-cn-out ${
                     isCurrent
                       ? "bg-cn-paper-2 shadow-[inset_3px_0_0_var(--color-cn-accent)]"
-                      : "bg-transparent hover:bg-cn-paper-2"
+                      : "bg-transparent"
+                  } ${
+                    isReady
+                      ? isCurrent
+                        ? ""
+                        : "hover:bg-cn-paper-2"
+                      : "cursor-not-allowed"
                   }`}
                 >
                   <span
                     className={`grid h-10 w-10 place-items-center rounded-full border text-cn-sm font-bold ${
                       isCurrent
                         ? "border-cn-accent bg-cn-accent text-white"
-                        : "border-cn-rule-strong bg-white text-cn-ink-2"
+                        : isReady
+                          ? "border-cn-rule-strong bg-white text-cn-ink-2"
+                          : "border-cn-rule bg-cn-paper-2 text-cn-muted"
                     }`}
                   >
                     <span
-                      className={isCurrent ? "hidden" : "group-hover:hidden"}
+                      className={
+                        isCurrent
+                          ? "hidden"
+                          : isReady
+                            ? "group-hover:hidden"
+                            : ""
+                      }
                     >
                       {index + 1}
                     </span>
-                    <svg
-                      width="14"
-                      height="14"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                      className={
-                        isCurrent ? "block" : "hidden group-hover:block"
-                      }
-                    >
-                      <path d="M7 4l13 8-13 8z" />
-                    </svg>
+                    {isReady && (
+                      <svg
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                        className={
+                          isCurrent ? "block" : "hidden group-hover:block"
+                        }
+                      >
+                        <path d="M7 4l13 8-13 8z" />
+                      </svg>
+                    )}
                   </span>
                   <span className="grid min-w-0 gap-0.5">
                     <span
@@ -222,32 +356,50 @@ export default function BriefingRoom() {
                     >
                       Chapter {index + 1}
                     </span>
-                    <span className="font-semibold leading-[1.35]">
+                    <span
+                      className={`font-semibold leading-[1.35] ${
+                        isReady ? "" : "text-cn-muted"
+                      }`}
+                    >
                       {chapter.title}
                     </span>
                   </span>
-                  <span className="text-cn-sm text-cn-muted tabular-nums">
-                    {chapter.duration}
-                  </span>
+                  {isReady ? (
+                    <span className="text-cn-sm text-cn-muted tabular-nums">
+                      {formatTime(
+                        isCurrent ? duration : (chapter.seconds ?? 0),
+                      )}
+                    </span>
+                  ) : (
+                    <span className="rounded-full bg-cn-paper-3 px-2.5 py-[3px] text-cn-xs font-semibold text-cn-muted">
+                      Soon
+                    </span>
+                  )}
                 </button>
               </li>
             );
           })}
         </ol>
 
-        <div className="flex items-center gap-3 border-t border-cn-rule px-6 py-4 text-cn-sm text-cn-ink-2">
-          <img
-            src="/images/design/founder.webp"
-            alt="Marcus Vance Sr."
-            className="h-10 w-10 shrink-0 rounded-full object-cover shadow-[0_0_0_2px_var(--color-cn-paper),0_0_0_3px_var(--color-cn-rule)]"
-          />
-          <span>
-            <small className="block text-cn-xs text-cn-muted">
-              Narrated by
-            </small>
-            <b className="text-cn-ink">Marcus Vance Sr.</b>, founder
-          </span>
-        </div>
+        {NARRATOR && (
+          <div className="flex items-center gap-3 border-t border-cn-rule px-6 py-4 text-cn-sm text-cn-ink-2">
+            {/* Every advisor portrait on the site goes through here, so a
+                seat whose photograph has not arrived falls back to an
+                initial rather than a broken frame or a stand-in face. */}
+            <AdvisorAvatar
+              name={NARRATOR.name}
+              src={NARRATOR.photo}
+              className="h-10 w-10 shrink-0 rounded-full object-cover shadow-[0_0_0_2px_var(--color-cn-paper),0_0_0_3px_var(--color-cn-rule)]"
+            />
+            <span>
+              <small className="block text-cn-xs text-cn-muted">
+                Narrated by
+              </small>
+              <b className="text-cn-ink">{NARRATOR.name}</b>,{" "}
+              {NARRATOR.role.toLowerCase()}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
