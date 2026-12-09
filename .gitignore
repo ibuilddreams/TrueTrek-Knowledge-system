@@ -9,7 +9,6 @@
 /client-requirements.md
 /prompt.txt
 /design.md
-
 # Backend (Django)
 backend/env/
 backend/venv/
@@ -36,8 +35,26 @@ frontend/npm-debug.log*
 frontend/yarn-debug.log*
 frontend/yarn-error.log*
 
+# Mobile (React Native / Expo)
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/ios/
+mobile/android/
+mobile/.env
+mobile/.env.local
+mobile/*.jks
+mobile/*.p8
+mobile/*.p12
+mobile/*.key
+mobile/*.mobileprovision
+
 # OS / editor
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+
+
+/mobile

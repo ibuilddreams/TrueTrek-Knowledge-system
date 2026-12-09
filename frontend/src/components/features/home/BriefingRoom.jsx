@@ -26,9 +26,9 @@ const CHAPTERS = [
   {
     id: "ch-philosophy",
     title: "Orientation, mission and core philosophy",
-    videoUrl: "/videos/introduction-to-cool-nerdz.mp4",
-    poster: "/videos/introduction-to-cool-nerdz-poster.jpg",
-    seconds: 20,
+    videoUrl: "/videos/cool-nerdz-branded.mp4",
+    poster: "/videos/cool-nerdz-branded-poster.jpg",
+    seconds: 51,
   },
   {
     id: "ch-curriculum",
@@ -59,6 +59,22 @@ const NARRATOR = ADVISORY_COUNCIL.find(
   (advisor) => advisor.slug === "oumar-hill",
 );
 
+// How far an arrow key steps the playhead. Five seconds is small enough to
+// land on a sentence in a 51-second briefing and large enough to be worth a
+// keypress.
+const SEEK_STEP_SECONDS = 5;
+
+// Only a *keyboard* focus should pin the chrome open. Clicking the seek bar
+// focuses it too, and holding the furniture over the video after a click is
+// exactly what the note above the markup avoids for the play button.
+function isKeyboardFocus(element) {
+  try {
+    return element.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
 function formatTime(secs) {
   const safe = Number.isFinite(secs) ? Math.max(0, secs) : 0;
   const mins = Math.floor(safe / 60);
@@ -82,12 +98,17 @@ export default function BriefingRoom() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(CHAPTERS[0].seconds ?? 0);
+  const [isScrubFocused, setIsScrubFocused] = useState(false);
   const videoRef = useRef(null);
   const wantsPlayRef = useRef(false);
   const mountedRef = useRef(false);
+  const scrubbingRef = useRef(false);
 
   const active = CHAPTERS[activeIndex];
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
+  // The chrome is up whenever the video is not playing, and stays up while a
+  // keyboard user is on the seek bar so the thing they are driving is visible.
+  const chromeVisible = !isPlaying || isScrubFocused;
 
   const play = useCallback(() => {
     const video = videoRef.current;
@@ -106,6 +127,95 @@ export default function BriefingRoom() {
     if (video.paused) play();
     else video.pause();
   }, [play]);
+
+  // Seeking. Every jump is clamped against the *element's* own duration
+  // rather than the `seconds` in the table above: that figure only weights
+  // the strip until metadata arrives, and a seek past the real end leaves the
+  // video parked on its last frame with `ended` never firing. Before metadata
+  // there is no duration to scale against, so a click is ignored rather than
+  // sending the playhead somewhere arbitrary.
+  const seekToSeconds = useCallback((seconds) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const total = video.duration;
+    if (!Number.isFinite(total) || total <= 0) return;
+    const next = Math.min(total, Math.max(0, seconds));
+    video.currentTime = next;
+    // Set alongside the element rather than waiting for `timeupdate`, which
+    // a paused video fires late enough to show as a lag under the cursor.
+    setCurrentTime(next);
+  }, []);
+
+  const seekToRatio = useCallback(
+    (ratio) => {
+      const video = videoRef.current;
+      if (!video) return;
+      seekToSeconds(ratio * video.duration);
+    },
+    [seekToSeconds],
+  );
+
+  // The bar's own box is what the ratio is measured against, so the padding
+  // that enlarges the hit area has to stay vertical — horizontal padding
+  // would offset every click by its width.
+  const ratioAt = (element, clientX) => {
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+  };
+
+  const handleScrubDown = (event) => {
+    if (event.button > 0) return;
+    scrubbingRef.current = true;
+    try {
+      // Capture keeps a drag alive once the pointer leaves the 4px rule,
+      // which it does immediately on any real drag.
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // An enhancement only: without it a drag that leaves the bar stops
+      // updating rather than failing the click that started it.
+    }
+    seekToRatio(ratioAt(event.currentTarget, event.clientX));
+  };
+
+  const handleScrubMove = (event) => {
+    if (!scrubbingRef.current) return;
+    seekToRatio(ratioAt(event.currentTarget, event.clientX));
+  };
+
+  const handleScrubUp = (event) => {
+    if (!scrubbingRef.current) return;
+    scrubbingRef.current = false;
+    const node = event.currentTarget;
+    if (node.hasPointerCapture?.(event.pointerId)) {
+      node.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleScrubKeyDown = (event) => {
+    const video = videoRef.current;
+    if (!video) return;
+    switch (event.key) {
+      case "ArrowRight":
+      case "ArrowUp":
+        seekToSeconds(video.currentTime + SEEK_STEP_SECONDS);
+        break;
+      case "ArrowLeft":
+      case "ArrowDown":
+        seekToSeconds(video.currentTime - SEEK_STEP_SECONDS);
+        break;
+      case "Home":
+        seekToSeconds(0);
+        break;
+      case "End":
+        seekToRatio(1);
+        break;
+      default:
+        return;
+    }
+    // Only now, so an unhandled key still scrolls the page as it would.
+    event.preventDefault();
+  };
 
   // React swaps the `src` on the render after `activeIndex` changes, so the
   // element has to be reloaded — and played — here rather than in the click
@@ -182,9 +292,9 @@ export default function BriefingRoom() {
         />
 
         <div
-          aria-hidden={isPlaying ? "true" : undefined}
+          aria-hidden={chromeVisible ? undefined : "true"}
           className={`pointer-events-none absolute inset-0 z-[2] transition-opacity duration-300 ease-cn-out ${
-            isPlaying ? "opacity-0 group-hover:opacity-100" : "opacity-100"
+            chromeVisible ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
         >
           {/* The design's two scrims: a flat wash over the whole frame and a
@@ -206,26 +316,83 @@ export default function BriefingRoom() {
               </strong>
             </div>
             {/* One segment per chapter, the active one filling with the real
-                playhead rather than snapping between whole chapters. */}
-            <div aria-hidden="true" className="mt-2 flex gap-1">
-              {CHAPTERS.map((chapter, index) => (
-                <i
-                  key={chapter.id}
-                  className="h-1 flex-1 overflow-hidden rounded-[2px] bg-white/[0.28]"
-                >
-                  <i
-                    className="block h-full rounded-[2px] bg-white"
-                    style={{
-                      width:
-                        index < activeIndex
-                          ? "100%"
-                          : index === activeIndex
-                            ? `${progress * 100}%`
-                            : "0%",
-                    }}
-                  />
-                </i>
-              ))}
+                playhead rather than snapping between whole chapters — and the
+                active one is also the transport. It is a `slider` rather than
+                a row of decorative rules, so click anywhere on it to jump,
+                drag to scrub, and arrow/Home/End to step it from the
+                keyboard. The hit area is `py-2 -my-2`: 20px of target for a
+                4px rule, taken out of the layout again by the negative margin
+                so nothing moves. A segment whose chapter has not been filmed
+                stays decorative — there is no footage to seek into.
+
+                It accepts a pointer only while the chrome is actually on
+                screen. A transparent scrubber lying over a playing video
+                would swallow the click meant to pause it and send the
+                playhead somewhere nobody asked for. For the same reason it
+                leaves the tab order when the chrome goes: a focusable control
+                inside an `aria-hidden` region is a trap, and seeking a
+                playing video from the keyboard is a pause away. */}
+            <div className="mt-2 flex items-center gap-1">
+              {CHAPTERS.map((chapter, index) => {
+                const isCurrent = index === activeIndex;
+                const fill =
+                  index < activeIndex ? 1 : isCurrent ? progress : 0;
+                const rule = (
+                  <i className="block h-1 overflow-hidden rounded-[2px] bg-white/[0.28]">
+                    <i
+                      className="block h-full rounded-[2px] bg-white"
+                      style={{ width: `${fill * 100}%` }}
+                    />
+                  </i>
+                );
+
+                if (!isCurrent) {
+                  return (
+                    <div key={chapter.id} aria-hidden="true" className="flex-1">
+                      {rule}
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={chapter.id}
+                    role="slider"
+                    tabIndex={chromeVisible ? 0 : -1}
+                    aria-label={`Seek within chapter ${index + 1}, ${chapter.title}`}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.round(duration)}
+                    aria-valuenow={Math.round(Math.min(currentTime, duration))}
+                    aria-valuetext={`${formatTime(currentTime)} of ${formatTime(
+                      duration,
+                    )}`}
+                    onPointerDown={handleScrubDown}
+                    onPointerMove={handleScrubMove}
+                    onPointerUp={handleScrubUp}
+                    onPointerCancel={handleScrubUp}
+                    onKeyDown={handleScrubKeyDown}
+                    onFocus={(event) =>
+                      setIsScrubFocused(isKeyboardFocus(event.currentTarget))
+                    }
+                    onBlur={() => setIsScrubFocused(false)}
+                    className={`group/seek relative -my-2 flex-1 cursor-pointer touch-none py-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${
+                      chromeVisible
+                        ? "pointer-events-auto"
+                        : "pointer-events-none group-hover:pointer-events-auto"
+                    }`}
+                  >
+                    {rule}
+                    {/* The handle is the affordance: the design has no knob
+                        sitting on the rule, so it is drawn only while the
+                        pointer or the keyboard is actually on the bar. */}
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_3px_rgba(10,16,40,0.35)] transition-opacity duration-150 group-hover/seek:opacity-100 group-focus/seek:opacity-100"
+                      style={{ left: `${fill * 100}%` }}
+                    />
+                  </div>
+                );
+              })}
             </div>
             <div className="flex justify-between text-cn-xs text-cn-on-ink-2 tabular-nums">
               <span>{formatTime(currentTime)}</span>
@@ -241,7 +408,7 @@ export default function BriefingRoom() {
           aria-label={isPlaying ? "Pause chapter" : "Play chapter"}
           onClick={toggle}
           className={`absolute top-1/2 left-1/2 z-[3] grid h-14 w-14 -translate-x-1/2 -translate-y-[70%] place-items-center rounded-full border-0 bg-white text-cn-accent transition duration-200 ease-cn-out hover:scale-[1.06] focus-visible:opacity-100 active:scale-[0.97] sm:h-[72px] sm:w-[72px] sm:-translate-y-[60%] ${
-            isPlaying ? "opacity-0 group-hover:opacity-100" : "opacity-100"
+            chromeVisible ? "opacity-100" : "opacity-0 group-hover:opacity-100"
           }`}
         >
           {isPlaying ? (
