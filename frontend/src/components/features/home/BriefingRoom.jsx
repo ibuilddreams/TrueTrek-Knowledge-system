@@ -11,13 +11,14 @@ import { ADVISORY_COUNCIL } from "@/data/advisoryCouncil";
 // the same furniture drives the real file, so the play button, the chapter
 // rail and the progress strip are wired rather than decorative.
 //
-// Only chapter one has been filmed. A chapter without a `videoUrl` is listed
-// but not playable — the rail still says there are three parts, and dropping
-// the next file in is one line here (a `videoUrl`, its `seconds`, and a
-// poster frame beside it in `/public/videos/`). Everything that reads like a
-// fact — the per-chapter runtime, the "parts ready" chip, the segment widths
-// under the title — is derived from that table rather than written out, so a
-// chapter that does not exist is never advertised as if it did.
+// Chapters one and two have been filmed; the third has not. A chapter
+// without a `videoUrl` is listed but not playable — the rail still says
+// there are three parts, and dropping the next file in is one line here (a
+// `videoUrl`, its `seconds`, and a poster frame beside it in
+// `/public/videos/`). Everything that reads like a fact — the per-chapter
+// runtime, the "parts ready" chip, the segment widths under the title — is
+// derived from that table rather than written out, so a chapter that does
+// not exist is never advertised as if it did.
 //
 // `seconds` is the file's real runtime and is what the strip is weighted by
 // before playback begins; once the browser has the file's metadata the
@@ -33,9 +34,9 @@ const CHAPTERS = [
   {
     id: "ch-curriculum",
     title: "The 9-tier curriculum pathing guide",
-    videoUrl: null,
-    poster: null,
-    seconds: null,
+    videoUrl: "/videos/cool-nerdz-branded.mp4",
+    poster: "/videos/cool-nerdz-branded-poster.jpg",
+    seconds: 51,
   },
   {
     id: "ch-portal",
@@ -103,6 +104,10 @@ export default function BriefingRoom() {
   const wantsPlayRef = useRef(false);
   const mountedRef = useRef(false);
   const scrubbingRef = useRef(false);
+  // Where a click landed inside a chapter that is still loading. A ratio
+  // rather than a time, because the figure it has to be scaled against is
+  // the one thing not known yet.
+  const pendingSeekRatioRef = useRef(null);
 
   const active = CHAPTERS[activeIndex];
   const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
@@ -150,9 +155,65 @@ export default function BriefingRoom() {
     (ratio) => {
       const video = videoRef.current;
       if (!video) return;
-      seekToSeconds(ratio * video.duration);
+      const clamped = Math.min(1, Math.max(0, ratio));
+      const total = video.duration;
+      if (!Number.isFinite(total) || total <= 0) {
+        // A chapter swapped in a moment ago has no duration yet. Park the
+        // ratio instead of dropping it — `applyPendingSeek` lands it as soon
+        // as the file reports one — and move the readout against the table's
+        // own figure so the strip follows the pointer meanwhile.
+        pendingSeekRatioRef.current = clamped;
+        setCurrentTime(clamped * duration);
+        return;
+      }
+      seekToSeconds(clamped * total);
     },
-    [seekToSeconds],
+    [duration, seekToSeconds],
+  );
+
+  // The deferred half of a cross-chapter jump. Reached from `loadedmetadata`
+  // and from `durationchange`, whichever reports the runtime first, and
+  // consumed once so a later reload cannot drag the playhead back.
+  const applyPendingSeek = useCallback((video) => {
+    const pending = pendingSeekRatioRef.current;
+    if (pending == null) return;
+    const total = video.duration;
+    if (!Number.isFinite(total) || total <= 0) return;
+    pendingSeekRatioRef.current = null;
+    const next = Math.min(total, Math.max(0, pending * total));
+    video.currentTime = next;
+    setCurrentTime(next);
+  }, []);
+
+  // Moving the playhead to a point inside *any* filmed chapter. This is what
+  // a click on one of the three segments means, and what a chapter button on
+  // the rail asks for with a ratio of 0. Inside the chapter already mounted
+  // it is an ordinary seek; into another one the element's `src` has to be
+  // swapped and reloaded first, so the position is parked in the ref above
+  // and applied when that file reports its duration. The chapter is switched
+  // whether or not anything is playing, so a click into part two from a
+  // paused part one lands on the frame it asked for.
+  const goToChapter = useCallback(
+    (index, { ratio = 0, autoPlay = false } = {}) => {
+      const chapter = CHAPTERS[index];
+      if (!chapter.videoUrl) return;
+
+      if (index === activeIndex) {
+        seekToRatio(ratio);
+        if (autoPlay) play();
+        return;
+      }
+
+      pendingSeekRatioRef.current = ratio;
+      wantsPlayRef.current = autoPlay;
+      setActiveIndex(index);
+      // Both move to the new chapter now rather than when its metadata
+      // lands, so the segment under the pointer fills on the click;
+      // `onLoadedMetadata` replaces them with the file's own figures.
+      setDuration(chapter.seconds ?? 0);
+      setCurrentTime(ratio * (chapter.seconds ?? 0));
+    },
+    [activeIndex, play, seekToRatio],
   );
 
   // The bar's own box is what the ratio is measured against, so the padding
@@ -164,8 +225,12 @@ export default function BriefingRoom() {
     return Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
   };
 
-  const handleScrubDown = (event) => {
+  // One handler for all three segments. The ratio is measured against the
+  // segment that was actually pressed, so a click two thirds of the way into
+  // part two means two thirds of part two — not of the chapter playing.
+  const handleScrubDown = (index) => (event) => {
     if (event.button > 0) return;
+    if (!CHAPTERS[index].videoUrl) return;
     scrubbingRef.current = true;
     try {
       // Capture keeps a drag alive once the pointer leaves the 4px rule,
@@ -175,11 +240,21 @@ export default function BriefingRoom() {
       // An enhancement only: without it a drag that leaves the bar stops
       // updating rather than failing the click that started it.
     }
-    seekToRatio(ratioAt(event.currentTarget, event.clientX));
+    goToChapter(index, {
+      ratio: ratioAt(event.currentTarget, event.clientX),
+      // A jump made while something is playing keeps playing; one made from
+      // a paused video parks on the frame asked for. Either way the click
+      // decides the position, never whether the video runs.
+      autoPlay: isPlaying,
+    });
   };
 
-  const handleScrubMove = (event) => {
+  const handleScrubMove = (index) => (event) => {
     if (!scrubbingRef.current) return;
+    // The press has already made this segment the active one, so a drag is
+    // an ordinary scrub within it. A move on any other segment is a stray
+    // event from a capture that has not been released yet.
+    if (index !== activeIndex) return;
     seekToRatio(ratioAt(event.currentTarget, event.clientX));
   };
 
@@ -192,7 +267,19 @@ export default function BriefingRoom() {
     }
   };
 
-  const handleScrubKeyDown = (event) => {
+  const handleScrubKeyDown = (index) => (event) => {
+    // There is no playhead inside a chapter that is not the one playing, so
+    // nothing for an arrow key to step. Enter and Space open it at the
+    // start, which is the one position a key press can be taken to mean.
+    if (index !== activeIndex) {
+      if (event.key !== "Enter" && event.key !== " " && event.key !== "Spacebar") {
+        return;
+      }
+      event.preventDefault();
+      goToChapter(index, { ratio: 0, autoPlay: true });
+      return;
+    }
+
     const video = videoRef.current;
     if (!video) return;
     switch (event.key) {
@@ -219,7 +306,11 @@ export default function BriefingRoom() {
 
   // React swaps the `src` on the render after `activeIndex` changes, so the
   // element has to be reloaded — and played — here rather than in the click
-  // handler, which still holds the previous chapter's video.
+  // handler, which still holds the previous chapter's video. The *seek* is
+  // deliberately not done here: there is no duration to scale a ratio
+  // against until metadata arrives. Playing is, because this effect still
+  // runs inside the click that caused it and Safari will not start a video
+  // from a callback that has lost the gesture.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -234,30 +325,20 @@ export default function BriefingRoom() {
     }
   }, [activeIndex, play]);
 
+  // A chapter button on the rail is the same jump the strip makes, fixed at
+  // the start of the chapter and always playing — that button is a play
+  // button, not a scrubber.
   const handleSelectChapter = (index) => {
-    const chapter = CHAPTERS[index];
-    if (!chapter.videoUrl) return;
-
-    if (index === activeIndex) {
-      const video = videoRef.current;
-      if (video) video.currentTime = 0;
-      setCurrentTime(0);
-      play();
-      return;
-    }
-
-    wantsPlayRef.current = true;
-    setActiveIndex(index);
-    setCurrentTime(0);
-    setDuration(chapter.seconds ?? 0);
+    goToChapter(index, { ratio: 0, autoPlay: true });
   };
 
-  // The video fades up from black and closes on a branded end card, and the
-  // furniture sits over the band that card's wordmark and strapline occupy —
-  // so the badge, the scrims and the caption block fade out while it plays
-  // and come back on pause and on hover. Deliberately not
-  // `group-focus-within`: clicking the play button focuses it, which would
-  // hold the chrome open over the very frames it has to clear.
+  // Both filmed chapters put type in the band this furniture sits over —
+  // chapter one fades up from black and closes on a branded end card, and
+  // chapter two opens and closes on full-frame title cards — so the badge,
+  // the scrims and the caption block fade out while it plays and come back
+  // on pause and on hover. Deliberately not `group-focus-within`: clicking
+  // the play button focuses it, which would hold the chrome open over the
+  // very frames it has to clear.
 
   return (
     <div
@@ -283,6 +364,15 @@ export default function BriefingRoom() {
           onLoadedMetadata={(event) => {
             const loaded = event.currentTarget.duration;
             if (Number.isFinite(loaded) && loaded > 0) setDuration(loaded);
+            applyPendingSeek(event.currentTarget);
+          }}
+          // Belt and braces for a file that reports its runtime late: both
+          // events do the same idempotent thing, and `applyPendingSeek`
+          // spends the parked ratio once.
+          onDurationChange={(event) => {
+            const loaded = event.currentTarget.duration;
+            if (Number.isFinite(loaded) && loaded > 0) setDuration(loaded);
+            applyPendingSeek(event.currentTarget);
           }}
           onTimeUpdate={(event) =>
             setCurrentTime(event.currentTarget.currentTime)
@@ -316,14 +406,16 @@ export default function BriefingRoom() {
               </strong>
             </div>
             {/* One segment per chapter, the active one filling with the real
-                playhead rather than snapping between whole chapters — and the
-                active one is also the transport. It is a `slider` rather than
-                a row of decorative rules, so click anywhere on it to jump,
-                drag to scrub, and arrow/Home/End to step it from the
-                keyboard. The hit area is `py-2 -my-2`: 20px of target for a
-                4px rule, taken out of the layout again by the negative margin
-                so nothing moves. A segment whose chapter has not been filmed
-                stays decorative — there is no footage to seek into.
+                playhead rather than snapping between whole chapters — and
+                every *filmed* segment is a transport, not only the one
+                playing. Click anywhere on part two while part one is running
+                and the player swaps chapter and lands at that point inside
+                it; drag to scrub; arrow/Home/End step the chapter playing
+                and Enter/Space open one that is not. The hit area is
+                `py-2 -my-2`: 20px of target for a 4px rule, taken out of the
+                layout again by the negative margin so nothing moves. A
+                segment whose chapter has not been filmed stays decorative —
+                there is no footage to seek into.
 
                 It accepts a pointer only while the chrome is actually on
                 screen. A transparent scrubber lying over a playing video
@@ -335,10 +427,17 @@ export default function BriefingRoom() {
             <div className="mt-2 flex items-center gap-1">
               {CHAPTERS.map((chapter, index) => {
                 const isCurrent = index === activeIndex;
+                const isReady = Boolean(chapter.videoUrl);
                 const fill =
                   index < activeIndex ? 1 : isCurrent ? progress : 0;
                 const rule = (
-                  <i className="block h-1 overflow-hidden rounded-[2px] bg-white/[0.28]">
+                  <i
+                    className={`block h-1 overflow-hidden rounded-[2px] bg-white/[0.28] transition-colors duration-150 ${
+                      isReady && !isCurrent
+                        ? "group-hover/seek:bg-white/[0.5]"
+                        : ""
+                    }`}
+                  >
                     <i
                       className="block h-full rounded-[2px] bg-white"
                       style={{ width: `${fill * 100}%` }}
@@ -346,7 +445,7 @@ export default function BriefingRoom() {
                   </i>
                 );
 
-                if (!isCurrent) {
+                if (!isReady) {
                   return (
                     <div key={chapter.id} aria-hidden="true" className="flex-1">
                       {rule}
@@ -357,20 +456,36 @@ export default function BriefingRoom() {
                 return (
                   <div
                     key={chapter.id}
-                    role="slider"
+                    // A slider only where there is a playhead to report. The
+                    // other filmed segments are jumps, and a `slider` with no
+                    // value of its own would be announced as one.
+                    role={isCurrent ? "slider" : "button"}
                     tabIndex={chromeVisible ? 0 : -1}
-                    aria-label={`Seek within chapter ${index + 1}, ${chapter.title}`}
-                    aria-valuemin={0}
-                    aria-valuemax={Math.round(duration)}
-                    aria-valuenow={Math.round(Math.min(currentTime, duration))}
-                    aria-valuetext={`${formatTime(currentTime)} of ${formatTime(
-                      duration,
+                    title={`Chapter ${index + 1} · ${formatTime(
+                      isCurrent ? duration : (chapter.seconds ?? 0),
                     )}`}
-                    onPointerDown={handleScrubDown}
-                    onPointerMove={handleScrubMove}
+                    aria-label={
+                      isCurrent
+                        ? `Seek within chapter ${index + 1}, ${chapter.title}`
+                        : `Play chapter ${index + 1}, ${chapter.title}`
+                    }
+                    aria-valuemin={isCurrent ? 0 : undefined}
+                    aria-valuemax={isCurrent ? Math.round(duration) : undefined}
+                    aria-valuenow={
+                      isCurrent
+                        ? Math.round(Math.min(currentTime, duration))
+                        : undefined
+                    }
+                    aria-valuetext={
+                      isCurrent
+                        ? `${formatTime(currentTime)} of ${formatTime(duration)}`
+                        : undefined
+                    }
+                    onPointerDown={handleScrubDown(index)}
+                    onPointerMove={handleScrubMove(index)}
                     onPointerUp={handleScrubUp}
                     onPointerCancel={handleScrubUp}
-                    onKeyDown={handleScrubKeyDown}
+                    onKeyDown={handleScrubKeyDown(index)}
                     onFocus={(event) =>
                       setIsScrubFocused(isKeyboardFocus(event.currentTarget))
                     }
@@ -384,12 +499,18 @@ export default function BriefingRoom() {
                     {rule}
                     {/* The handle is the affordance: the design has no knob
                         sitting on the rule, so it is drawn only while the
-                        pointer or the keyboard is actually on the bar. */}
-                    <span
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_3px_rgba(10,16,40,0.35)] transition-opacity duration-150 group-hover/seek:opacity-100 group-focus/seek:opacity-100"
-                      style={{ left: `${fill * 100}%` }}
-                    />
+                        pointer or the keyboard is actually on the bar — and
+                        only on the segment that has a playhead. A knob at the
+                        left edge of a part that is not playing would read as
+                        a position rather than an invitation; that segment
+                        brightens instead. */}
+                    {isCurrent && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white opacity-0 shadow-[0_0_0_3px_rgba(10,16,40,0.35)] transition-opacity duration-150 group-hover/seek:opacity-100 group-focus/seek:opacity-100"
+                        style={{ left: `${fill * 100}%` }}
+                      />
+                    )}
                   </div>
                 );
               })}
