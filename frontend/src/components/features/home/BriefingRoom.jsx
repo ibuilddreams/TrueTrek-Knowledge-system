@@ -26,9 +26,9 @@ const CHAPTERS = [
   {
     id: "ch-philosophy",
     title: "Orientation, mission and core philosophy",
-    videoUrl: "/videos/cool-nerdz-branded.mp4",
-    poster: "/videos/cool-nerdz-branded-poster.jpg",
-    seconds: 51,
+    videoUrl: "/videos/orientation.mp4",
+    poster: "/videos/orientation-poster.jpg",
+    seconds: 71,
   },
   {
     id: "ch-curriculum",
@@ -60,7 +60,7 @@ const NARRATOR = ADVISORY_COUNCIL.find(
 );
 
 // How far an arrow key steps the playhead. Five seconds is small enough to
-// land on a sentence in a 51-second briefing and large enough to be worth a
+// land on a sentence in a 71-second briefing and large enough to be worth a
 // keypress.
 const SEEK_STEP_SECONDS = 5;
 
@@ -252,12 +252,12 @@ export default function BriefingRoom() {
     setDuration(chapter.seconds ?? 0);
   };
 
-  // The video carries its own burned-in captions and opens on a branded title
-  // card, both in the band this furniture sits over — so the badge, the
-  // scrims and the caption block fade out while it plays and come back on
-  // pause and on hover. Deliberately not `group-focus-within`: clicking the
-  // play button focuses it, which would hold the chrome open over the very
-  // frames it has to clear.
+  // The video fades up from black and closes on a branded end card, and the
+  // furniture sits over the band that card's wordmark and strapline occupy —
+  // so the badge, the scrims and the caption block fade out while it plays
+  // and come back on pause and on hover. Deliberately not
+  // `group-focus-within`: clicking the play button focuses it, which would
+  // hold the chrome open over the very frames it has to clear.
 
   return (
     <div
