@@ -8,6 +8,10 @@ import {
   getBundleRules,
   getPublicPathwayById,
 } from "@/services/pathwaysService";
+import {
+  CHECKOUT_SECURITY_HEADING,
+  CHECKOUT_SECURITY_NOTE,
+} from "@/constants/checkout";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { formatCoursePrice } from "@/lib/store";
@@ -251,10 +255,17 @@ export default function PathwayCheckoutStep({ selectedPathwayIds, onBack, onComp
           </div>
         </div>
 
-        <p className="flex items-center gap-2 text-cn-sm text-cn-muted">
-          <Lock className="h-3.5 w-3.5 shrink-0" />
-          This is a demo checkout. Card details are never sent or stored.
-        </p>
+        <div className="flex items-start gap-3 rounded-cn border border-cn-rule bg-cn-paper-2 p-4">
+          <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-cn-accent" />
+          <div>
+            <p className="text-cn-sm font-semibold text-cn-ink">
+              {CHECKOUT_SECURITY_HEADING}
+            </p>
+            <p className="mt-1 text-cn-sm leading-relaxed text-cn-ink-2">
+              {CHECKOUT_SECURITY_NOTE}
+            </p>
+          </div>
+        </div>
 
         <div className="flex items-center gap-3">
           <button

@@ -22,6 +22,7 @@ import {
   SCHOOL_TYPE_OPTIONS,
   verificationScript,
 } from "@/constants/studentOnboarding";
+import { usStateName } from "@/data/usStates";
 import { formatDate, formatDateTime } from "@/lib/adminFormatters";
 import StudentDocumentRow from "./StudentDocumentRow";
 import StudentGuardianRow from "./StudentGuardianRow";
@@ -176,7 +177,13 @@ export default function StudentApplicationSummary({ application }) {
             {application.about || "—"}
           </Fact>
           <Fact label="Where they are">
-            {[application.city, application.country].filter(Boolean).join(", ") || "—"}
+            {[
+              application.city,
+              usStateName(application.state),
+              application.country,
+            ]
+              .filter(Boolean)
+              .join(", ") || "—"}
           </Fact>
           <Fact label="Their phone">{application.phone_number || "—"}</Fact>
         </dl>

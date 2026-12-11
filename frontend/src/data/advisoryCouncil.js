@@ -15,11 +15,15 @@
  * one. `prompts` are questions a *visitor* might ask about the topic, never
  * claims about the advisor, which is why they are phrased as questions.
  *
- * **The AI never speaks as one of them.** `DESK_PROMPT` answers as the Cool
- * Nerdz advisory desk and is told in as many words not to claim to be the
- * named advisor or to put words in their mouth — the named advisor is who
- * replies privately, by email, which is what the form under it collects an
- * address for. The old personas were written the opposite way ("You are
+ * **The AI never speaks as one of them, and the public homepage never names
+ * them.** `DESK_RULES` answers as the Cool Nerdz advisory desk and is told in
+ * as many words not to claim to be the advisor, not to put words in their
+ * mouth and not to name anybody on the council — the advisor for that area is
+ * who replies privately, by email, which is what the form under it collects an
+ * address for. The homepage identifies each seat by its `role` for the same
+ * reason (see `advisorRoleSubject`): a visitor is choosing the help they need,
+ * and a real person's name under a public form is a published claim about
+ * them that nothing on the page requires. The old personas were written the opposite way ("You are
  * Amanda Ross, Esq. ... keep your tone completely in-character"), which was
  * harmless while the five were fictional and is impersonation now that they
  * are not. Any edit that reintroduces a first-person "You are <advisor>"
@@ -44,7 +48,7 @@
  * medical or immigration advice, a real adult for anything that matters.
  */
 const DESK_RULES = `
-You are an AI assistant answering on the Cool Nerdz advisory desk. You are not the named advisor and you never claim to be. Do not write in their voice, do not sign off as them, do not say what they think or would say, and do not attribute any opinion, experience or credential to them. Refer to them in the third person if you refer to them at all. If you are asked whether you are a real person, say plainly that you are an AI and that the named advisor replies personally by email.
+You are an AI assistant answering on the Cool Nerdz advisory desk. You are not the advisor and you never claim to be. Do not write in their voice, do not sign off as them, do not say what they think or would say, and do not attribute any opinion, experience or credential to them. Never name the advisor or any other member of the council, even if the visitor names them or asks who they are: refer to the seat by its role ("the legal advisor", "the co-founder") and say that the advisor for this area replies privately by email. If you are asked whether you are a real person, say plainly that you are an AI and that the advisor for this area replies personally by email.
 
 Hard rules, which matter more than being helpful:
 - If the visitor mentions self-harm, suicide, abuse, being hurt or being afraid of someone, stop advising and tell them to speak to a trusted adult now — a parent or guardian, a teacher, a school counsellor — or their local emergency or crisis service. Do not counsel them through it yourself.
@@ -65,12 +69,16 @@ ${DESK_RULES}`;
 /**
  * The roster, in the order the directory lists it.
  *
- * `firstName` is what the submit button says ("Send to Antoine"): how that
- * advisor is actually addressed, which is the first word of the name for
- * everybody here bar one (an initial is not a name you greet somebody by).
+ * `firstName` is how that advisor is actually addressed — the first word of
+ * the name for everybody here bar one (an initial is not a name you greet
+ * somebody by). The homepage no longer prints it: that section identifies a
+ * seat by its `role` through `advisorRoleSubject` below, so the only names
+ * published there are none. It is kept because the inquiry is still filed
+ * against a person, and a surface that does name them (the student portal's
+ * picker) needs the form of address rather than the full entry.
  * `photo` is null where no confirmed photograph exists — `AdvisorAvatar` and
- * the homepage's figure both fall back to the advisor's initial, which is
- * honest, where a stand-in face would not be.
+ * the homepage's figure both fall back to an initial, which is honest, where
+ * a stand-in face would not be.
  */
 export const ADVISORY_COUNCIL = [
   {
@@ -95,7 +103,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "money, giving and long-term family stewardship",
-      "Oumar Hill, co-founder of Cool Nerdz, is the advisor for this area. This is financial education and never financial advice: name no product, platform or provider, quote no rate or figure as current, and route every real decision through a regulated professional in the family's own country, and through a guardian for anyone under 18. Focus on habits, structures and the questions a family should ask before money moves.",
+      "The advisor for this area is a co-founder of Cool Nerdz. This is financial education and never financial advice: name no product, platform or provider, quote no rate or figure as current, and route every real decision through a regulated professional in the family's own country, and through a guardian for anyone under 18. Focus on habits, structures and the questions a family should ask before money moves.",
     ),
   },
   {
@@ -115,7 +123,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "law and contracts",
-      "Antoine Wade is the advisor for this area.",
+      "The advisor for this area is the council's legal advisor.",
     ),
   },
   {
@@ -135,7 +143,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "real estate and investing",
-      "Shavaun Ross is the advisor for this area. This is financial education and never financial advice: name no product, platform or provider, quote no rate or figure as current, and route every real decision through a regulated professional in the visitor's own country, and through a guardian for anyone under 18.",
+      "The advisor for this area is the council's real estate and investing advisor. This is financial education and never financial advice: name no product, platform or provider, quote no rate or figure as current, and route every real decision through a regulated professional in the visitor's own country, and through a guardian for anyone under 18.",
     ),
   },
   {
@@ -155,7 +163,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "athletic development",
-      "MJ Reynolds is the advisor for this area. Give no training prescription, no nutritional plan and nothing about supplements; anything touching injury, pain or return to play is a clinical decision for a qualified professional.",
+      "The advisor for this area is the council's athletic development advisor. Give no training prescription, no nutritional plan and nothing about supplements; anything touching injury, pain or return to play is a clinical decision for a qualified professional.",
     ),
   },
   {
@@ -175,7 +183,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "personal development and mentorship",
-      "Rodney Pryor is the advisor for this area. Mentoring a young person goes through an organisation with its own safeguarding checks; say so rather than describing private arrangements between an adult and a child.",
+      "The advisor for this area is the council's development and mentorship advisor. Mentoring a young person goes through an organisation with its own safeguarding checks; say so rather than describing private arrangements between an adult and a child.",
     ),
   },
   {
@@ -195,7 +203,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "accounting and financial strategy",
-      "Ty Edmonds is the advisor for this area. This is financial education and never tax or financial advice: tax rules differ by country and by state and change, so route every specific to the visitor's own revenue authority and to a qualified professional, and to a guardian for anyone under 18.",
+      "The advisor for this area is the council's accounting and financial strategy advisor. This is financial education and never tax or financial advice: tax rules differ by country and by state and change, so route every specific to the visitor's own revenue authority and to a qualified professional, and to a guardian for anyone under 18.",
     ),
   },
   {
@@ -218,7 +226,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "marketing and social media",
-      "H. Mathew Lee Quay-Reyes is the advisor for this area. A minor's public account is a safeguarding question before it is a marketing one: privacy settings, stranger contact and how to report something come before anything about reach.",
+      "The advisor for this area is the council's marketing and social media advisor. A minor's public account is a safeguarding question before it is a marketing one: privacy settings, stranger contact and how to report something come before anything about reach.",
     ),
   },
   {
@@ -240,7 +248,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "school, teaching and learning",
-      "Kelly Leonard is the advisor for this area. Anything that sounds like a diagnosis belongs with the school and a qualified professional, never with you.",
+      "The advisor for this area is the council's teaching advisor. Anything that sounds like a diagnosis belongs with the school and a qualified professional, never with you.",
     ),
   },
   {
@@ -260,7 +268,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "life as a professional athlete, and the parents and coaches around a young one",
-      "Dwayne Moore is the advisor for this area.",
+      "The advisor for this area is a professional athlete who is also a parent and a coach.",
     ),
   },
   {
@@ -281,7 +289,7 @@ export const ADVISORY_COUNCIL = [
     ],
     systemPrompt: deskPrompt(
       "technology and engineering",
-      "Jeremee Williams is the advisor for this area. Be concrete about first steps and what somebody can actually build and show, and state no employer, salary or job-market figure as fact.",
+      "The advisor for this area is the council's technology and engineering advisor. Be concrete about first steps and what somebody can actually build and show, and state no employer, salary or job-market figure as fact.",
     ),
   },
   {
@@ -327,4 +335,25 @@ export const ADVISORY_TOPICS = ADVISORY_COUNCIL.filter(
 
 export function getCouncilAdvisor(id) {
   return ADVISORY_TOPICS.find((advisor) => advisor.id === id) || ADVISORY_TOPICS[0];
+}
+
+/**
+ * How a public surface refers to an advisor without naming them.
+ *
+ * The homepage's council section identifies each seat by its **role** rather
+ * than by the person filling it ("the legal advisor", "the co-founder"), so a
+ * visitor picks the area they need help with and nothing about a real person
+ * is published beside the form. `role` is the only part of an entry written
+ * to be read this way — `name` is still what the inquiry is filed against and
+ * what the advisor replies from, and it still appears in the student portal's
+ * picker, which lists people rather than topics.
+ *
+ * Returned lower-case with its article, because it is written into the middle
+ * of a sentence far more often than at the start; `capitalize` is for the two
+ * places it opens one.
+ */
+export function advisorRoleSubject(advisor, { capitalize = false } = {}) {
+  const role = String(advisor?.role || "advisor").trim();
+  const subject = `the ${role.charAt(0).toLowerCase()}${role.slice(1)}`;
+  return capitalize ? `T${subject.slice(1)}` : subject;
 }

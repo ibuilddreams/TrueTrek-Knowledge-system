@@ -363,6 +363,124 @@ class AudienceMappingTests(PathwayTestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertEqual([a.slug for a in self.pathway.audiences.all()], ["parents"])
 
+    def test_an_audience_page_leads_with_the_pathway_written_for_it(self):
+        """The whole point of `primary_audience`.
+
+        Both of these serve parents, and `Athlete Pathway` is the newer row, so
+        on the old `-created_at` ordering it led the Parents page — a parent
+        was shown the athlete bundle above the one addressed to them. The lead
+        sorts first whoever was created last.
+        """
+        self.second_pathway.audiences.add(self.parents)
+        self.pathway.primary_audience = self.parents
+        self.pathway.save(update_fields=["primary_audience"])
+        self.second_pathway.primary_audience = self.athletes
+        self.second_pathway.save(update_fields=["primary_audience"])
+
+        response = self.client.get(reverse("pathway-public-list"), {"audience": "parents"})
+        names = [row["name"] for row in response.data["data"]["results"]]
+        self.assertEqual(names, ["Parent Pathway", "Athlete Pathway"])
+
+        # ...and the same two rows lead the other way round on the card the
+        # other one was written for.
+        response = self.client.get(
+            reverse("pathway-public-list"), {"audience": "student-athletes"}
+        )
+        names = [row["name"] for row in response.data["data"]["results"]]
+        self.assertEqual(names[0], "Athlete Pathway")
+
+    def test_the_unfiltered_list_is_still_newest_first(self):
+        """No card is asking, so there is nothing to be written for."""
+        self.pathway.primary_audience = self.parents
+        self.pathway.save(update_fields=["primary_audience"])
+        response = self.client.get(reverse("pathway-public-list"))
+        names = [row["name"] for row in response.data["data"]["results"]]
+        self.assertEqual(names, ["Athlete Pathway", "Parent Pathway"])
+
+    def test_pathways_written_for_no_one_keep_their_order(self):
+        self.second_pathway.audiences.add(self.parents)
+        response = self.client.get(reverse("pathway-public-list"), {"audience": "parents"})
+        names = [row["name"] for row in response.data["data"]["results"]]
+        self.assertEqual(names, ["Athlete Pathway", "Parent Pathway"])
+
+    def test_public_list_exposes_the_lead_audience(self):
+        self.pathway.primary_audience = self.parents
+        self.pathway.save(update_fields=["primary_audience"])
+        response = self.client.get(reverse("pathway-public-list"))
+        rows = {row["name"]: row for row in response.data["data"]["results"]}
+        self.assertEqual(rows["Parent Pathway"]["primary_audience"]["slug"], "parents")
+        self.assertIsNone(rows["Athlete Pathway"]["primary_audience"])
+
+    def test_admin_can_set_and_clear_the_lead_audience(self):
+        self.client.force_authenticate(self.admin)
+        url = reverse("pathway-detail", args=[self.pathway.id])
+
+        response = self.client.patch(url, {"primary_audience_slug": "parents"}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.primary_audience, self.parents)
+
+        response = self.client.patch(url, {"primary_audience_slug": None}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertIsNone(self.pathway.primary_audience)
+
+    def test_a_pathway_cannot_lead_a_card_that_does_not_list_it(self):
+        """A lead nothing lists is a lead nothing reads."""
+        self.client.force_authenticate(self.admin)
+        response = self.client.patch(
+            reverse("pathway-detail", args=[self.pathway.id]),
+            {"primary_audience_slug": "coaches"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        # The envelope carries field errors in `data`, which is where the
+        # admin form reads them from.
+        self.assertIn("primary_audience_slug", response.data["data"])
+        self.pathway.refresh_from_db()
+        self.assertIsNone(self.pathway.primary_audience)
+
+    def test_dropping_the_audience_a_pathway_leads_is_refused(self):
+        """The other order of the same mistake, caught by reading through."""
+        self.client.force_authenticate(self.admin)
+        url = reverse("pathway-detail", args=[self.pathway.id])
+        self.client.patch(url, {"primary_audience_slug": "parents"}, format="json")
+
+        response = self.client.patch(url, {"audience_slugs": ["coaches"]}, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.primary_audience, self.parents)
+        self.assertEqual([a.slug for a in self.pathway.audiences.all()], ["parents"])
+
+    def test_the_lead_and_its_audience_can_move_together(self):
+        self.client.force_authenticate(self.admin)
+        url = reverse("pathway-detail", args=[self.pathway.id])
+        self.client.patch(url, {"primary_audience_slug": "parents"}, format="json")
+
+        response = self.client.patch(
+            url,
+            {"audience_slugs": ["coaches"], "primary_audience_slug": "coaches"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertEqual(self.pathway.primary_audience, self.coaches)
+
+    def test_a_multipart_form_clears_the_lead_with_an_empty_value(self):
+        """The form has no null to send, so "" is how it says "no card"."""
+        self.client.force_authenticate(self.admin)
+        url = reverse("pathway-detail", args=[self.pathway.id])
+        self.client.patch(url, {"primary_audience_slug": "parents"}, format="json")
+
+        response = self.client.patch(
+            url,
+            {"audience_slugs": ["parents"], "primary_audience_slug": ""},
+            format="multipart",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.pathway.refresh_from_db()
+        self.assertIsNone(self.pathway.primary_audience)
+
     def test_non_admin_cannot_change_audiences(self):
         self.client.force_authenticate(self.teacher)
         response = self.client.patch(

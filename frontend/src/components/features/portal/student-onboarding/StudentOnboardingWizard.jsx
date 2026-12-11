@@ -78,6 +78,7 @@ function toForm(application) {
     date_of_birth: application.date_of_birth || "",
     phone_number: application.phone_number || "",
     city: application.city || "",
+    state: application.state || "",
     country: application.country || "",
     about: application.about || "",
     school_name: application.school_name || "",
@@ -355,6 +356,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
         date_of_birth: form.date_of_birth || null,
         phone_number: form.phone_number.trim(),
         city: form.city.trim(),
+        state: form.state.trim(),
         country: form.country.trim(),
         about: form.about.trim(),
       };

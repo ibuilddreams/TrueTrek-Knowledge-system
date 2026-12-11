@@ -31,7 +31,11 @@ import MarkdownMiniRenderer from "@/components/ui/MarkdownMiniRenderer";
 import AdvisorAvatar, { advisorInitial } from "@/components/ui/AdvisorAvatar";
 import DateTimePicker from "@/components/ui/DateTimePicker";
 import { dateTimeInputValueToIso } from "@/lib/datetime";
-import { ADVISORY_TOPICS, getCouncilAdvisor } from "@/data/advisoryCouncil";
+import {
+  ADVISORY_TOPICS,
+  advisorRoleSubject,
+  getCouncilAdvisor,
+} from "@/data/advisoryCouncil";
 import { AUDIENCE_PROFILES } from "@/data/audiences";
 import { INDEX_FAQ_ITEMS } from "@/constants/faq";
 import { ROUTES } from "@/constants/routes";
@@ -192,7 +196,7 @@ function buildChatWelcome(advisorId) {
 
 You're talking to an **AI assistant**, not to an advisor. Topic: **${advisor.topic}**.
 
-**${advisor.name}** is the ${advisor.role.toLowerCase()} for this area and replies personally — ask here for something to go on in the meantime, or send a private question from the advisory council section below.
+**${advisorRoleSubject(advisor, { capitalize: true })}** reads and replies personally — ask here for something to go on in the meantime, or send a private question from the advisory council section below.
 
 What's going on?`,
   };
@@ -377,7 +381,9 @@ export default function Home() {
     if (!consultName.trim() || !consultEmail.trim()) {
       setConsultSent(false);
       setConsultError(
-        `Please add your name and email so ${getCouncilAdvisor(selectedConsultAdvisorId).firstName} can reply.`,
+        `Please add your name and email so ${advisorRoleSubject(
+          getCouncilAdvisor(selectedConsultAdvisorId),
+        )} can reply.`,
       );
       return;
     }
@@ -482,7 +488,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
         {
           id: "chk-err-" + Date.now(),
           sender: "advisor",
-          text: `### The desk is offline\n\nWe couldn't reach it just then — try sending again in a moment, or send ${advisor.name} a private question from the advisory council section of this page.`,
+          text: `### The desk is offline\n\nWe couldn't reach it just then — try sending again in a moment, or send ${advisorRoleSubject(advisor)} a private question from the advisory council section of this page.`,
         },
       ]);
     } finally {
@@ -1315,7 +1321,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       />
                       <span className="shrink-0">
                         <AdvisorAvatar
-                          name={option.name}
+                          name={option.role}
                           src={option.photo}
                           className="h-8 w-8 rounded-full object-cover text-cn-xs"
                         />
@@ -1336,27 +1342,30 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 {activeAdvisoryTopic.photo ? (
                   <img
                     src={activeAdvisoryTopic.photo}
-                    alt={activeAdvisoryTopic.name}
+                    alt={activeAdvisoryTopic.role}
                     className="h-full min-h-[420px] w-full object-cover object-[50%_22%]"
                   />
                 ) : (
                   /* The design's own empty-media treatment (`.ph` with no
-                     `.has`): the cobalt wash, with the advisor's initial where
-                     the face would be. */
+                     `.has`): the cobalt wash, with the initial of the role —
+                     not of the person — where the face would be. */
                   <span
                     aria-hidden="true"
                     className="grid h-full min-h-[420px] w-full place-items-center bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))] text-[clamp(5rem,12vw,9rem)] leading-none font-extrabold tracking-[-0.04em] text-white select-none"
                   >
-                    {advisorInitial(activeAdvisoryTopic.name)}
+                    {advisorInitial(activeAdvisoryTopic.role)}
                   </span>
                 )}
                 <figcaption className="absolute inset-x-0 bottom-0 grid gap-0.5 bg-[rgba(10,16,40,0.62)] px-6 pt-10 pb-6 text-white [mask-image:linear-gradient(180deg,transparent,#000_40%)] [-webkit-mask-image:linear-gradient(180deg,transparent,#000_40%)]">
+                  {/* The seat, not the person: this section identifies an
+                      advisor by the role they hold, so nothing about a real
+                      person is published beside a public form. The topic is
+                      on the chip in the card header, and `role` already says
+                      it in most seats ("Legal advisor" under "Legal"), so it
+                      is not repeated here. */}
                   <b className="text-cn-2xl leading-[1.1] tracking-[-0.03em]">
-                    {activeAdvisoryTopic.name}
-                  </b>
-                  <span className="text-cn-on-ink-2">
                     {activeAdvisoryTopic.role}
-                  </span>
+                  </b>
                   <em className="mt-2 text-cn-sm not-italic text-white">
                     Focus: {activeAdvisoryTopic.focus}
                   </em>
@@ -1368,7 +1377,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
             <div className="grid content-start rounded-cn-lg border border-cn-rule bg-white shadow-cn-1">
               <div className="flex items-center gap-3 border-b border-cn-rule px-4 py-4 text-cn-sm md:px-10">
                 <span className="text-cn-sm text-cn-muted">Advisor</span>
-                <b className="font-semibold">{activeAdvisoryTopic.name}</b>
+                <b className="font-semibold">{activeAdvisoryTopic.role}</b>
                 <span className="ml-auto rounded-full bg-cn-paper-3 px-2.5 py-[3px] text-cn-xs font-semibold text-cn-accent-3">
                   {activeAdvisoryTopic.topic}
                 </span>
@@ -1437,14 +1446,16 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                   <div className="grid gap-2">
                     <h3 className="text-cn-xl font-extrabold tracking-[-0.03em] text-cn-ink">
                       {consultSentKind === CONSULT_KINDS.MEETING
-                        ? `Your meeting request is with ${activeAdvisoryTopic.firstName}`
-                        : `Your question is with ${activeAdvisoryTopic.firstName}`}
+                        ? `Your meeting request is with ${advisorRoleSubject(activeAdvisoryTopic)}`
+                        : `Your question is with ${advisorRoleSubject(activeAdvisoryTopic)}`}
                     </h3>
                     <p className="mx-auto max-w-[46ch] leading-relaxed text-pretty text-cn-ink-2">
                       {consultSentKind === CONSULT_KINDS.MEETING ? (
                         <>
-                          {activeAdvisoryTopic.name} confirms the time with you
-                          at{" "}
+                          {advisorRoleSubject(activeAdvisoryTopic, {
+                            capitalize: true,
+                          })}{" "}
+                          confirms the time with you at{" "}
                           <b className="font-semibold text-cn-ink">
                             {consultSentTo}
                           </b>
@@ -1453,8 +1464,10 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                         </>
                       ) : (
                         <>
-                          {activeAdvisoryTopic.name} reads it themselves and
-                          replies to{" "}
+                          {advisorRoleSubject(activeAdvisoryTopic, {
+                            capitalize: true,
+                          })}{" "}
+                          reads it themselves and replies to{" "}
                           <b className="font-semibold text-cn-ink">
                             {consultSentTo}
                           </b>
@@ -1545,7 +1558,9 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                         onChange={setConsultMeetingAt}
                         min="today"
                         placeholder="Pick a date and time"
-                        hint={`${activeAdvisoryTopic.firstName} confirms the time with you by email — nothing is booked yet.`}
+                        hint={`${advisorRoleSubject(activeAdvisoryTopic, {
+                          capitalize: true,
+                        })} confirms the time with you by email — nothing is booked yet.`}
                       />
                     </div>
                   )}
@@ -1598,8 +1613,8 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       {isConsulting
                         ? "Sending..."
                         : consultKind === CONSULT_KINDS.MEETING
-                          ? `Request a meeting with ${activeAdvisoryTopic.firstName}`
-                          : `Send to ${activeAdvisoryTopic.firstName}`}
+                          ? "Send meeting request"
+                          : "Send your question"}
                       <ArrowRight className="w-[18px] h-[18px]" />
                     </button>
                   </div>
@@ -1610,8 +1625,8 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       className="h-[15px] w-[15px] shrink-0 text-cn-accent"
                     />
                     {consultKind === CONSULT_KINDS.MEETING
-                      ? `${activeAdvisoryTopic.firstName} confirms the time with you by email. No AI answers here.`
-                      : `${activeAdvisoryTopic.firstName} reads this and replies to you by email. No AI answers here.`}
+                      ? `${advisorRoleSubject(activeAdvisoryTopic, { capitalize: true })} confirms the time with you by email. No AI answers here.`
+                      : `${advisorRoleSubject(activeAdvisoryTopic, { capitalize: true })} reads this and replies to you by email. No AI answers here.`}
                   </p>
 
                   {/* Sending, or why it did not send. Never an answer —
@@ -1634,8 +1649,8 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                               {isConsultReplySlow
                                 ? "Still sending..."
                                 : consultKind === CONSULT_KINDS.MEETING
-                                  ? `Sending your request to ${activeAdvisoryTopic.firstName}...`
-                                  : `Sending your question to ${activeAdvisoryTopic.firstName}...`}
+                                  ? `Sending your request to ${advisorRoleSubject(activeAdvisoryTopic)}...`
+                                  : `Sending your question to ${advisorRoleSubject(activeAdvisoryTopic)}...`}
                             </p>
                           </div>
                         ) : (
@@ -1864,7 +1879,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                     id={`chat-strip-btn-${adv.id}`}
                     key={adv.id}
                     onClick={() => setSelectedChatAdvisorId(adv.id)}
-                    title={`${adv.topic} — ${adv.name}`}
+                    title={adv.topic}
                     className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-cn-sm border px-2 py-1 text-cn-xs font-semibold transition-colors duration-150 ${
                       selectedChatAdvisorId === adv.id
                         ? "border-cn-accent-soft/40 bg-cn-accent/25 text-white"
@@ -1872,7 +1887,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                     }`}
                   >
                     <AdvisorAvatar
-                      name={adv.name}
+                      name={adv.role}
                       src={adv.photo}
                       className="h-5 w-5 shrink-0 rounded-full object-cover text-[9px]"
                       fallbackClassName="bg-cn-accent/30 text-white"
@@ -1894,7 +1909,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                   >
                     {msg.sender === "advisor" && (
                       <AdvisorAvatar
-                        name={activeChatAdvisor?.name}
+                        name={activeChatAdvisor?.role}
                         src={activeChatAdvisor?.avatar}
                         className="mt-1 h-7 w-7 shrink-0 rounded-full border border-cn-ink-line object-cover text-[10px]"
                         fallbackClassName="bg-cn-ink text-white"
@@ -1922,7 +1937,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 {isChatLoading && (
                   <div className="flex gap-2.5 justify-start">
                     <AdvisorAvatar
-                      name={activeChatAdvisor?.name}
+                      name={activeChatAdvisor?.role}
                       src={activeChatAdvisor?.avatar}
                       className="h-7 w-7 shrink-0 animate-pulse rounded-full border border-cn-ink-line object-cover text-[10px]"
                       fallbackClassName="bg-cn-ink text-white"

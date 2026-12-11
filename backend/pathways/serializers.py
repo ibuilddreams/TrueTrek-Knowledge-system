@@ -193,6 +193,9 @@ class PathwayCourseSerializer(serializers.ModelSerializer):
 
 class PathwayListSerializer(serializers.ModelSerializer):
     audiences = AudienceSerializer(many=True, read_only=True)
+    # Which of those cards the bundle was written for -- the one the audience
+    # pages lead with. Null where it was written for no card in particular.
+    primary_audience = AudienceSerializer(read_only=True)
     course_count = serializers.SerializerMethodField()
     tiers = serializers.SerializerMethodField()
     pathway_tiers = serializers.SerializerMethodField()
@@ -211,6 +214,7 @@ class PathwayListSerializer(serializers.ModelSerializer):
             "tiers",
             "pathway_tiers",
             "audiences",
+            "primary_audience",
             "course_count",
             "created_at",
             "updated_at",
@@ -231,6 +235,7 @@ class PathwayListSerializer(serializers.ModelSerializer):
 
 class PathwayDetailSerializer(serializers.ModelSerializer):
     audiences = AudienceSerializer(many=True, read_only=True)
+    primary_audience = AudienceSerializer(read_only=True)
     courses = serializers.SerializerMethodField()
     tiers = serializers.SerializerMethodField()
     pathway_tiers = serializers.SerializerMethodField()
@@ -261,6 +266,7 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
             "tiers",
             "pathway_tiers",
             "audiences",
+            "primary_audience",
             "course_count",
             "courses",
             "is_custom",
@@ -302,6 +308,13 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
         source="audiences", slug_field="slug", queryset=Audience.objects.all(),
         many=True, required=False,
     )
+    # The card this bundle was written for, which is the one that leads with
+    # it. Nullable rather than required: a pathway built for several cards at
+    # once leads none of them, and says so by sending an empty value.
+    primary_audience_slug = serializers.SlugRelatedField(
+        source="primary_audience", slug_field="slug", queryset=Audience.objects.all(),
+        required=False, allow_null=True,
+    )
 
     class Meta:
         model = Pathway
@@ -321,6 +334,7 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
             "intro_video_url",
             "intro_video_file",
             "audience_slugs",
+            "primary_audience_slug",
         ]
         read_only_fields = ["id"]
 
@@ -352,6 +366,13 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
         # tolerance `CourseWriteSerializer.to_internal_value` has.
         if isinstance(data, dict) and data.get("intro_video_file") in ("", None):
             data.pop("intro_video_file", None)
+
+        # "Written for nobody in particular" is a real answer and a multipart
+        # body has no null to say it with, so the empty string is how the form
+        # spells it — read as the null the field accepts rather than as a slug
+        # no audience has. An absent key still means "leave it alone".
+        if isinstance(data, dict) and data.get("primary_audience_slug") == "":
+            data["primary_audience_slug"] = None
 
         for field in BULLET_LIST_FIELDS:
             value = data.get(field)
@@ -433,7 +454,51 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
         if url_sent or file_sent:
             attrs["intro_video_url"] = intro_video_url
             attrs["intro_video_file"] = intro_video_file or None
+
+        self._assert_lead_is_one_of_the_audiences(attrs)
         return attrs
+
+    def _assert_lead_is_one_of_the_audiences(self, attrs):
+        """A pathway may only lead a card that actually lists it.
+
+        `primary_audience` is read by the audience pages as "sort this one
+        first", so pointing it at a card the pathway is not filed under stores
+        a lead nothing can ever use. Refusing is better than silently clearing
+        it: the two ways to reach this state are an admin picking a lead and
+        then unticking that card, and one unticking the card and leaving the
+        lead behind, and in both the form can say which pair disagrees.
+
+        Both halves read through to the instance, because the usual edit is a
+        PATCH carrying only one of them.
+        """
+        lead_sent = "primary_audience" in attrs
+        audiences_sent = "audiences" in attrs
+        if not lead_sent and not audiences_sent:
+            return
+
+        lead = attrs["primary_audience"] if lead_sent else getattr(
+            self.instance, "primary_audience", None
+        )
+        if lead is None:
+            return
+
+        if audiences_sent:
+            audiences = attrs["audiences"]
+        elif self.instance:
+            audiences = list(self.instance.audiences.all())
+        else:
+            audiences = []
+
+        if lead.pk not in {audience.pk for audience in audiences}:
+            raise serializers.ValidationError(
+                {
+                    "primary_audience_slug": (
+                        f"{lead.name} is not one of this pathway's audiences, so "
+                        "its page would never list it. Add that audience, or "
+                        "clear the audience this pathway is written for."
+                    )
+                }
+            )
 
     def validate_name(self, value):
         queryset = Pathway.objects.filter(name__iexact=value, is_custom=False)

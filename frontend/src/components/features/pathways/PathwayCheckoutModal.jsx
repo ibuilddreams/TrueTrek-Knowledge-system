@@ -3,6 +3,10 @@
 import { useState } from "react";
 import { CreditCard, Lock, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import {
+  CHECKOUT_SECURITY_HEADING,
+  CHECKOUT_SECURITY_NOTE,
+} from "@/constants/checkout";
 import { formatCoursePrice } from "@/lib/store";
 import CloseButton from "@/components/ui/CloseButton";
 import { CN_BTN_PRIMARY } from "@/components/ui/cobaltStyles";
@@ -44,6 +48,10 @@ const TONES = {
     field:
       "w-full px-3.5 py-2.5 bg-porcelain border border-line focus:border-moss rounded-xl text-xs font-sans text-ink placeholder:text-muted focus:outline-none focus:bg-paper transition",
     note: "text-muted",
+    secureBox: "rounded-xl border border-line bg-porcelain/80",
+    secureIcon: "text-moss",
+    secureHeading: "font-sans text-[11px] font-semibold text-ink",
+    secureBody: "text-[11px] leading-relaxed text-muted",
     submit:
       "w-full flex items-center justify-center gap-2 bg-gold hover:brightness-95 text-ink font-sans text-xs font-semibold uppercase tracking-widest py-3.5 rounded-full shadow-md transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed",
   },
@@ -66,6 +74,10 @@ const TONES = {
     field:
       "w-full px-3.5 py-2.5 bg-cn-paper-2 border border-cn-rule focus:border-cn-accent rounded-cn-sm text-xs text-cn-ink placeholder:text-cn-muted focus:outline-none focus:bg-white transition-colors duration-150",
     note: "text-cn-muted",
+    secureBox: "rounded-cn border border-cn-rule bg-cn-paper-2",
+    secureIcon: "text-cn-accent",
+    secureHeading: "text-[13px] font-semibold text-cn-ink",
+    secureBody: "text-[13px] leading-relaxed text-cn-muted",
     submit: `${CN_BTN_PRIMARY} w-full`,
   },
 };
@@ -201,9 +213,19 @@ export default function PathwayCheckoutModal({
                   />
                 </div>
 
+                <div className={`flex items-start gap-2.5 p-3.5 ${styles.secureBox}`}>
+                  <Lock
+                    aria-hidden="true"
+                    className={`mt-0.5 w-4 h-4 shrink-0 ${styles.secureIcon}`}
+                  />
+                  <div>
+                    <p className={styles.secureHeading}>{CHECKOUT_SECURITY_HEADING}</p>
+                    <p className={`mt-1 ${styles.secureBody}`}>{CHECKOUT_SECURITY_NOTE}</p>
+                  </div>
+                </div>
+
                 <p className={`flex items-center gap-1.5 text-[10px] ${styles.note}`}>
-                  <Lock className="w-3 h-3 shrink-0" />
-                  This is a demo checkout. Card details are never sent or stored.
+                  This is a demo checkout — no real charge is made.
                 </p>
 
                 <button

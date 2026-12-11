@@ -6,9 +6,15 @@ import { useAuth } from "@/hooks/useAuth";
 import AdvisorSignInModal from "./AdvisorSignInModal";
 import AskAdvisorModal from "./AskAdvisorModal";
 
-// Entry point for the real "Ask an Advisor" live chat feature — distinct
-// from the "Talk to an advisor" sidebar link elsewhere on this page, which
-// goes to the unrelated Future Clients marketing intake form.
+// Entry point for the real "Contact Administrator" live chat feature —
+// distinct from the "Talk to an advisor" sidebar link elsewhere on this page,
+// which goes to the unrelated Future Clients marketing intake form.
+//
+// The label says administrator rather than advisor because that is who a
+// visitor on the FAQ page thinks they are writing to: the question is about
+// the programme rather than about their own coaching. The message still goes
+// through `messaging`'s advisor conversation underneath, which is the one
+// inbox a student's question has ever landed in.
 export default function ContactAdvisorEntry({ id, className, icon: Icon = MessageCircleQuestion }) {
   const { isAuthenticated, isStudent } = useAuth();
   const [isMounted, setIsMounted] = useState(false);
@@ -39,7 +45,7 @@ export default function ContactAdvisorEntry({ id, className, icon: Icon = Messag
   return (
     <>
       <button type="button" id={id} onClick={handleClick} className={className}>
-        Ask an Advisor
+        Contact Administrator
         <Icon className="w-4 h-4" />
       </button>
 

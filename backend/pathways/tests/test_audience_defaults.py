@@ -8,18 +8,30 @@ The mapping itself lives in `pathways/audience_defaults.py` (fresh `seeddata`
 runs) and is mirrored by migrations 0008/0009/0011 (databases that already have
 the rows) — change one and the other needs the same edit.
 
+Each list is also authored lead-first: its first slug is the card the pathway
+was written for, which is what `Pathway.primary_audience` holds and what the
+audience pages sort on. Migration 0015 carries that half for databases that
+already hold the rows.
+
 They also catch the easy mistake of adding a pathway to PATHWAY_DEFS and
 forgetting to file it under an audience, which would leave it unreachable from
 any audience page.
 """
 
 from collections import Counter
+from importlib import import_module
 
 from django.test import SimpleTestCase
 
 from courses.management.commands.seeddata import PATHWAY_DEFS
 
-from ..audience_defaults import DEFAULT_PATHWAY_AUDIENCES
+from ..audience_defaults import DEFAULT_PATHWAY_AUDIENCES, primary_audience_slug
+
+# Migration module names are not identifiers, so the backfill's own copy of the
+# mapping is reached by import_module rather than by `from ... import`.
+MIGRATED_PRIMARY_AUDIENCES = import_module(
+    "pathways.migrations.0015_pathway_primary_audience"
+).PRIMARY_AUDIENCES
 
 # The audience slugs seeded by migration 0008. Each is paired with hand-authored
 # copy and artwork in the frontend's `data/audiences.js`.
@@ -92,6 +104,30 @@ class AudienceDefaultsTests(SimpleTestCase):
         # to be exclusive to one audience", so at least one must prove it.
         shared = [name for name, slugs in DEFAULT_PATHWAY_AUDIENCES.items() if len(slugs) > 1]
         self.assertTrue(shared)
+
+    def test_every_pathway_is_written_for_one_of_its_own_audiences(self):
+        """`Pathway.primary_audience` is read off the front of each list.
+
+        It is what the audience pages sort on, and the server refuses a lead
+        the pathway is not filed under — so a list whose first slug is not in
+        the list is a pathway that would seed into a state the API rejects.
+        """
+        for name, slugs in DEFAULT_PATHWAY_AUDIENCES.items():
+            with self.subTest(pathway=name):
+                lead = primary_audience_slug(name)
+                self.assertIsNotNone(lead, f"{name} leads no audience card")
+                self.assertIn(lead, slugs)
+
+    def test_migration_backfill_matches_the_defaults(self):
+        """0015 fills existing databases; `seeddata` fills fresh ones.
+
+        Same mapping, two situations — and a migration must not import live app
+        code to share it, so this is what keeps the copy honest.
+        """
+        self.assertEqual(
+            MIGRATED_PRIMARY_AUDIENCES,
+            {name: primary_audience_slug(name) for name in DEFAULT_PATHWAY_AUDIENCES},
+        )
 
     def test_no_pathway_lists_the_same_audience_twice(self):
         for name, slugs in DEFAULT_PATHWAY_AUDIENCES.items():

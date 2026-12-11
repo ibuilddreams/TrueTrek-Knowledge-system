@@ -34,6 +34,34 @@ class Pathway(BaseModel):
     base_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     audiences = models.ManyToManyField(Audience, blank=True, related_name="pathways")
 
+    # Which of those audiences this pathway was *written for*, as opposed to
+    # the ones that can usefully read it. `audiences` answers "whose page lists
+    # this", which is deliberately generous -- a parent genuinely uses the
+    # recruiting curriculum and a coach the mental-toughness one -- but a
+    # generous list with no ranking inside it is what made every audience page
+    # lead with whichever pathway happened to be newest. A parent landing on
+    # the Parents page was shown the Cool Nerds bundle above The Parent
+    # Pathway, which is the one bundle addressed to them.
+    #
+    # So this is the lead, and `PublicPathwayListView` sorts on it whenever a
+    # page is asking for one audience's pathways: the bundle written for you
+    # first, then everything else that audience can use, in the order it
+    # already had. It is nullable because a pathway written for nobody in
+    # particular is a real thing (a bundle an admin builds for several cards at
+    # once), and SET_NULL for the reason `tiers.Pathway.tier` is -- removing an
+    # audience must not take its pathways with it.
+    #
+    # It must be one of `audiences`: a pathway written for a card that does not
+    # list it would never be led with, and `PathwayWriteSerializer` refuses
+    # that pairing rather than storing a value nothing reads.
+    primary_audience = models.ForeignKey(
+        Audience,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="primary_pathways",
+    )
+
     # Marketing copy for the public pathway page (/pathways/<slug>), mirroring
     # what Course exposes on the course page. All optional: a pathway created
     # before these existed still renders, just with fewer sections.

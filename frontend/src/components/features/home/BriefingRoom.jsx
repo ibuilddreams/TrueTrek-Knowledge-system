@@ -2,9 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import AdvisorAvatar from "@/components/ui/AdvisorAvatar";
-import { ADVISORY_COUNCIL } from "@/data/advisoryCouncil";
-
 // The design's briefing room (`.brief` in new-design.html): the founder's
 // video on the left over eight columns, the chapter list on the right over
 // four. The design file ships it as a still with a "video coming" note; here
@@ -48,16 +45,15 @@ const CHAPTERS = [
 ];
 
 const READY_CHAPTERS = CHAPTERS.filter((chapter) => Boolean(chapter.videoUrl));
+const PENDING_CHAPTERS = CHAPTERS.filter((chapter) => !chapter.videoUrl);
 
-// Who is speaking, read off the council roster rather than written out again
-// here, so the name, the role and the portrait under "Narrated by" cannot
-// drift from the one record every other surface renders him from. Looked up
-// by slug rather than through `getCouncilAdvisor`, which falls back to the
-// first advisor on the rail when it does not recognise an id — a different
-// man's face under this credit is worse than no face at all, which is why
-// the strip is dropped entirely if the record ever goes.
-const NARRATOR = ADVISORY_COUNCIL.find(
-  (advisor) => advisor.slug === "oumar-hill",
+// How much footage actually exists, summed off the same table the rail is
+// drawn from. Like the chip above it, this is derived rather than written
+// out: a runtime quoted for a chapter nobody has filmed is the one thing
+// this panel must never say.
+const FILMED_SECONDS = READY_CHAPTERS.reduce(
+  (sum, chapter) => sum + (chapter.seconds ?? 0),
+  0,
 );
 
 // How far an arrow key steps the playhead. Five seconds is small enough to
@@ -92,6 +88,20 @@ function partsLabel() {
     return `${CHAPTERS.length} parts, ${Math.max(1, Math.round(total / 60))} min`;
   }
   return `${READY_CHAPTERS.length} of ${CHAPTERS.length} parts ready`;
+}
+
+// The line under the runtime, for as long as a chapter is still unfilmed.
+// It names the chapters by their real position in the rail, so it cannot
+// promise a part that is already here or miss one that is not.
+function pendingLabel() {
+  const numbers = PENDING_CHAPTERS.map(
+    (chapter) => CHAPTERS.indexOf(chapter) + 1,
+  );
+  if (numbers.length === 1) {
+    return `Chapter ${numbers[0]} is still being filmed. It appears here as soon as it is ready.`;
+  }
+  const list = `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`;
+  return `Chapters ${list} are still being filmed. They appear here as soon as they are ready.`;
 }
 
 export default function BriefingRoom() {
@@ -574,7 +584,7 @@ export default function BriefingRoom() {
           </span>
         </div>
 
-        <ol className="m-0 grid flex-1 list-none content-start gap-0.5 p-2">
+        <ol className="m-0 grid flex-1 list-none content-start gap-1 p-2 lg:content-evenly">
           {CHAPTERS.map((chapter, index) => {
             const isCurrent = index === activeIndex;
             const isReady = Boolean(chapter.videoUrl);
@@ -669,25 +679,25 @@ export default function BriefingRoom() {
           })}
         </ol>
 
-        {NARRATOR && (
-          <div className="flex items-center gap-3 border-t border-cn-rule px-6 py-4 text-cn-sm text-cn-ink-2">
-            {/* Every advisor portrait on the site goes through here, so a
-                seat whose photograph has not arrived falls back to an
-                initial rather than a broken frame or a stand-in face. */}
-            <AdvisorAvatar
-              name={NARRATOR.name}
-              src={NARRATOR.photo}
-              className="h-10 w-10 shrink-0 rounded-full object-cover shadow-[0_0_0_2px_var(--color-cn-paper),0_0_0_3px_var(--color-cn-rule)]"
-            />
-            <span>
-              <small className="block text-cn-xs text-cn-muted">
-                Narrated by
-              </small>
-              <b className="text-cn-ink">{NARRATOR.name}</b>,{" "}
-              {NARRATOR.role.toLowerCase()}
-            </span>
+        {/* The foot of the rail. Nothing sits under the list any more, so
+            the column needs a bottom edge of its own — and the two things
+            worth putting there are both answers the chapter table already
+            holds: how much footage exists, and what is still to come. */}
+        <div className="mt-auto border-t border-cn-rule px-6 py-5">
+          <div className="flex items-baseline justify-between gap-4">
+            <small className="text-cn-xs font-semibold uppercase tracking-[0.08em] text-cn-muted">
+              Filmed so far
+            </small>
+            <b className="text-cn-base tabular-nums text-cn-ink">
+              {formatTime(FILMED_SECONDS)}
+            </b>
           </div>
-        )}
+          {PENDING_CHAPTERS.length > 0 && (
+            <p className="m-0 mt-2 text-cn-sm leading-[1.5] text-cn-ink-2">
+              {pendingLabel()}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

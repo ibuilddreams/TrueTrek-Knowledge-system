@@ -146,8 +146,8 @@ export default function GetStartedSteps() {
                   Need help?
                 </h3>
                 <p className="text-cn-sm text-cn-ink-2">
-                  Read the questions below, or ask an advisor and get a reply in
-                  your portal within one business day.
+                  Read the questions below, or send the team a question and get
+                  a reply in your portal within 24 hours.
                 </p>
                 {/* `ContactAdvisorEntry` renders nothing for a signed-in
                     teacher or admin — advisor contact is student-facing — so

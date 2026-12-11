@@ -30,7 +30,10 @@ from modules.models import Module
 from onboarding.models import OnboardingProgress
 from onboarding.models import Question as OnboardingQuestion
 from onboarding.models import QuestionOption, QuestionOptionPathwayWeight
-from pathways.audience_defaults import DEFAULT_PATHWAY_AUDIENCES
+from pathways.audience_defaults import (
+    DEFAULT_PATHWAY_AUDIENCES,
+    primary_audience_slug,
+)
 from pathways.models import (
     Audience,
     Pathway,
@@ -4251,6 +4254,17 @@ class Command(BaseCommand):
                         slug__in=DEFAULT_PATHWAY_AUDIENCES.get(pathway.name, [])
                     )
                 )
+                # Which of those cards leads with it. Read off the front of the
+                # same list rather than named a second time, and set here for
+                # the same reason the audiences are: a reseed must not move a
+                # lead an admin has since chosen. An environment seeded before
+                # the column existed is filled by migration 0015 instead.
+                lead = primary_audience_slug(pathway.name)
+                if lead:
+                    pathway.primary_audience = Audience.objects.filter(
+                        slug=lead
+                    ).first()
+                    pathway.save(update_fields=["primary_audience"])
             for code in pathway_def["course_codes"]:
                 course = courses_by_code.get(code)
                 if not course:

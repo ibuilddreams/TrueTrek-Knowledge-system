@@ -4,7 +4,7 @@ import { MessageCircleQuestion } from "lucide-react";
 import SignInModal from "@/components/features/auth/SignInModal";
 import { ROUTES } from "@/constants/routes";
 
-// Shown when a signed-out visitor taps "Ask an Advisor" on /faq.
+// Shown when a signed-out visitor taps "Contact Administrator" on /faq.
 //
 // It is the design's sign-in dialog (`features/auth/SignInModal`), the same one
 // the store, the pathway prompts and the bundle builder open. /faq is on the
@@ -25,7 +25,7 @@ export default function AdvisorSignInModal({ isOpen, onClose, onSignedIn }) {
       context={{
         icon: MessageCircleQuestion,
         eyebrow: "Sign in to continue",
-        title: "Ask an Advisor",
+        title: "Contact Administrator",
       }}
       onSignedIn={onSignedIn}
     />

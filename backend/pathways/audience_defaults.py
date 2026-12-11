@@ -118,3 +118,20 @@ DEFAULT_PATHWAY_AUDIENCES = {
         "institutions-academies",
     ],
 }
+
+
+def primary_audience_slug(pathway_name):
+    """The audience a pathway was written for, or None.
+
+    Read off the front of its own list rather than stored a second time: every
+    list above is authored lead-first (the comment block says so pathway by
+    pathway -- "Parents ... now leads with The Parent Pathway", "Coaches
+    likewise leads with The Coaching Pathway"), so the first slug is already
+    the card the bundle was written for and a second mapping could only drift
+    from it.
+
+    `Pathway.primary_audience` is what the audience pages sort on, and
+    `seeddata` sets it from here on first creation.
+    """
+    slugs = DEFAULT_PATHWAY_AUDIENCES.get(pathway_name) or []
+    return slugs[0] if slugs else None

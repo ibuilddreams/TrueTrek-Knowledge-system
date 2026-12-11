@@ -122,6 +122,30 @@ class MyApplicationTests(ApiTestCase):
         self.assertEqual(self.onboarding.country, "United States")
         self.assertEqual(self.onboarding.step, StudentOnboarding.Step.EDUCATION)
 
+    def test_a_state_is_stored_in_one_case_and_is_never_required(self):
+        """The browser offers the USPS codes and sends one; what has to hold
+        here is that "ga" and "GA" are not two places in a reviewer's queue,
+        and that an application with no state at all is still a complete one —
+        a field added underneath a draft must not make it unsubmittable."""
+        response = self.client.patch(
+            "/api/student-onboarding/me/",
+            {"country": "United States", "state": "ga"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.onboarding.refresh_from_db()
+        self.assertEqual(self.onboarding.state, "GA")
+        self.assertEqual(response.data["data"]["state"], "GA")
+
+        blank = self.client.patch(
+            "/api/student-onboarding/me/", {"state": ""}, format="json"
+        )
+
+        self.assertEqual(blank.status_code, 200)
+        self.onboarding.refresh_from_db()
+        self.assertEqual(self.onboarding.state, "")
+
     def test_the_read_payload_answers_whether_a_guardian_is_needed(self):
         self.client.patch(
             "/api/student-onboarding/me/",

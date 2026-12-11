@@ -12,6 +12,7 @@ import {
   COUNTRY_OPTIONS,
   MAX_ABOUT_LENGTH,
   MIN_ABOUT_LENGTH,
+  stateOptions,
 } from "@/constants/studentOnboarding";
 import PhoneNumberField from "./PhoneNumberField";
 
@@ -36,8 +37,16 @@ import PhoneNumberField from "./PhoneNumberField";
  * The country is a dropdown rather than free text (Dec 2026) and currently
  * offers one answer: this programme licenses to US schools, and every surface
  * around it — the clock, the phone rule, the licensing page — is written for
- * that country. A saved answer that is not on the list is still offered, so
- * an application filled in before the dropdown existed never silently shows
+ * that country. The state beside it is the same list the store checkout
+ * offers (`data/usStates.js`), and it is asked for the reason the country is:
+ * what a young person is pointed at about school, work and money turns on
+ * where they are, and "Georgia" typed into a free-text box is not something a
+ * reviewer can read a queue by. It is optional, unlike the country — a state
+ * narrows the answer rather than deciding it, and nobody's application should
+ * stop being submittable because a field appeared underneath it.
+ *
+ * A saved answer that is not on either list is still offered, so an
+ * application filled in before the dropdowns existed never silently shows
  * nothing selected.
  */
 export default function StudentProfileStep({
@@ -161,6 +170,27 @@ export default function StudentProfileStep({
               changes what you&apos;re pointed at.
             </p>
           )}
+        </div>
+
+        <div>
+          <label htmlFor="student-onboarding-state" className={LABEL_CLASS}>
+            State
+          </label>
+          <select
+            id="student-onboarding-state"
+            value={form.state}
+            onChange={(event) => onChange("state", event.target.value)}
+            disabled={disabled}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Choose your state</option>
+            {stateOptions(form.state).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          {errors.state && <p className={ERROR_CLASS}>{errors.state}</p>}
         </div>
 
         <div>

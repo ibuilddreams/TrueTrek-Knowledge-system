@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, X } from "lucide-react";
+import { ArrowRight, Check, Flame, Lightbulb, Target, X } from "lucide-react";
 import {
   getPublicDailyDrill,
   submitPublicDrillAnswer,
@@ -26,6 +26,58 @@ import DrillSignupModal from "./DrillSignupModal";
 // and there is no entitlement here worth defending — clearing site data just
 // gets somebody another scenario they could have read anyway. What the server
 // does protect is the answer key, which never travels with the question.
+// What a drill actually is, for the two states where there is no drill on
+// the tile to show it: a signed-in member (who plays the real one in the
+// portal, where it counts) and the gap between banks. Both of those used to
+// be a sentence and a button over half a tile of white space, which told a
+// member nothing and a visitor less.
+//
+// Each line is a fact about the feature rather than a slogan. The scoring one
+// is `settings.DAILY_DRILL_DEFAULT_AI_REWARD_POINTS` (100), the same figure
+// the rewards tile quotes, and it is written as a condition because that is
+// what the code does — `daily_drill/services.py` pays it only for the right
+// answer. "Your pick weighed against it" is `DrillOptionResultSerializer`'s
+// own rule: the full detail travels for the option picked and for the best
+// one, never for all of them.
+const DRILL_TERMS = [
+  {
+    icon: Target,
+    label: "One real situation",
+    detail: "Three moves, one is strongest",
+  },
+  {
+    icon: Lightbulb,
+    label: "The best move, explained",
+    detail: "Your pick weighed against it",
+  },
+  {
+    icon: Flame,
+    label: "Counts towards your streak",
+    detail: "+100 points for the right call",
+  },
+];
+
+function DrillTerms() {
+  return (
+    <ul className="grid gap-2">
+      {DRILL_TERMS.map(({ icon: Icon, label, detail }) => (
+        <li
+          key={label}
+          className="flex items-center gap-3 rounded-cn-sm border border-cn-rule bg-white p-3"
+        >
+          <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-cn-paper-2 text-cn-accent">
+            <Icon className="h-4 w-4" />
+          </span>
+          <span className="grid min-w-0 gap-0.5">
+            <b className="truncate text-cn-sm text-cn-ink">{label}</b>
+            <span className="truncate text-cn-xs text-cn-muted">{detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const STORAGE_PREFIX = "ttl:homeDrill:";
 // Long enough to read your own result before the modal arrives over it.
 const SIGNUP_PROMPT_DELAY_MS = 1600;
@@ -178,34 +230,40 @@ export default function DailyDrillTile({ className = "" }) {
             ))}
           </div>
         ) : isAuthenticated ? (
-          <div className="mt-auto grid gap-3 rounded-cn bg-cn-paper-2 p-4">
-            <p className="text-cn-sm text-cn-ink-2">
-              Today&apos;s drill is waiting in your portal, where it counts
-              towards your streak and your points.
-            </p>
-            <Link
-              href={`${ROUTES.STUDENT_PORTAL}/drill`}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-4 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
-            >
-              Open today&apos;s drill
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          <>
+            <DrillTerms />
+            <div className="mt-auto grid gap-3 rounded-cn bg-cn-paper-2 p-4">
+              <p className="text-cn-sm text-cn-ink-2">
+                Today&apos;s drill is waiting in your portal, where it counts
+                towards your streak and your points.
+              </p>
+              <Link
+                href={`${ROUTES.STUDENT_PORTAL}/drill`}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-4 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
+              >
+                Open today&apos;s drill
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+          </>
         ) : !drill?.available ? (
-          <div className="mt-auto grid gap-3 rounded-cn bg-cn-paper-2 p-4">
-            <p className="text-cn-sm text-cn-ink-2">
-              The next drill is being written. Create an account and it will be
-              waiting for you in the morning.
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsSignupOpen(true)}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-4 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
-            >
-              Create a free account
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </div>
+          <>
+            <DrillTerms />
+            <div className="mt-auto grid gap-3 rounded-cn bg-cn-paper-2 p-4">
+              <p className="text-cn-sm text-cn-ink-2">
+                The next drill is being written. Create an account and it will
+                be waiting for you in the morning.
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsSignupOpen(true)}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-4 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
+              >
+                Create a free account
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </>
         ) : (
           <div className="mt-auto grid gap-3 rounded-cn bg-cn-paper-2 p-4">
             {/* Two lines' worth of space, whatever is in it: the scenario
