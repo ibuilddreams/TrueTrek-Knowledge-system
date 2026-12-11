@@ -142,6 +142,19 @@ def add_verification_video(onboarding):
     return onboarding
 
 
+def verify_email(onboarding):
+    """Marks the applicant's address proved, as following the signup link does.
+
+    Its own helper rather than a flag on the user factory, because the default
+    has to stay *unverified*: that is what a real signup produces, and a
+    factory that quietly verified everybody would stop the gate being
+    exercised anywhere. `complete_application` calls it, so a test that wanted
+    the unconfirmed case clears the flag again.
+    """
+    onboarding.user.is_verified = True
+    onboarding.user.save(update_fields=["is_verified"])
+    return onboarding
+
 def complete_application(onboarding, **profile_overrides):
     """An application with nothing left on its checklist.
 
@@ -154,6 +167,10 @@ def complete_application(onboarding, **profile_overrides):
     add_practice(onboarding)
     add_credential(onboarding)
     add_verification_video(onboarding)
+    # Required by `EMAIL_VERIFICATION_REQUIRED`, which is on by
+    # default — a complete application is one whose address has been
+    # proved, exactly as the teacher factory has it.
+    verify_email(onboarding)
     return onboarding
 
 

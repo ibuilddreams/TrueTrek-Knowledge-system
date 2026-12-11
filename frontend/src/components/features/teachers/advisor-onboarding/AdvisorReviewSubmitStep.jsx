@@ -2,6 +2,7 @@
 
 import { AlertCircle, Check, Loader2, Send } from "lucide-react";
 import AdvisorApplicationSummary from "./AdvisorApplicationSummary";
+import EmailNotConfirmedPanel from "../onboarding/EmailNotConfirmedPanel";
 import { PRIMARY_BUTTON_CLASS } from "../onboarding/fieldStyles";
 
 /**
@@ -14,9 +15,21 @@ import { PRIMARY_BUTTON_CLASS } from "../onboarding/fieldStyles";
 export default function AdvisorReviewSubmitStep({ application, onSubmit, isSubmitting }) {
   const missing = application.missing_requirements || [];
   const isComplete = missing.length === 0;
+  // Shown only when the server is actually asking for it — see
+  // `EmailNotConfirmedPanel`, which all three applications share.
+  //
+  // `email_verified` is read off the application rather than the session,
+  // which is a snapshot taken at sign-in: somebody who opened the link in
+  // another tab a moment ago would otherwise still be told to.
+  const needsEmailConfirmation =
+    application.email_verification_required === true &&
+    application.email_verified === false;
 
   return (
     <div className="space-y-6">
+      {needsEmailConfirmation && (
+        <EmailNotConfirmedPanel email={application.advisor?.email} />
+      )}
       {isComplete ? (
         <div className="flex items-start gap-3 rounded-xl border border-cn-p-accent-soft bg-cn-p-ok-bg p-4">
           <Check className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-accent" />

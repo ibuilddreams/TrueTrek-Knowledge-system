@@ -148,6 +148,102 @@ export const DOCUMENT_TYPE_OPTIONS = [
  */
 export const QUALIFYING_DOCUMENT_TYPES = ["GOVERNMENT_ID"];
 
+/**
+ * Who issued the ID — a dropdown rather than a typed line since Dec 2026.
+ *
+ * It is a short, knowable list here in a way it is not on the other two
+ * applications, which is why only this one gets it. A teacher's "Institution"
+ * is any university on earth and an advisor's is any professional register,
+ * neither of which can be enumerated; a US government ID or driver's license
+ * comes from a state DMV, a territory's, or one of three federal issuers, and
+ * `COUNTRY_OPTIONS` above says who this programme is for. Typed free, the
+ * same state arrived as "GA", "Georgia", "State of Georgia" and "georgia",
+ * which a reviewer reads four different ways and nothing can ever be grouped
+ * by.
+ *
+ * The **value is the label**: what is stored is the prose a reviewer reads on
+ * the row, so nothing has to be translated back, and an application saved
+ * before this list existed keeps exactly what it was given.
+ *
+ * The form appends its own **"Somewhere else"** entry below these, and that
+ * escape hatch is deliberate: an ID issued abroad, by a tribal nation or by a
+ * state agency this list does not name is a real document, and a list with no
+ * way out would make an applicant holding one pick a state that did not issue
+ * it. Choosing it reveals a text field, and what is saved is what they type
+ * there.
+ */
+export const ID_ISSUER_GROUPS = [
+  {
+    label: "State or territory",
+    options: [
+      "Alabama",
+      "Alaska",
+      "Arizona",
+      "Arkansas",
+      "California",
+      "Colorado",
+      "Connecticut",
+      "Delaware",
+      "District of Columbia",
+      "Florida",
+      "Georgia",
+      "Hawaii",
+      "Idaho",
+      "Illinois",
+      "Indiana",
+      "Iowa",
+      "Kansas",
+      "Kentucky",
+      "Louisiana",
+      "Maine",
+      "Maryland",
+      "Massachusetts",
+      "Michigan",
+      "Minnesota",
+      "Mississippi",
+      "Missouri",
+      "Montana",
+      "Nebraska",
+      "Nevada",
+      "New Hampshire",
+      "New Jersey",
+      "New Mexico",
+      "New York",
+      "North Carolina",
+      "North Dakota",
+      "Ohio",
+      "Oklahoma",
+      "Oregon",
+      "Pennsylvania",
+      "Rhode Island",
+      "South Carolina",
+      "South Dakota",
+      "Tennessee",
+      "Texas",
+      "Utah",
+      "Vermont",
+      "Virginia",
+      "Washington",
+      "West Virginia",
+      "Wisconsin",
+      "Wyoming",
+      "American Samoa",
+      "Guam",
+      "Northern Mariana Islands",
+      "Puerto Rico",
+      "U.S. Virgin Islands",
+    ],
+  },
+  {
+    label: "Issued federally",
+    options: [
+      "U.S. Department of State (passport)",
+      "U.S. Department of Defense (military ID)",
+      "U.S. Citizenship and Immigration Services",
+    ],
+  },
+];
+
 // Mirrors student_onboarding/validators.py, which re-exports
 // teacher_onboarding's. Duplicated on purpose so the file picker can refuse a
 // 200MB video before it is uploaded over a phone connection — the server still
@@ -166,22 +262,16 @@ export const MAX_DOCUMENTS = 10;
 export const MAX_GUARDIANS = 4;
 
 /**
- * How many digits a phone number has to carry — mirrors
- * `student_onboarding.services.PHONE_NUMBER_DIGITS`.
+ * Phone numbers live in **`lib/phone.js`**, not here, and this note is where
+ * somebody would come looking for them.
  *
- * Eleven, which is a US number with its country code on the front
- * (1-404-555-0137). This is a US programme whose team rings one roster from
- * one country, the same product decision `lib/datetime.js` makes about the
- * clock, so what this catches is a number typed without its country code
- * rather than a foreign number being refused. Checked only when something was
- * typed: the field is optional, because plenty of the applicants this catalog
- * is written for have no phone of their own.
+ * They are the one answer on this application with a shape rather than a
+ * list: a US number, ten national digits behind a `+1` the field supplies
+ * itself, which is `student_onboarding.services.PHONE_NUMBER_DIGITS` (11)
+ * counted from the other end. That module owns the parsing, the grouping and
+ * the two questions anything here asks — is this finished, and what is
+ * stored — and `PhoneNumberField` is the input built on it.
  */
-export const PHONE_NUMBER_DIGITS = 11;
-
-/** How many digits are in `value`, ignoring spaces, brackets, dashes and `+`. */
-export const countPhoneDigits = (value) =>
-  ((value || "").match(/\d/g) || []).length;
 
 /**
  * The countries the application may be filled in from.

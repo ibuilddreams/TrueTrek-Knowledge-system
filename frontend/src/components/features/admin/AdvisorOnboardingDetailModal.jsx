@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -24,14 +24,17 @@ import {
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatDateTime } from "@/lib/adminFormatters";
 import { toastError, toastSuccess } from "@/lib/toast";
-import { APPLICATION_STATUS } from "@/constants/advisorOnboarding";
+import { APPLICATION_ORIGIN, APPLICATION_STATUS } from "@/constants/advisorOnboarding";
 import Loader from "@/components/ui/Loader";
 import Modal from "@/components/ui/Modal";
 import StatusBadge from "@/components/ui/StatusBadge";
 import AdvisorApplicationSummary from "@/components/features/teachers/advisor-onboarding/AdvisorApplicationSummary";
 
 /**
- * The four decisions an admin can record, and what each one actually does.
+ * Three of the four decisions an admin can record, and what each one actually
+ * does. The fourth, rejecting, is in `REJECT_DECISIONS` below because it is
+ * the one whose consequence depends on the applicant's origin;
+ * `decisionsFor` puts the right one on the end of this list.
  *
  * DRAFT is absent because an unsubmitted application isn't theirs to touch,
  * and the server refuses it.
@@ -97,25 +100,78 @@ const DECISIONS = [
         "Students will be able to find them on the advisor roster, send them questions and book one-to-one video meetings — including students who are under eighteen. Check the video, the documents and the places they practise agree with each other, and that they have accepted the safeguarding commitment. Approval is final here: to withdraw it later you clear their advisor flag in Admin → Teachers, or suspend the account.",
     },
   },
-  {
+];
+
+/**
+ * Rejecting, which is the one decision whose consequence depends on who is
+ * being refused — and the only place in this panel the origin changes
+ * anything rather than merely being shown.
+ *
+ * A `SIGNUP` account exists for no reason but this application, so
+ * `advisor_onboarding.services.removes_account_on_rejection` deletes it with
+ * the refusal; that makes rejection as final as approval and in the opposite
+ * direction, which the copy and the button both have to say. An
+ * `EXISTING_TEACHER` upgrade is the exact opposite: that teacher was vetted,
+ * may be running courses and live classes today, and asked only for an extra
+ * capability — a refusal leaves them precisely where they started, their
+ * portal untouched and the application reopenable.
+ *
+ * Getting this the wrong way round is the worst mistake this file could make,
+ * so the copy is keyed on the application's own origin rather than written
+ * once and softened. The fallback is SIGNUP because that is the model's own
+ * default for the column, and because the panel only renders once the
+ * application has loaded, so it is never what a reviewer actually reads.
+ */
+const REJECT_DECISIONS = {
+  [APPLICATION_ORIGIN.SIGNUP]: {
     value: APPLICATION_STATUS.REJECTED,
     icon: XCircle,
     label: "Reject",
     consequence:
-      "Tells them the application was not approved and emails them your notes. You can reopen it afterwards.",
-    cta: "Reject application",
+      "Emails them your notes, then deletes the account and everything on this "
+      + "application. Final — there is nothing left to reopen.",
+    cta: "Reject and delete the account",
     tone: "danger",
     requiresNotes: true,
     notesHint: "Required. They read this word for word, so say what was missing.",
+    confirm: {
+      title: "Reject this and delete the account?",
+      confirmLabel: "Reject and delete",
+      tone: "danger",
+      message:
+        "This account was created to apply to the council, so it is deleted along with the application, the places they practise, the documents and the video. There is nothing left to reopen, so if this is something they could put right, send it back for changes instead. They are emailed your notes, and they can apply again with the same email address.",
+    },
+  },
+  [APPLICATION_ORIGIN.EXISTING_TEACHER]: {
+    value: APPLICATION_STATUS.REJECTED,
+    icon: XCircle,
+    label: "Reject",
+    consequence:
+      "Tells them the application was not approved and emails them your notes. "
+      + "Their teaching account is untouched, and you can reopen this afterwards.",
+    cta: "Reject application",
+    tone: "danger",
+    requiresNotes: true,
+    notesHint:
+      "Required. They read this word for word, and they go on teaching here, so "
+      + "say what was missing.",
     confirm: {
       title: "Reject this application?",
       confirmLabel: "Reject",
       tone: "danger",
       message:
-        "They are emailed your notes. Unlike approval this is not final — you can reopen the application later.",
+        "They keep their teaching account, their courses and their portal exactly as they are — only the advisor capability is refused. They are emailed your notes, and unlike approval this is not final: you can reopen the application later.",
     },
   },
-];
+};
+
+/** The four options for one application, with the right rejection in place. */
+function decisionsFor(origin) {
+  return [
+    ...DECISIONS,
+    REJECT_DECISIONS[origin] || REJECT_DECISIONS[APPLICATION_ORIGIN.SIGNUP],
+  ];
+}
 
 const FIELD_CLASS =
   "w-full px-3 py-3 bg-cn-p-card border border-cn-p-line-2 focus:border-cn-p-accent focus:outline-none rounded-cn-p-sm text-sm text-cn-p-ink placeholder:text-cn-p-muted transition disabled:opacity-60";
@@ -255,7 +311,10 @@ export default function AdvisorOnboardingDetailModal({ isOpen, onClose, applicat
   const isSubmitting = reviewMutation.isPending;
   const isApproved = data?.status === APPLICATION_STATUS.APPROVED;
   const isDraft = data?.status === APPLICATION_STATUS.DRAFT;
-  const selected = DECISIONS.find((option) => option.value === decision) || null;
+  // Rebuilt per application rather than module-level, because the rejection's
+  // copy and button depend on the origin — see REJECT_DECISIONS.
+  const decisions = useMemo(() => decisionsFor(data?.origin), [data?.origin]);
+  const selected = decisions.find((option) => option.value === decision) || null;
   const requiresNotes = Boolean(selected?.requiresNotes);
   // While the confirmation is up the choice and the note are held still, so
   // what is confirmed is what was read.
@@ -400,7 +459,7 @@ export default function AdvisorOnboardingDetailModal({ isOpen, onClose, applicat
               <div>
                 <span className={LABEL_CLASS}>Decision</span>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {DECISIONS.map((option) => {
+                  {decisions.map((option) => {
                     const isActive = option.value === decision;
                     return (
                       <label

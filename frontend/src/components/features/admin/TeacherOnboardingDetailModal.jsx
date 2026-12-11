@@ -12,8 +12,6 @@ import {
   Gavel,
   Globe,
   Loader2,
-  // eslint-disable-next-line no-unused-vars -- used by the commented chip
-  // under EMAIL VERIFICATION DISABLED in `EvidenceStrip`.
   Mail,
   PenLine,
   X,
@@ -41,10 +39,20 @@ import ApplicationSummary from "@/components/features/teachers/onboarding/Applic
  * Each option carries its **consequence** rather than only its name, because
  * these four are not equivalent and a list of verbs does not say so: one
  * sends an email with the admin's words in it, one hands somebody the ability
- * to publish courses to children and **cannot be undone here**, and one is a
- * refusal that can be reopened. `requiresNotes` mirrors
+ * to publish courses to children and **cannot be undone here**, and one
+ * deletes the account. `requiresNotes` mirrors
  * `TeacherOnboardingReviewSerializer.NOTES_REQUIRED_FOR`, and `confirm` is
  * set on the two that change what a person may do.
+ *
+ * **Rejecting deletes the account**, which is why its copy is as blunt as
+ * approval's and why its button names the deletion rather than only the
+ * refusal. A teacher application is only ever created by the public signup
+ * form — holding one is what makes an account need vetting — so the account
+ * exists for no reason but this application, and
+ * `teacher_onboarding.services.removes_account_on_rejection` takes it with
+ * the refusal. That makes rejection as final as approval and in the opposite
+ * direction: there is no row left to reopen, so anything an applicant could
+ * fix belongs in "Request changes".
  *
  * The notes hints are written against what the server really does with the
  * field: `review_onboarding` stores `review_notes` on the row whichever
@@ -103,17 +111,18 @@ const DECISIONS = [
     icon: XCircle,
     label: "Reject",
     consequence:
-      "Tells them the application was not approved and emails them your notes. You can reopen it afterwards.",
-    cta: "Reject application",
+      "Emails them your notes, then deletes the account and everything on this "
+      + "application. Final — there is nothing left to reopen.",
+    cta: "Reject and delete the account",
     tone: "danger",
     requiresNotes: true,
     notesHint: "Required. They read this word for word, so say what was missing.",
     confirm: {
-      title: "Reject this application?",
-      confirmLabel: "Reject",
+      title: "Reject this and delete the account?",
+      confirmLabel: "Reject and delete",
       tone: "danger",
       message:
-        "They are emailed your notes. Unlike approval this is not final — you can reopen the application later.",
+        "The account this application created is deleted along with the application, the teaching places, the documents and the video. It will not be in Admin → Teachers afterwards and there is nothing left to reopen, so if this is something they could put right, send it back for changes instead. They are emailed your notes, and they can apply again with the same email address.",
     },
   },
 ];
@@ -165,26 +174,22 @@ function EvidenceStrip({ application }) {
       detail: application.identity_declaration_accepted ? "signed" : "not signed",
       ok: Boolean(application.identity_declaration_accepted),
     },
-    // --- EMAIL VERIFICATION DISABLED (Dec 2026) ------------------------
-    // Off with the check behind it. Left on, every application in the queue
-    // would show a red cross against evidence nothing asks for any more,
-    // which reads to a reviewer as an incomplete application. One switch:
-    //     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+    // Not evidence about the applicant's teaching, and here anyway: it is
+    // the address every message about this application is sent to, including
+    // the decision recorded below. A reviewer can see *which* address, and
+    // whether somebody opened the link in it.
     //
-    // Not evidence about the applicant's teaching, and here anyway: it is the
-    // address every message about this application is sent to, including the
-    // decision recorded below. An application cannot be submitted without it
-    // (`missing_requirements`), so on a queued application this is always
-    // ticked — it is on the strip so a reviewer can see *which* address, and
-    // that somebody opened a link in it.
-    //
-    // {
-    //   icon: Mail,
-    //   label: "Email confirmed",
-    //   detail: application.teacher?.email || "no address",
-    //   ok: Boolean(application.email_verified),
-    // },
-    // -------------------------------------------------------------------
+    // **Unticked is information, not a gap in the application.** Whether an
+    // unconfirmed address blocks a submit is `EMAIL_VERIFICATION_REQUIRED`,
+    // and it is off by default — so this row says what is true about the
+    // address rather than implying the applicant failed to do something, and
+    // the detail line below carries the address either way.
+    {
+      icon: Mail,
+      label: application.email_verified ? "Email confirmed" : "Email not confirmed",
+      detail: application.teacher?.email || "no address",
+      ok: Boolean(application.email_verified),
+    },
   ];
 
   return (

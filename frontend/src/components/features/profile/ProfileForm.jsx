@@ -398,17 +398,15 @@ export default function ProfileForm() {
             </form>
           </PortalCard>
 
-          {/* --- EMAIL VERIFICATION DISABLED (Dec 2026) ------------------
-              Off with the email it chases. Left on, every account would be
-              labelled "Not confirmed" over a Resend button that can only
-              fail, for a requirement nothing enforces any more. One switch:
-                grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
-
-              Where somebody actually goes looking for this, and the only
+          {/* Where somebody actually goes looking for this, and the only
               place the app can offer a fresh link: the resend endpoint mails
               the caller's own address and takes no input, which is what keeps
-              it from being an enumeration oracle. */}
-          {false && (
+              it from being an enumeration oracle.
+
+              Shown to everybody, confirmed or not — "Confirmed" over the
+              address every message goes to is worth as much as the prompt
+              is, and an account that came in by invitation or through Google
+              arrives already confirmed. */}
           <PortalCard className="flex flex-col gap-3 p-6">
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="text-lg font-bold text-cn-p-ink">Email address</h3>
@@ -440,8 +438,8 @@ export default function ProfileForm() {
                     {form.email || "your address"}
                   </span>{" "}
                   when you signed up. Opening it is how we know we can reach
-                  you — teachers cannot submit an application until it is
-                  confirmed, because that is where the decision is sent.
+                  you — this is where any decision on your application, and
+                  everything else we send, goes.
                 </>
               )}
             </p>
@@ -464,8 +462,6 @@ export default function ProfileForm() {
               </div>
             )}
           </PortalCard>
-          )}
-          {/* --- end EMAIL VERIFICATION DISABLED ------------------------- */}
 
           <PortalCard className="flex flex-col gap-3 p-6">
             <h3 className="text-lg font-bold text-cn-p-ink">Password</h3>

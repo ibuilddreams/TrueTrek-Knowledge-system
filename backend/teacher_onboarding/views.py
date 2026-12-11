@@ -377,6 +377,16 @@ class AdminTeacherOnboardingDetailView(generics.GenericAPIView):
             status=serializer.validated_data["status"],
             notes=serializer.validated_data.get("review_notes", ""),
         )
+        # A rejection that closed the account leaves nothing to serialize —
+        # the application went with the user by cascade — so the answer is the
+        # message alone. The admin screen closes the dialog and reloads the
+        # queue on any success, and the row is simply no longer in it.
+        if getattr(reviewed, "account_removed", False):
+            return success_response(
+                None,
+                message="Application rejected and the account removed.",
+            )
+
         return success_response(
             TeacherOnboardingSerializer(reviewed, context=self.get_serializer_context()).data,
             message="Application updated successfully",

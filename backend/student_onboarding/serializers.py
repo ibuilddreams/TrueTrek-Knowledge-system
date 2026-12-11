@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
@@ -16,6 +17,7 @@ from .services import (
     MAX_PERSONAL_STATEMENT_LENGTH,
     MIN_YEAR,
     PHONE_NUMBER_DIGITS,
+    US_COUNTRY_CODE,
     missing_requirements,
     normalize_phone_number,
     verification_video_url,
@@ -38,18 +40,28 @@ def _absolute_url(file_field, request):
 
 
 def _validated_phone(value):
-    """A phone number, refused unless it carries `PHONE_NUMBER_DIGITS` digits.
+    """A phone number, refused unless it is a US one that can be dialled.
+
+    **Two checks, and the second is the one a form cannot make for you.** The
+    count has to be `PHONE_NUMBER_DIGITS` — ten national digits behind the
+    country code — and those digits have to *start* with it, or an
+    eleven-digit string is eleven digits rather than a number anybody can
+    ring. `PhoneNumberField` produces exactly that shape and can produce no
+    other, but the browser is not the only way into this endpoint, which is
+    the whole reason the rule lives here too.
 
     Blank passes: the field is optional on both the applicant and the
     guardian, and plenty of the applicants this catalog is written for have no
-    phone of their own. What is refused is a number somebody actually typed
-    that could not be dialled — in practice one missing its country code.
+    phone of their own.
     """
     cleaned, digits = normalize_phone_number(value)
-    if cleaned and digits != PHONE_NUMBER_DIGITS:
+    if not cleaned:
+        return cleaned
+
+    if len(digits) != PHONE_NUMBER_DIGITS or not digits.startswith(US_COUNTRY_CODE):
         raise serializers.ValidationError(
-            f"Enter a {PHONE_NUMBER_DIGITS}-digit phone number, including the "
-            "country code — for example 1 404 555 0137."
+            "Enter a US phone number — ten digits after the "
+            f"+{US_COUNTRY_CODE}, for example +1 404-555-0137."
         )
     return cleaned
 
@@ -375,6 +387,13 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
     # rather than a field. Read by the reviewer as one more fact about the
     # address every message on this application is delivered to.
     email_verified = serializers.BooleanField(source="user.is_verified", read_only=True)
+    # Whether an unconfirmed address actually *blocks* this application,
+    # which is `settings.EMAIL_VERIFICATION_REQUIRED`. Sent rather than
+    # assumed in the browser so the review step's "confirm your address"
+    # panel appears exactly when `missing_requirements` asked for it — the
+    # rule that screen is built on is that it can never tell somebody they
+    # are blocked by something the server is not asking for.
+    email_verification_required = serializers.SerializerMethodField()
 
     class Meta:
         model = StudentOnboarding
@@ -418,6 +437,7 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
             "conduct_declaration_accepted",
             "conduct_declaration_accepted_at",
             "email_verified",
+            "email_verification_required",
             "submitted_at",
             "reviewed_at",
             "reviewed_by",
@@ -451,6 +471,9 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
 
     def get_verification_video_url(self, obj):
         return verification_video_url(obj, self.context.get("request"))
+
+    def get_email_verification_required(self, obj):
+        return settings.EMAIL_VERIFICATION_REQUIRED
 
     def get_missing_requirements(self, obj):
         return missing_requirements(obj)

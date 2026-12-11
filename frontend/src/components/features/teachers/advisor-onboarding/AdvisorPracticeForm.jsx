@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import {
   PRACTICE_TYPE_OPTIONS,
+  credentialYearOptions,
 } from "@/constants/advisorOnboarding";
 import {
   ERROR_CLASS,
@@ -25,7 +26,14 @@ const EMPTY_FORM = {
 };
 
 const CURRENT_YEAR = new Date().getFullYear();
-const EARLIEST_YEAR = 1950;
+
+/**
+ * The years "Since" offers, newest first. It stops at **this** year rather
+ * than next, unlike the documents' list: a licence may be awarded this coming
+ * summer, but nobody has started a job they have not started yet, and
+ * `validate_started_year` on the server says the same.
+ */
+const STARTED_YEAR_OPTIONS = credentialYearOptions({ latest: CURRENT_YEAR });
 
 const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test(value);
 
@@ -77,12 +85,6 @@ export default function AdvisorPracticeForm({ onAdd, isAdding, disabled }) {
     }
     if (registrationNumber && !regulator) {
       nextErrors.regulator = "Name the body that issued that number.";
-    }
-    if (form.started_year) {
-      const year = Number(form.started_year);
-      if (!Number.isInteger(year) || year < EARLIEST_YEAR || year > CURRENT_YEAR) {
-        nextErrors.started_year = `Enter a year between ${EARLIEST_YEAR} and ${CURRENT_YEAR}.`;
-      }
     }
 
     if (Object.keys(nextErrors).length > 0) {
@@ -173,19 +175,20 @@ export default function AdvisorPracticeForm({ onAdd, isAdding, disabled }) {
           <label htmlFor="advisor-practice-year" className={LABEL_CLASS}>
             Since
           </label>
-          <input
+          <select
             id="advisor-practice-year"
-            type="number"
-            min={EARLIEST_YEAR}
-            max={CURRENT_YEAR}
-            inputMode="numeric"
             value={form.started_year}
             onChange={updateField("started_year")}
             disabled={isBusy}
-            placeholder={String(CURRENT_YEAR)}
-            className={FIELD_CLASS}
-          />
-          {errors.started_year && <p className={ERROR_CLASS}>{errors.started_year}</p>}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Not sure</option>
+            {STARTED_YEAR_OPTIONS.map((year) => (
+              <option key={year} value={String(year)}>
+                {year}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

@@ -16,10 +16,14 @@ LOGIN_URL = "/api/auth/login/"
 
 class CustomTokenObtainPairViewTests(APITestCase):
     def setUp(self):
+        # Confirmed: these pin the view's response shapes, and an
+        # unconfirmed address is refused for a reason none of them is about.
+        # The refusal itself is pinned in `test_signup.py`.
         self.user = UserModel.objects.create_user(
             username="loginviewuser",
             email="loginviewuser@example.com",
             password="StrongPass123!",
+            is_verified=True,
         )
 
     def test_login_success_returns_200_and_tokens(self):

@@ -6,10 +6,9 @@ import {
   ACCEPTED_DOCUMENT_TYPES,
   GUARDIAN_IDENTITY_DECLARATION,
   MAX_DOCUMENT_SIZE_MB,
-  PHONE_NUMBER_DIGITS,
   RELATIONSHIP_OPTIONS,
-  countPhoneDigits,
 } from "@/constants/studentOnboarding";
+import { isPartialUsPhoneNumber } from "@/lib/phone";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -17,6 +16,7 @@ import {
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
 } from "@/components/features/teachers/onboarding/fieldStyles";
+import PhoneNumberField from "./PhoneNumberField";
 
 const EMPTY_FORM = {
   full_name: "",
@@ -126,8 +126,11 @@ export default function StudentGuardianForm({
         "That's your own email address. Your parent or guardian needs to give us theirs, so we can reach them rather than you.";
     }
 
-    if (phoneNumber && countPhoneDigits(phoneNumber) !== PHONE_NUMBER_DIGITS) {
-      nextErrors.phone_number = `Enter all ${PHONE_NUMBER_DIGITS} digits, including the country code — for example 1 404 555 0137.`;
+    // Blank is fine and complete is fine; a number somebody started and did
+    // not finish is the only state worth saying anything about.
+    if (isPartialUsPhoneNumber(phoneNumber)) {
+      nextErrors.phone_number =
+        "That number isn't finished — a US number is ten digits after the +1.";
     }
 
     // Only where the applicant's age makes this entry the identity evidence.
@@ -238,25 +241,21 @@ export default function StudentGuardianForm({
           )}
         </div>
 
-        <div>
-          <label htmlFor="student-guardian-phone" className={LABEL_CLASS}>
-            Their phone number
-          </label>
-          <input
-            id="student-guardian-phone"
-            type="tel"
-            inputMode="tel"
-            maxLength={20}
-            value={form.phone_number}
-            onChange={updateField("phone_number")}
-            disabled={isBusy}
-            placeholder="Optional — e.g. 1 404 555 0137"
-            className={FIELD_CLASS}
-          />
-          {errors.phone_number && (
-            <p className={ERROR_CLASS}>{errors.phone_number}</p>
-          )}
-        </div>
+        <PhoneNumberField
+          id="student-guardian-phone"
+          label="Their phone number"
+          value={form.phone_number}
+          // Not `updateField`, which reads `event.target` — this field hands
+          // back the stored value rather than an event, because it rewrites
+          // what was typed. The error clearing is the same either way.
+          onChange={(next) => {
+            setForm((previous) => ({ ...previous, phone_number: next }));
+            setErrors((previous) => ({ ...previous, phone_number: undefined }));
+          }}
+          disabled={isBusy}
+          error={errors.phone_number}
+          hint="Optional."
+        />
       </div>
 
       <label className="flex cursor-pointer items-center gap-2.5 text-sm font-light text-cn-p-ink">

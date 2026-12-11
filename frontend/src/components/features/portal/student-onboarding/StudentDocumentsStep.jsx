@@ -11,6 +11,7 @@ import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import {
   DOCUMENT_TYPE_OPTIONS,
+  ID_ISSUER_GROUPS,
   MAX_DOCUMENTS,
 } from "@/constants/studentOnboarding";
 import EmptyState from "@/components/ui/EmptyState";
@@ -151,11 +152,18 @@ export default function StudentDocumentsStep({
           typeOptions={DOCUMENT_TYPE_OPTIONS}
           titlePlaceholder="e.g. Driver's license"
           institutionLabel="Issued by"
-          institutionPlaceholder="e.g. State of Georgia"
-          // "Year issued" rather than "Expires", because the year field
-          // behind it is bounded at this year + 1 on both the form and the
-          // server (`validate_year_awarded`) — an expiry four years out
-          // would be refused, which is not an error anybody could act on.
+          // Picked from a list rather than typed. This is the only one of the
+          // three applications where that is possible — see
+          // `ID_ISSUER_GROUPS` — and it is also the one with the youngest
+          // applicants, who are least likely to know that "GA", "Georgia" and
+          // "State of Georgia" are supposed to be the same answer.
+          institutionOptions={ID_ISSUER_GROUPS}
+          institutionOtherLabel="Somewhere else"
+          institutionOtherPlaceholder="e.g. Ontario, Canada"
+          // "Year issued" rather than "Expires", because the year list behind
+          // it stops at this year + 1 on both the form and the server
+          // (`validate_year_awarded`) — an expiry four years out would not be
+          // on it, which is not an error anybody could act on.
           yearLabel="Year issued"
         />
       )}

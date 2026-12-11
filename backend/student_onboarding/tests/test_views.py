@@ -145,21 +145,32 @@ class MyApplicationTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 400)
 
-    def test_a_phone_number_short_of_its_country_code_is_refused(self):
+    def test_a_phone_number_that_cannot_be_dialled_is_refused(self):
         """Optional, but a number somebody typed has to be one that can be
-        dialled — the error is otherwise invisible until a team member tries
-        to ring it."""
-        response = self.client.patch(
-            "/api/student-onboarding/me/",
-            {"phone_number": "404 555 0137"},
-            format="json",
-        )
+        rung — the error is otherwise invisible until a team member tries.
 
-        self.assertEqual(response.status_code, 400)
+        The browser's field cannot produce any of these (it renders the `+1`
+        itself and takes ten digits), which is exactly why they are pinned
+        here: the field is not the only way into this endpoint.
+        """
+        for number, why in [
+            ("404 555 0137", "no country code"),
+            ("+1 404-555-013", "a digit short"),
+            ("33212312312312312312", "a wall of digits"),
+            ("+44 7700 900123", "eleven digits, but not a US number"),
+        ]:
+            with self.subTest(why=why):
+                response = self.client.patch(
+                    "/api/student-onboarding/me/",
+                    {"phone_number": number},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 400)
 
     def test_a_full_phone_number_is_kept_exactly_as_typed(self):
-        """Brackets and spaces are how people read their own number back, so
-        only the digits are counted — the string is stored as written."""
+        """Brackets, dashes and spaces are how people read their own number
+        back, so only the digits are judged — the string is stored as
+        written, and a reviewer reads a number they can dial."""
         response = self.client.patch(
             "/api/student-onboarding/me/",
             {"phone_number": "+1 (404) 555-0137"},
@@ -168,6 +179,17 @@ class MyApplicationTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["data"]["phone_number"], "+1 (404) 555-0137")
+
+    def test_the_shape_the_browser_sends_is_accepted(self):
+        """`lib/phone.js::toStoredPhoneNumber` builds exactly this, so the
+        two halves of the rule have to agree on it."""
+        response = self.client.patch(
+            "/api/student-onboarding/me/",
+            {"phone_number": "+1 404-555-0137"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
 
     def test_leaving_the_phone_number_blank_is_fine(self):
         response = self.client.patch(
@@ -403,9 +425,9 @@ class GuardianTests(ApiTestCase):
         self.assertTrue(entry["identity_confirmed"])
         self.assertFalse(entry["is_verified_adult"])
 
-    def test_a_phone_number_short_of_its_country_code_is_refused(self):
+    def test_a_guardians_phone_number_is_held_to_the_same_rule(self):
         self.assertEqual(self._post(phone_number="404 555 0137").status_code, 400)
-        self.assertEqual(self._post(phone_number="1 404 555 0137").status_code, 201)
+        self.assertEqual(self._post(phone_number="+1 404-555-0137").status_code, 201)
 
     def test_clearing_the_last_primary_hands_the_flag_on(self):
         """An application with guardians and no primary is one where
@@ -642,21 +664,31 @@ class AdminDecisionTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 400)
 
-    def test_a_rejected_application_can_be_reopened(self):
+    def test_rejecting_deletes_the_account_and_leaves_nothing_to_reopen(self):
+        """The refusal and the account go together, so a rejection is as
+        final as an approval and in the opposite direction — which is why
+        anything an applicant could fix is sent back for changes instead."""
         self.as_user(self.admin)
-        self.client.patch(
+
+        response = self.client.patch(
             self.url,
             {"status": "REJECTED", "review_notes": "Not this time."},
             format="json",
         )
 
-        response = self.client.patch(
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(UserModel.objects.filter(pk=self.applicant.pk).exists())
+        self.assertFalse(
+            StudentOnboarding.objects.filter(pk=self.onboarding.pk).exists()
+        )
+
+        # And the queue no longer holds it, so there is nothing to reopen.
+        again = self.client.patch(
             self.url,
             {"status": "CHANGES_REQUESTED", "review_notes": "Send a clearer photo."},
             format="json",
         )
-
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(again.status_code, 404)
 
     def test_a_draft_is_not_reviewable(self):
         drafting = make_applicant(email="drafting@example.com")

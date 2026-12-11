@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { AlertCircle, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useGuestOnlyRoute } from "@/hooks/useGuestOnlyRoute";
 import { useNextPath } from "@/hooks/useNextPath";
@@ -84,6 +84,79 @@ const JOURNEY = [
 const FIELD =
   "h-[50px] w-full rounded-cn-sm border border-cn-muted bg-white px-4 text-cn-ink transition-colors duration-150 hover:border-cn-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent";
 const LABEL = "text-cn-sm font-semibold text-cn-ink";
+// The eye sits inside the field, so the input needs room on the right for it
+// — without this the dots run underneath the button on a long password.
+const PASSWORD_FIELD = `${FIELD} pr-12`;
+
+/**
+ * A password field with its own show/hide eye.
+ *
+ * **Each field owns its own toggle**, rather than one switch revealing both.
+ * The two are revealed for different reasons — "did I typo the first one" and
+ * "did I typo the second one" — and a single control that unmasked a password
+ * the person was not looking at is a surprise in the one place on this form
+ * where surprises are shoulder-surfed.
+ *
+ * `type="button"` is load-bearing: a bare `<button>` inside a `<form>`
+ * submits it, so without it the eye would create the account.
+ *
+ * The state resets to hidden on nothing — it is per-field React state and
+ * lives only as long as the page, which is the whole of what it should
+ * outlive.
+ */
+function PasswordField({
+  id,
+  label,
+  // What the toggle calls this field out loud. Separate from `label`, which
+  // is an instruction ("Create a password") and reads as nonsense inside
+  // one ("Show create a password"). The two buttons on this form are
+  // otherwise identical to a screen reader, which is the thing to avoid.
+  fieldName,
+  value,
+  onChange,
+  isVisible,
+  onToggleVisible,
+  invalid = false,
+  error = null,
+}) {
+  return (
+    <div className="grid gap-1">
+      <label htmlFor={id} className={LABEL}>
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={isVisible ? "text" : "password"}
+          className={PASSWORD_FIELD}
+          required
+          autoComplete="new-password"
+          aria-invalid={invalid ? "true" : undefined}
+          value={value}
+          onChange={onChange}
+        />
+        <button
+          type="button"
+          onClick={onToggleVisible}
+          // The label says what pressing it will do, which is what a screen
+          // reader user needs; `aria-pressed` says which state it is in.
+          aria-label={`${isVisible ? "Hide" : "Show"} ${fieldName}`}
+          aria-pressed={isVisible}
+          aria-controls={id}
+          title={isVisible ? "Hide password" : "Show password"}
+          className="absolute inset-y-0 right-0 grid w-12 place-items-center rounded-r-cn-sm text-cn-muted transition-colors duration-150 hover:text-cn-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent"
+        >
+          {isVisible ? (
+            <EyeOff className="h-[18px] w-[18px]" />
+          ) : (
+            <Eye className="h-[18px] w-[18px]" />
+          )}
+        </button>
+      </div>
+      {error && <p className="text-cn-xs text-[#b91c1c]">{error}</p>}
+    </div>
+  );
+}
 
 // This form never shows a username field — the real login is by email, so
 // `username` is only an internal, never-shown identifier. Derive one from the
@@ -111,6 +184,9 @@ export default function SignupForm() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  // One per field rather than one for both — see `PasswordField`.
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   if (shouldBlock && !isSubmitting) {
     return (
@@ -141,6 +217,15 @@ export default function SignupForm() {
   // both /onboarding and the student portal for exactly that reason, so a new
   // student reaches their application by either route rather than the
   // pathway questionnaire they cannot finish yet.
+  //
+  // **Creating the account is the last thing that happens on this screen.**
+  // It used to hand over to a "check your email" panel instead, and nothing
+  // moved until a link was opened — which meant somebody who applied on a
+  // laptop and read their mail on a phone confirmed in one browser and was
+  // asked to sign in again in the other, and anybody whose mail was slow or
+  // filtered got no further at all. The link is still sent and still has to
+  // be opened before the application can be *submitted*; it is simply no
+  // longer in the way of starting one.
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -160,43 +245,45 @@ export default function SignupForm() {
     setFormError("");
     setIsSubmitting(true);
     try {
-      // `emailVerificationSent` is read by the commented block below, under
-      // EMAIL VERIFICATION DISABLED — left destructured so turning it back on
-      // is uncommenting and nothing else.
-      // eslint-disable-next-line no-unused-vars
-      const { user, emailVerificationSent } = await signup({
-        username: generateUsername(form.email.trim()),
-        firstName: form.firstName.trim(),
-        lastName: form.lastName.trim(),
-        email: form.email.trim(),
-        password: form.password,
-        role: form.role,
-      });
+      const { user, email, emailVerificationSent, emailVerificationRequired } =
+        await signup({
+          username: generateUsername(form.email.trim()),
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim(),
+          email: form.email.trim(),
+          password: form.password,
+          role: form.role,
+        });
+
+      // The welcome, and then the one thing still waiting in their inbox.
+      // `useGuestOnlyRoute` is already taking them to their application, so
+      // both of these are read on the screen they land on rather than here —
+      // which is why the second carries a longer life than a toast's default.
       toastSuccess(
         `Welcome, ${user.name || user.email}. ${WELCOME_NEXT[form.role] ?? WELCOME_NEXT[SIGNUP_ROLES.STUDENT]}`,
       );
-      /* --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
-       * Off with the email it announces. Re-enable by uncommenting this and
-       * every other block carrying the marker — they are one switch:
-       *     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
-       *
-       * Said separately from the welcome, and after it, because it is an
-       * instruction rather than a greeting. Only ever claimed when the server
-       * says the mail actually left: a mailer that is down would otherwise
-       * produce a cheerful "check your inbox" over nothing. `null` means the
-       * send had not finished when the response was built, so nothing is said
-       * rather than something unfounded.
-       *
-       * if (emailVerificationSent === true) {
-       *   toastSuccess(
-       *     `We've emailed ${form.email.trim()} a link to confirm your address.`,
-       *   );
-       * } else if (emailVerificationSent === false) {
-       *   toastError(
-       *     "We couldn't send your confirmation email just now. You can ask for a new link any time from Profile & settings.",
-       *   );
-       * }
-       * ----------------------------------------------------------------- */
+
+      // Only ever claimed when the server says the mail actually left: a
+      // mailer that is down would otherwise produce a cheerful "check your
+      // inbox" over nothing. `null` means the send had not finished when the
+      // response was built, so nothing is said rather than something
+      // unfounded — the review step at the end of the application offers a
+      // fresh link either way, and so does Profile & settings.
+      if (emailVerificationSent === true) {
+        toastSuccess(
+          `Check your email — we've sent a confirmation link to ${email}.${
+            emailVerificationRequired
+              ? " Open it before you send your application."
+              : ""
+          }`,
+          { duration: 10000 },
+        );
+      } else if (emailVerificationSent === false) {
+        toastError(
+          "We couldn't send your confirmation email just now. You can ask for another one from Profile & settings.",
+          { duration: 10000 },
+        );
+      }
     } catch (error) {
       const message = getApiErrorMessage(
         error,
@@ -381,45 +468,29 @@ export default function SignupForm() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="grid gap-1">
-              <label htmlFor="input-signup-password" className={LABEL}>
-                Create a password
-              </label>
-              <input
-                id="input-signup-password"
-                type="password"
-                className={FIELD}
-                required
-                autoComplete="new-password"
-                value={form.password}
-                onChange={updateField("password")}
-              />
-            </div>
-            <div className="grid gap-1">
-              <label htmlFor="input-signup-password-confirm" className={LABEL}>
-                Confirm your password
-              </label>
-              <input
-                id="input-signup-password-confirm"
-                type="password"
-                className={FIELD}
-                required
-                autoComplete="new-password"
-                // Reported on submit rather than on every keystroke: a
-                // mismatch while somebody is halfway through typing the
-                // second one is not a mistake yet.
-                aria-invalid={
-                  mismatched ? "true" : undefined
-                }
-                value={form.confirmPassword}
-                onChange={updateField("confirmPassword")}
-              />
-              {mismatched && (
-                <p className="text-cn-xs text-[#b91c1c]">
-                  Those two passwords don&apos;t match.
-                </p>
-              )}
-            </div>
+            <PasswordField
+              id="input-signup-password"
+              label="Create a password"
+              fieldName="password"
+              value={form.password}
+              onChange={updateField("password")}
+              isVisible={showPassword}
+              onToggleVisible={() => setShowPassword((shown) => !shown)}
+            />
+            <PasswordField
+              id="input-signup-password-confirm"
+              label="Confirm your password"
+              fieldName="password confirmation"
+              value={form.confirmPassword}
+              onChange={updateField("confirmPassword")}
+              isVisible={showConfirmPassword}
+              onToggleVisible={() => setShowConfirmPassword((shown) => !shown)}
+              // Reported once they have diverged rather than on every
+              // keystroke: a mismatch while somebody is halfway through
+              // typing the second one is not a mistake yet.
+              invalid={mismatched}
+              error={mismatched ? "Those two passwords don't match." : null}
+            />
           </div>
 
           {formError && (

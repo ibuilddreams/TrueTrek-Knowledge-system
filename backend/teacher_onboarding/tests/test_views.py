@@ -124,8 +124,10 @@ class MyApplicationViewTests(TempMediaMixin, APITestCase):
         data = response.data["data"]
         self.assertFalse(data["is_complete"])
         self.assertTrue(data["can_edit"])
-        # 11 once EMAIL VERIFICATION DISABLED is lifted.
-        self.assertEqual(len(data["missing_requirements"]), 10)
+        # Eleven with `EMAIL_VERIFICATION_REQUIRED` on, which is the default:
+        # the ten pieces of the application plus the confirmed address. Ten
+        # where a deployment turns the gate off.
+        self.assertEqual(len(data["missing_requirements"]), 11)
 
     def test_saving_a_step_persists_it(self):
         response = self.client.patch(
@@ -314,11 +316,10 @@ class SubmitViewTests(TempMediaMixin, APITestCase):
             "declaration": lambda: TeacherOnboarding.objects.filter(
                 pk=self.onboarding.pk
             ).update(identity_declaration_accepted=False),
-            # EMAIL VERIFICATION DISABLED — restore with the rest of the
-            # switch; the submit no longer refuses an unconfirmed address.
-            # "Confirm your email address": lambda: UserModel.objects.filter(
-            #     pk=self.teacher.pk
-            # ).update(is_verified=False),
+            # An unconfirmed address is deliberately absent from this list:
+            # whether it refuses a submit is `EMAIL_VERIFICATION_REQUIRED`,
+            # off by default, and both sides of that switch are pinned in
+            # `test_services.MissingRequirementsTests`.
         }
 
         for phrase, remove in cases.items():
@@ -734,8 +735,11 @@ class AdminReviewViewTests(TempMediaMixin, APITestCase):
         self.assertTrue(data["can_edit"])
         self.assertIn("transcript", data["review_notes"])
 
-    def test_a_rejected_application_can_still_be_reopened(self):
-        self.client.patch(
+    def test_rejecting_deletes_the_account_and_leaves_nothing_to_reopen(self):
+        """The refusal and the account go together, so a rejection is as
+        final as an approval and in the opposite direction — which is why
+        anything an applicant could fix is sent back for changes instead."""
+        response = self.client.patch(
             self.url,
             {
                 "status": TeacherOnboarding.ApplicationStatus.REJECTED,
@@ -744,7 +748,14 @@ class AdminReviewViewTests(TempMediaMixin, APITestCase):
             format="json",
         )
 
-        response = self.client.patch(
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(UserModel.objects.filter(pk=self.teacher.pk).exists())
+        self.assertFalse(
+            TeacherOnboarding.objects.filter(pk=self.onboarding.pk).exists()
+        )
+
+        # And the queue no longer holds it, so there is nothing to reopen.
+        again = self.client.patch(
             self.url,
             {
                 "status": TeacherOnboarding.ApplicationStatus.CHANGES_REQUESTED,
@@ -752,8 +763,7 @@ class AdminReviewViewTests(TempMediaMixin, APITestCase):
             },
             format="json",
         )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(again.status_code, status.HTTP_404_NOT_FOUND)
 
     def test_an_approved_application_is_final(self):
         self.client.patch(

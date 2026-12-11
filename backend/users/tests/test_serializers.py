@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from users.serializers import (
@@ -90,10 +90,15 @@ class CreateStudentSerializerTests(TestCase):
 
 class CustomTokenObtainPairSerializerTests(TestCase):
     def setUp(self):
+        # Confirmed, because these pin what login does with credentials — the
+        # separate question of what it does with an *unconfirmed* address has
+        # its own test below, and leaving this one unverified would have every
+        # case here refused for a reason none of them is about.
         self.user = UserModel.objects.create_user(
             username="loginuser",
             email="loginuser@example.com",
             password="StrongPass123!",
+            is_verified=True,
         )
 
     def test_valid_credentials_returns_tokens(self):
@@ -116,6 +121,49 @@ class CustomTokenObtainPairSerializerTests(TestCase):
     def test_nonexistent_email_raises_validation_error(self):
         serializer = CustomTokenObtainPairSerializer(
             data={"email": "doesnotexist@example.com", "password": "StrongPass123!"}
+        )
+
+        with self.assertRaises(ValidationError):
+            serializer.is_valid(raise_exception=True)
+
+    def test_an_unconfirmed_address_signs_in(self):
+        """**Signing in never consults the verification flag.**
+
+        Signing up issues a session of its own, so an account can already be
+        in the portal with an unconfirmed address; turning the same account
+        away here would lock somebody out of an application they are halfway
+        through over a link still sitting unread. The gate is at the submit
+        — see `EMAIL_VERIFICATION_REQUIRED` and the three
+        `missing_requirements`.
+        """
+        self.user.is_verified = False
+        self.user.save(update_fields=["is_verified"])
+
+        serializer = CustomTokenObtainPairSerializer(
+            data={"email": "loginuser@example.com", "password": "StrongPass123!"}
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    @override_settings(EMAIL_VERIFICATION_REQUIRED=True)
+    def test_an_unconfirmed_address_signs_in_even_with_the_submit_gate_on(self):
+        """The same property, stated against the setting itself: that switch
+        governs the submit and nothing on this path."""
+        self.user.is_verified = False
+        self.user.save(update_fields=["is_verified"])
+
+        serializer = CustomTokenObtainPairSerializer(
+            data={"email": "loginuser@example.com", "password": "StrongPass123!"}
+        )
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_a_wrong_password_on_an_unconfirmed_account_says_nothing(self):
+        self.user.is_verified = False
+        self.user.save(update_fields=["is_verified"])
+
+        serializer = CustomTokenObtainPairSerializer(
+            data={"email": "loginuser@example.com", "password": "WrongPassword!"}
         )
 
         with self.assertRaises(ValidationError):

@@ -118,6 +118,16 @@ export function useAuth() {
     [runAuthRequest]
   );
 
+  /**
+   * Create an account — which signs the new account in, exactly as logging
+   * in does, so it goes through the same shared path.
+   *
+   * `signupRequest` returns the session alongside news of the confirmation
+   * link (`emailVerificationSent`, `emailVerificationRequired`), and
+   * `runAuthRequest` passes its whole answer back, so the screen can both be
+   * routed onward by `useGuestOnlyRoute` and say what is in the applicant's
+   * inbox.
+   */
   const signup = useCallback(
     (payload) => runAuthRequest(() => signupRequest(payload)),
     [runAuthRequest]
@@ -126,6 +136,27 @@ export function useAuth() {
   const loginGoogle = useCallback(
     (credential) => runAuthRequest(() => loginWithGoogle(credential)),
     [runAuthRequest]
+  );
+
+  /**
+   * Adopt a session that was issued somewhere other than a sign-in form.
+   *
+   * There is exactly one caller: the confirmation link, which signs the
+   * person in as it confirms their address (`verifyEmail` has already
+   * written the cookies). The Redux side still has to be told, or every
+   * guard on the way to their application would read them as signed out and
+   * bounce them back to the login page they were just spared.
+   *
+   * It clears the query cache for the same reason `runAuthRequest` does: a
+   * new identity must not read the previous one's cached answers.
+   */
+  const adoptSession = useCallback(
+    (user) => {
+      if (!user) return;
+      getQueryClient().clear();
+      dispatch(authSucceeded(user));
+    },
+    [dispatch]
   );
 
   const logout = useCallback(async () => {
@@ -187,6 +218,7 @@ export function useAuth() {
     loginFaculty,
     loginGoogle,
     signup,
+    adoptSession,
     logout,
     refreshSession,
     updateUserName,

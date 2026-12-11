@@ -80,9 +80,23 @@ export async function loginWithCredentials({ email, password, remember = true })
   return persistBackendSession(response?.data, { remember });
 }
 
-// `role` is the backend role the visitor picked on the signup form — "STUDENT"
-// or "TEACHER" (users.CustomUser.Roles). The endpoint accepts those two only
-// and defaults to STUDENT when it is omitted, so it stays optional here.
+/**
+ * Create an account from the public form.
+ *
+ * `role` is what the visitor applied as — "STUDENT", "TEACHER" or "ADVISOR".
+ * The endpoint defaults to STUDENT when it is omitted, so it stays optional
+ * here.
+ *
+ * **Signing up signs the person in**, exactly as a password login does, so
+ * the session is persisted here through the same function every other
+ * session in this module goes through. The applicant goes straight from the
+ * form into their application; the confirmation link in their inbox is what
+ * has to be opened before they can *submit* it, not before they can start.
+ *
+ * What comes back beside the session is news about that link —
+ * `emailVerificationSent` and `emailVerificationRequired` — which is what
+ * the signup screen's toast is written from.
+ */
 export async function signup({ username, firstName, lastName, email, password, role }) {
   const response = await backendClient.post("/auth/signup/", {
     username,
@@ -92,14 +106,23 @@ export async function signup({ username, firstName, lastName, email, password, r
     password,
     ...(role ? { role } : {}),
   });
+
+  const data = response?.data;
+
   return {
-    ...persistBackendSession(response?.data),
+    user: persistBackendSession(data).user,
+    email: data?.email || email,
     // Whether the confirmation link actually left the server: true sent,
     // false the mailer refused it, null not attempted yet. The screen has to
     // tell those apart — promising "check your inbox" over a send that failed
     // is what sends somebody to an empty mailbox wondering what they did
     // wrong.
-    emailVerificationSent: response?.data?.email_verification_sent ?? null,
+    emailVerificationSent: data?.email_verification_sent ?? null,
+    // Whether not opening the link will block the submit at the end of the
+    // application (`EMAIL_VERIFICATION_REQUIRED`). Read rather than assumed,
+    // so a deployment with the gate off is never told to go and confirm
+    // something nothing is waiting on.
+    emailVerificationRequired: data?.email_verification_required !== false,
   };
 }
 
@@ -142,11 +165,31 @@ export async function resetPassword({ uid, token, newPassword, confirmPassword }
  * it without being asked, so the second time is a success that says so rather
  * than a failure.
  */
+/**
+ * Confirm an address from the link that was mailed to it — and take the
+ * session that comes back with it.
+ *
+ * **Opening the link signs the person in**, so they are never asked for the
+ * password they chose two minutes earlier before they can start their
+ * application. The server issues tokens only on the click that actually
+ * confirms the address and only for an account that may sign in at all (see
+ * `VerifyEmailView`), so a response without them is the ordinary replay case
+ * rather than a failure — `signedIn` says which happened, and the screen
+ * offers a sign-in link when it is false.
+ */
 export async function verifyEmail({ uid, token }) {
   const response = await backendClient.post("/auth/verify-email/", { uid, token });
+  const data = response?.data;
+  const hasSession = Boolean(data?.access_token && data?.user);
+
   return {
     message: response?.message,
-    alreadyVerified: Boolean(response?.data?.already_verified),
+    alreadyVerified: Boolean(data?.already_verified),
+    signedIn: hasSession,
+    // Written to cookies here, where every other session in this module is
+    // written, rather than in the component — one place decides what "signed
+    // in" means to the rest of the app.
+    user: hasSession ? persistBackendSession(data).user : null,
   };
 }
 
@@ -157,12 +200,33 @@ export async function verifyEmail({ uid, token }) {
  * caller's own address, which is what keeps it from being an account
  * enumeration oracle or a way to mail a stranger on demand.
  */
+/** A fresh confirmation link for the signed-in account's own address. */
 export async function resendVerificationEmail() {
   const response = await backendClient.post("/auth/resend-verification/", {});
   return {
     message: response?.message,
     sent: Boolean(response?.data?.sent),
   };
+}
+
+/**
+ * The same link, for somebody with no session to ask for one from.
+ *
+ * Used by the confirmation page when a link has expired and the browser that
+ * opened it was never signed in.
+ *
+ * The server answers every address identically — a real unconfirmed account,
+ * a confirmed one and an address nobody has ever used all get the same
+ * sentence — so that it says nothing about which accounts exist. Which means
+ * the screen must not add a claim of its own: show `message` as it came back,
+ * and never "we've sent it to you".
+ */
+export async function requestVerificationEmail(email) {
+  const response = await backendClient.post(
+    "/auth/resend-verification/public/",
+    { email },
+  );
+  return { message: response?.message };
 }
 
 export function getStoredBackendUser() {

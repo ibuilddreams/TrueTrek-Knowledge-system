@@ -12,8 +12,8 @@ import {
   COUNTRY_OPTIONS,
   MAX_ABOUT_LENGTH,
   MIN_ABOUT_LENGTH,
-  PHONE_NUMBER_DIGITS,
 } from "@/constants/studentOnboarding";
+import PhoneNumberField from "./PhoneNumberField";
 
 /**
  * Step 1 — who the applicant is.
@@ -29,9 +29,9 @@ import {
  * A phone number is optional throughout. Plenty of the applicants this catalog
  * is written for do not have one of their own, and the guardian's number on
  * step four is the one the team would actually ring. What is checked is only
- * the shape of one somebody did type — `PHONE_NUMBER_DIGITS`, a US number
- * with its country code on the front — because a number short of that cannot
- * be dialled and the error is invisible until somebody tries.
+ * the shape of one somebody did type — see `PhoneNumberField`, which renders
+ * the `+1` rather than asking for it, takes ten digits and no more, and
+ * groups them as they are typed.
  *
  * The country is a dropdown rather than free text (Dec 2026) and currently
  * offers one answer: this programme licenses to US schools, and every surface
@@ -181,32 +181,15 @@ export default function StudentProfileStep({
         </div>
       </div>
 
-      <div>
-        <label htmlFor="student-onboarding-phone" className={LABEL_CLASS}>
-          Your phone number
-        </label>
-        <input
-          id="student-onboarding-phone"
-          type="tel"
-          inputMode="tel"
-          maxLength={20}
-          value={form.phone_number}
-          onChange={(event) => onChange("phone_number", event.target.value)}
-          disabled={disabled}
-          placeholder="Optional — e.g. 1 404 555 0137"
-          className={FIELD_CLASS}
-        />
-        {errors.phone_number ? (
-          <p className={ERROR_CLASS}>{errors.phone_number}</p>
-        ) : (
-          <p className={HINT_CLASS}>
-            Optional, and fine to leave blank if you don&apos;t have your own.
-            If you do add one, it needs all {PHONE_NUMBER_DIGITS} digits
-            including the country code. If you add a parent or guardian,
-            theirs is the number we&apos;d use.
-          </p>
-        )}
-      </div>
+      <PhoneNumberField
+        id="student-onboarding-phone"
+        label="Your phone number"
+        value={form.phone_number}
+        onChange={(next) => onChange("phone_number", next)}
+        disabled={disabled}
+        error={errors.phone_number}
+        hint="Optional, and fine to leave blank if you don't have your own. If you add a parent or guardian, theirs is the number we'd use."
+      />
     </div>
   );
 }

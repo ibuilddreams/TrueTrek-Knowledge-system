@@ -18,15 +18,18 @@ from common.image import build_absolute_image_url
 from courses.serializers import CourseListSerializer
 
 from .models import UserProfile
-# `send_verification_email` reads as unused: its only caller is commented out
-# under EMAIL VERIFICATION DISABLED below. Kept imported on purpose, so
-# switching the feature back on is uncommenting and nothing else.
 from .verification import send_verification_email, verify_email_token
 
 UserModel = get_user_model()
 
 
-def _build_token_response(user):
+def build_token_response(user):
+    """The session payload every sign-in answers with.
+
+    Not underscored, because `VerifyEmailView` issues one too: opening a
+    confirmation link signs the person in, and a second shape for the same
+    thing would be a second thing for the browser to learn.
+    """
     refresh = CustomTokenObtainPairSerializer.get_token(user)
     return {
         "refresh_token": str(refresh),
@@ -66,6 +69,19 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
                 raise PermissionDenied("Your account is inactive.")
             raise ValidationError("Invalid email or password")
 
+        # **Signing in is never gated on a confirmed address**, and that is
+        # deliberate rather than an omission. Signing up issues a session of
+        # its own and sends the applicant straight into their application, so
+        # an account can already be *in* the portal with an unconfirmed
+        # address — refusing the same account at this door a day later would
+        # lock somebody out of work they are halfway through, over a link
+        # that is still sitting unread in their inbox.
+        #
+        # What confirming the address does still decide is whether an
+        # application may be **submitted**: all three `missing_requirements`
+        # read `EMAIL_VERIFICATION_REQUIRED`, which is the one gate left, and
+        # it sits at the one moment the address actually has to work — the
+        # decision on the application is emailed to it.
         refresh = self.get_token(user)
 
         return {
@@ -125,9 +141,17 @@ class CreateStudentSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         password = validated_data.pop("password")
 
+        # **Confirmed on creation, because an admin made it.** An address an
+        # admin typed into the portal has already been vouched for by the
+        # person typing it, and nothing is ever mailed to it asking for a
+        # click — so without this the account would be refused at its first
+        # sign-in by `EMAIL_VERIFICATION_REQUIRED`, holding it behind a link
+        # that was never sent. The rule is the one `users.invitations` and
+        # Google sign-in already follow.
         return UserModel.objects.create_user(
             password=password,
             role=UserModel.Roles.STUDENT,
+            is_verified=True,
             **validated_data,
         )
 
@@ -237,19 +261,18 @@ class SignupSerializer(serializers.ModelSerializer):
             **validated_data,
         )
 
-        # --- EMAIL VERIFICATION DISABLED (Dec 2026) -----------------------
-        # Switched off while the Office 365 mailbox rejects our SMTP login:
-        # sending produced a confirmation nobody could ever receive, and the
-        # teacher application's submit gate then had no way of being cleared.
+        # The confirmation link, sent to every account made through this form
+        # — a student, a teacher and an advisor applicant alike. Everything
+        # this product tells somebody later goes to the address they typed
+        # here, and until a link in it has been opened we only know it was
+        # *typed*: not that it exists, and not that it is theirs.
         #
-        # Re-enable by uncommenting this block **and every other one carrying
-        # this marker** — they are one switch, not six:
-        #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
-        #
-        # Nothing else about the feature was removed: the token module, the
-        # /verify-email page and both endpoints are live, so a link minted by
-        # hand still works today and the whole flow comes back with these
-        # comments.
+        # (This was switched off through Dec 2026 while the Office 365 mailbox
+        # rejected our SMTP login — sending produced a confirmation nobody
+        # could receive, and the teacher application's submit gate then had no
+        # way of being cleared. It is back on against the configured mail
+        # host; `users/verification.py` explains the token, and a send that
+        # fails is logged with its exception rather than swallowed.)
         #
         # On commit rather than inline: a mail sent for a row a later failure
         # rolls back is a link to an account that does not exist. The same
@@ -260,12 +283,10 @@ class SignupSerializer(serializers.ModelSerializer):
         # the callback immediately and the answer is there by the time the
         # response is built; were the view ever wrapped in one, the attribute
         # would stay unset and the response says `null` rather than guessing.
-        #
-        # def _send(target=user):
-        #     target.verification_email_sent = send_verification_email(target)
-        #
-        # transaction.on_commit(_send)
-        # ------------------------------------------------------------------
+        def _send(target=user):
+            target.verification_email_sent = send_verification_email(target)
+
+        transaction.on_commit(_send)
 
         if is_advisor_applicant:
             # An advisor who signed themselves up is the one kind of advisor
@@ -297,12 +318,37 @@ class SignupSerializer(serializers.ModelSerializer):
         return user
 
     def to_representation(self, instance):
-        data = _build_token_response(instance)
+        """What signing up answers with: a session, and news of the email.
+
+        **Creating the account signs the person in and nothing stands between
+        them and their application.** The alternative — answering with no
+        tokens and parking them on a "check your email" screen — made the
+        confirmation link a wall rather than a message: somebody who applied
+        on a laptop and read their mail on a phone ended up confirming in one
+        browser and typing their password again in the other, and anybody
+        whose mail was slow or filtered got no further than a screen telling
+        them to wait. The journey this form promises is Create account →
+        your application, so that is what it does.
+
+        The link is still sent, and `email_verification_sent` says whether it
+        actually left the server, so the screen can say "check your email"
+        only when there is something to check for. What confirming it still
+        decides is whether the application may be **submitted**
+        (`EMAIL_VERIFICATION_REQUIRED`, read by all three
+        `missing_requirements`) — the gate is at the moment the address has
+        to work rather than at the door.
+        """
         # True sent, False refused by the mailer, None not attempted yet —
         # the screen must be able to tell the third from the first.
-        data["email_verification_sent"] = getattr(
-            instance, "verification_email_sent", None
-        )
+        email_verification_sent = getattr(instance, "verification_email_sent", None)
+
+        data = build_token_response(instance)
+        data["email"] = instance.email
+        data["email_verification_sent"] = email_verification_sent
+        # Whether an unconfirmed address will block the submit at the end of
+        # the application. Sent so the signup screen's toast can say what is
+        # outstanding rather than the browser assuming a server setting.
+        data["email_verification_required"] = settings.EMAIL_VERIFICATION_REQUIRED
         return data
 
 
@@ -368,7 +414,7 @@ class GoogleAuthSerializer(serializers.Serializer):
         return user
 
     def to_representation(self, instance):
-        return _build_token_response(instance)
+        return build_token_response(instance)
 
 
 class StudentSerializer(serializers.ModelSerializer):
@@ -508,9 +554,13 @@ class CreateTeacherSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         password = validated_data.pop("password")
 
+        # Confirmed on creation for the reason `CreateStudentSerializer`'s is:
+        # an admin typed this address, nothing is mailed to it, and an account
+        # that could never sign in would be the only other outcome.
         return UserModel.objects.create_user(
             password=password,
             role=UserModel.Roles.TEACHER,
+            is_verified=True,
             **validated_data,
         )
 
@@ -810,6 +860,19 @@ class ResetPasswordSerializer(serializers.Serializer):
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
         return user
+
+
+class PublicVerificationResendSerializer(serializers.Serializer):
+    """The one field `PublicResendVerificationEmailView` takes.
+
+    Its own serializer rather than borrowing another for the schema, because
+    the generated API docs would otherwise describe this endpoint as taking a
+    whole signup payload — and an endpoint whose entire security property is
+    "it tells you nothing" should not be documented as asking for more than
+    it does.
+    """
+
+    email = serializers.EmailField()
 
 
 class VerifyEmailSerializer(serializers.Serializer):

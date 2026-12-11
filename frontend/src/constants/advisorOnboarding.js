@@ -125,6 +125,19 @@ export const CREDENTIAL_TYPE_OPTIONS = [
  */
 export const QUALIFYING_CREDENTIAL_TYPES = ["LICENSE", "RESUME"];
 
+/**
+ * The years the documents' "Year awarded" and the practice's "Since"
+ * dropdowns offer.
+ *
+ * Re-exported from the teacher application rather than copied, unlike the
+ * upload limits above: the floor is the same 1950 in all three serializers,
+ * the rule is arithmetic rather than a list of labels, and the form these
+ * feed (`CredentialUploadForm`) is itself shared — so a second copy here
+ * would only be a second thing to keep in step. `advisor_onboarding` →
+ * `teacher_onboarding` is the one-way edge the backend already runs.
+ */
+export { MIN_CREDENTIAL_YEAR, credentialYearOptions } from "./teacherOnboarding";
+
 /** Mirrors `AdvisorPractice.PracticeType`. */
 export const PRACTICE_TYPE_OPTIONS = [
   { value: "FIRM", label: "Professional firm or practice" },
