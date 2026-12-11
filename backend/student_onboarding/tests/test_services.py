@@ -222,30 +222,49 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
         self.assertIn("Name the school you are at.", missing_requirements(self.onboarding))
 
-    def test_a_recommendation_alone_does_not_place_a_student(self):
-        """`QUALIFYING_TYPES` is proof of enrollment or a transcript, and a
-        letter from an adult willing to write one is not a substitute."""
+    def test_a_minor_must_have_an_adult_who_confirmed_and_sent_their_id(self):
+        """The half of the identity evidence a child cannot produce.
+
+        A contact row on its own is not it — the adult has to tick the
+        confirmation *and* attach their own ID, because a tick with no
+        document is a claim and a document with no tick may have been
+        uploaded by the applicant.
+        """
         complete_application(self.onboarding)
-        self.onboarding.documents.all().delete()
-        add_document(
-            self.onboarding,
-            document_type=StudentDocument.DocumentType.RECOMMENDATION,
-            title="Letter from my coach",
-        )
+        self.onboarding.guardians.update(identity_confirmed=False)
 
         self.assertIn(
-            "Upload proof of enrollment or a transcript — either one is enough.",
+            "Ask your parent or guardian to tick the confirmation and upload "
+            "a photo of their ID or driver's license.",
             missing_requirements(self.onboarding),
         )
 
-    def test_a_transcript_alone_places_a_student(self):
+    def test_a_minor_is_asked_for_no_document_of_their_own(self):
+        """The whole point of moving the evidence onto the adult: a
+        nine-year-old has no government ID and a school record from another
+        country proves nothing to a reviewer here."""
         complete_application(self.onboarding)
+        self.onboarding.documents.all().delete()
+
+        self.assertEqual(missing_requirements(self.onboarding), [])
+
+    def test_an_adult_applicant_must_send_a_government_id(self):
+        complete_application(self.onboarding, date_of_birth=ADULT_BIRTH_DATE)
         self.onboarding.documents.all().delete()
         add_document(
             self.onboarding,
             document_type=StudentDocument.DocumentType.TRANSCRIPT,
             title="Spring report card",
         )
+
+        self.assertIn(
+            "Upload a photo of your government ID or driver's license.",
+            missing_requirements(self.onboarding),
+        )
+
+    def test_a_government_id_alone_completes_an_adult_application(self):
+        complete_application(self.onboarding, date_of_birth=ADULT_BIRTH_DATE)
+        self.onboarding.guardians.all().delete()
 
         self.assertEqual(missing_requirements(self.onboarding), [])
 

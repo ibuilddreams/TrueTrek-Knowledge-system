@@ -180,14 +180,32 @@ function EvidenceStrip({ application }) {
         ? guardians.length > 0 && Boolean(application.guardian_consent_accepted)
         : true,
     },
-    {
-      icon: FileText,
-      label: "Enrollment or transcript",
-      detail: `${application.documents?.length || 0} document${
-        (application.documents?.length || 0) === 1 ? "" : "s"
-      }`,
-      ok: Boolean(application.has_qualifying_document),
-    },
+    // The two identity documents are **one chip whose meaning swaps with the
+    // age**, rather than two chips one of which is always greyed out: a
+    // minor's ID evidence is the adult's, an adult's is their own, and a
+    // reviewer chasing the half that does not apply is chasing an
+    // application that is already complete.
+    isMinor
+      ? {
+          icon: BadgeCheck,
+          label: "Adult's ID",
+          detail: application.has_verified_guardian
+            ? "confirmed and attached"
+            : guardians.length
+              ? "not confirmed or not attached"
+              : "no adult listed",
+          ok: Boolean(application.has_verified_guardian),
+        }
+      : {
+          icon: FileText,
+          label: "Government ID",
+          detail: application.has_qualifying_document
+            ? "attached"
+            : `${application.documents?.length || 0} document${
+                (application.documents?.length || 0) === 1 ? "" : "s"
+              }, no ID`,
+          ok: Boolean(application.has_qualifying_document),
+        },
     {
       icon: BadgeCheck,
       label: "Identity video",

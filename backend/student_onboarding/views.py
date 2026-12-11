@@ -323,11 +323,24 @@ class AdminStudentOnboardingListView(generics.ListAPIView):
 
     def get_queryset(self):
         queryset = StudentOnboarding.objects.select_related("user", "reviewed_by").annotate(
-            # `distinct=True` on both: two counts over two different joins
+            # `distinct=True` on every one: counts over two different joins
             # multiply each other's rows, so without it an application with
             # three documents and two guardians reports six of each.
             documents_count=Count("documents", distinct=True),
             guardians_count=Count("guardians", distinct=True),
+            # How many of those adults are actually evidence — ticked the
+            # confirmation *and* attached their own ID. A minor's application
+            # needs one, which is what the queue's guardian chip reads; the
+            # same pair of exclusions `services.verified_guardians` makes,
+            # because a FileField left alone stores NULL and an emptied one
+            # stores the empty string.
+            verified_guardians_count=Count(
+                "guardians",
+                filter=Q(guardians__identity_confirmed=True)
+                & ~Q(guardians__id_document="")
+                & Q(guardians__id_document__isnull=False),
+                distinct=True,
+            ),
         )
 
         params = self.request.query_params

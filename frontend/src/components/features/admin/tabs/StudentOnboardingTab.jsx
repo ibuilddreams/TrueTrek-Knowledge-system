@@ -124,10 +124,20 @@ function EvidenceChips({ row }) {
         ? guardianCount > 0 && Boolean(row.guardian_consent_accepted)
         : true,
     },
-    {
-      label: `${row.documents_count ?? 0} documents`,
-      ok: (row.documents_count ?? 0) > 0,
-    },
+    // What counts as identity evidence swaps with the age, so the chip does
+    // too: a minor's is the adult's confirmed ID, an adult's is their own
+    // government ID. One chip rather than two, for the reason the guardian
+    // chip above reads from `is_minor` — a reviewer must not be chasing the
+    // half that does not apply.
+    row.is_minor
+      ? {
+          label: (row.verified_guardians_count ?? 0) > 0 ? "Adult's ID" : "No adult ID",
+          ok: (row.verified_guardians_count ?? 0) > 0,
+        }
+      : {
+          label: (row.documents_count ?? 0) > 0 ? "ID sent" : "No ID",
+          ok: (row.documents_count ?? 0) > 0,
+        },
     { label: "Video", ok: Boolean(row.has_verification_video) },
     { label: "Commitment", ok: Boolean(row.conduct_declaration_accepted) },
   ];

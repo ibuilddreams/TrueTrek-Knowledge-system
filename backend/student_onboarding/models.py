@@ -70,9 +70,14 @@ class StudentOnboarding(BaseModel):
     * **a parent or guardian** (`StudentGuardian`), *required while the
       applicant is under `AGE_OF_MAJORITY`* — this is the requirement neither
       the teacher nor the advisor application has, and it is the reason this is
-      a third application rather than a checkbox on either;
-    * **a document that places them at that school** (`StudentDocument`, see
-      `QUALIFYING_TYPES`) — proof of enrollment or a transcript, either one;
+      a third application rather than a checkbox on either. For a minor it is
+      also where the *identity* evidence lives: the adult ticks a
+      confirmation, attaches their own photo ID and writes a line to the
+      review team, and the child is asked for no document of their own;
+    * **a government ID**, and only from an applicant over
+      `AGE_OF_MAJORITY` (`StudentDocument.QUALIFYING_TYPES`) — one document,
+      no school paperwork, because a minor has no such ID and the adult
+      behind them carries that half;
     * **a video of their own face reading out `verification_code`**, which is
       what ties one recording to this application and, here, is also the only
       thing in it that answers whether the applicant is a young person at all;
@@ -380,6 +385,33 @@ class StudentGuardian(BaseModel):
     lives_with_student = models.BooleanField(default=True)
     is_primary = models.BooleanField(default=False)
 
+    # --- What the adult themselves produces (Dec 2026) --------------------
+    # **For a minor applicant the evidence is the guardian's, not the
+    # child's.** A nine-year-old has no government ID and no checkable
+    # paperwork of their own, so asking them for a school record proved the
+    # thing that mattered least; what a reviewer actually needs to know is
+    # that a real, identifiable adult is standing behind this application and
+    # knows they are. So the adult ticks the confirmation below, attaches
+    # their own photo ID, and writes a line in their own words —
+    # `services.missing_requirements` asks a minor's application for all
+    # three and asks it for no student document at all.
+    #
+    # Nullable and blank throughout because an adult applicant may add
+    # somebody purely to keep them in the loop, and nothing is required of
+    # that entry.
+    identity_confirmed = models.BooleanField(default=False)
+    identity_confirmed_at = models.DateTimeField(null=True, blank=True)
+    id_document = models.FileField(
+        upload_to="student_onboarding/guardian_ids/%Y/%m/", blank=True, null=True
+    )
+    id_document_name = models.CharField(max_length=255, blank=True)
+    id_document_size = models.PositiveIntegerField(null=True, blank=True)
+    # The adult's own words to the review team. Asked for rather than optional
+    # prose for a reason: it is the one part of a minor's application written
+    # by somebody the applicant does not control, so a reviewer reading it is
+    # reading evidence rather than decoration.
+    verification_comment = models.TextField(blank=True)
+
     class Meta:
         # Who we write to first, first.
         ordering = ["-is_primary", "created_at", "id"]
@@ -392,6 +424,27 @@ class StudentGuardian(BaseModel):
         """What to call this entry on screen."""
         return self.full_name.strip() or self.get_relationship_display()
 
+    @property
+    def has_id_document(self):
+        """Whether this adult attached their own photo ID.
+
+        A FileField left alone stores NULL here and an emptied one stores the
+        empty string, so both have to be read as "no file" — a check that
+        only looked for NULL would count a cleared upload as evidence.
+        """
+        return bool(self.id_document)
+
+    @property
+    def is_verified_adult(self):
+        """Whether this entry is the piece of evidence a minor's application
+        needs: an adult who confirmed it is them *and* attached their ID.
+
+        Both halves together, because either alone proves nothing — a tick
+        with no document is a claim, and a document with no tick may have been
+        uploaded by the applicant.
+        """
+        return self.identity_confirmed and self.has_id_document
+
 
 class StudentDocument(BaseModel):
     """One document attached to a student's application.
@@ -400,24 +453,27 @@ class StudentDocument(BaseModel):
     the upload are created together, and deleting the row is how an applicant
     removes the document.
 
-    `QUALIFYING_TYPES` is the pair that actually satisfies the application, and
-    it is deliberately neither sibling's pair. A teacher sends a degree or a
-    resume and an advisor a licence or a resume, because each is a claim about
-    a career. A student has no career to show. What places a student is simply
-    **evidence they are at the school and in the year they said** — proof of
-    enrollment, a school ID, a transcript or a report card — and either kind is
-    enough, because which of them a family can lay hands on this week differs
-    by school and by country.
+    **`QUALIFYING_TYPES` is one thing, and only an adult applicant is asked
+    for it** (Dec 2026). This used to be proof of enrollment or a transcript,
+    asked of every applicant, and that was answering the wrong question twice
+    over. What a reviewer is deciding is whether this is a real person who is
+    who they say they are — not whether they are enrolled somewhere, which the
+    applicant has already told us and which a school record from another
+    country proves to nobody here. So an applicant over `AGE_OF_MAJORITY`
+    attaches **a government ID or driver's license** and nothing else, and an
+    applicant under it attaches **nothing at all**: a minor has no such
+    document, and the identifiable adult behind them carries that half of the
+    evidence instead (`StudentGuardian.id_document`).
 
-    `RECOMMENDATION`, `CERTIFICATE` and `PORTFOLIO` are invited and never
-    required. A letter from a coach or a teacher is worth reading and some
-    applicants will have one; demanding one would quietly select for the
-    applicants who already know an adult willing to write it, which is the
-    advantage CN-603 and CN-307 name as unevenly distributed rather than
-    earned.
+    The education types below are kept on the enum rather than dropped
+    because applications already hold rows carrying them — deleting a choice
+    would leave a reviewer reading a blank label over a real upload — and
+    because an applicant with something genuinely worth attaching may still
+    do so. None of them is required of anybody.
     """
 
     class DocumentType(models.TextChoices):
+        GOVERNMENT_ID = "GOVERNMENT_ID", "Government ID or driver's license"
         ENROLLMENT = "ENROLLMENT", "Proof of enrollment or school ID"
         TRANSCRIPT = "TRANSCRIPT", "Transcript or report card"
         RECOMMENDATION = "RECOMMENDATION", "Letter of recommendation"
@@ -425,8 +481,9 @@ class StudentDocument(BaseModel):
         PORTFOLIO = "PORTFOLIO", "Portfolio or work sample"
         OTHER = "OTHER", "Other"
 
-    #: Either of these satisfies the application; the rest are supporting.
-    QUALIFYING_TYPES = (DocumentType.ENROLLMENT, DocumentType.TRANSCRIPT)
+    #: What satisfies an adult applicant's one document requirement. A minor
+    #: is asked for no document of their own — see the class docstring.
+    QUALIFYING_TYPES = (DocumentType.GOVERNMENT_ID,)
 
     onboarding = models.ForeignKey(
         StudentOnboarding, on_delete=models.CASCADE, related_name="documents"

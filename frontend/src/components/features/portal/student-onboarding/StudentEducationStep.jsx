@@ -8,12 +8,12 @@ import {
   LABEL_CLASS,
 } from "@/components/features/teachers/onboarding/fieldStyles";
 import {
+  FOCUS_OPTIONS,
   NOT_IN_SCHOOL,
   SCHOOL_TYPE_OPTIONS,
+  graduationYearOptions,
 } from "@/constants/studentOnboarding";
 import OptionsLoadError from "./OptionsLoadError";
-
-const CURRENT_YEAR = new Date().getFullYear();
 
 /**
  * Step 2 — where the applicant studies.
@@ -26,6 +26,14 @@ const CURRENT_YEAR = new Date().getFullYear();
  * the list runs past school: Undergraduate, Graduate School and Adult are
  * grade *levels* as this catalog means the word, and the Cool Nerdz academy
  * really does publish for all three.
+ *
+ * **The finishing year and the focus are dropdowns** (Dec 2026) rather than a
+ * number field and a free-text box. The year had to be typed into a `number`
+ * input, which on a phone is a keypad and four chances to mistype a decade;
+ * the focus collected one spelling of "basketball" per applicant and nothing
+ * anybody could read across. Both still accept an answer that is not on their
+ * list — an application filled in before this change keeps what it was given,
+ * for the same reason the grade select offers a saved grade.
  *
  * **"Not in school right now" is a real answer and it changes the step.** A
  * catalog whose Adult band is career pivots, redundancy and retirement
@@ -47,6 +55,20 @@ export default function StudentEducationStep({ form, errors, onChange, disabled 
     savedGrade === null || grades.some((entry) => entry.value === savedGrade)
       ? grades
       : [{ value: savedGrade, label: `Grade ${savedGrade}` }, ...grades];
+
+  // The same rule for the two new dropdowns: a saved answer is always
+  // offered, so an application filled in before either existed never shows a
+  // select with nothing selected over a value it really holds.
+  const savedYear = Number(form.expected_graduation_year);
+  const yearList = graduationYearOptions();
+  const years =
+    form.expected_graduation_year && !yearList.includes(savedYear)
+      ? [savedYear, ...yearList]
+      : yearList;
+
+  const focusOptions = FOCUS_OPTIONS.includes(form.current_focus)
+    ? FOCUS_OPTIONS
+    : [form.current_focus, ...FOCUS_OPTIONS].filter(Boolean);
 
   return (
     <div className="space-y-5">
@@ -140,24 +162,28 @@ export default function StudentEducationStep({ form, errors, onChange, disabled 
           <label htmlFor="student-onboarding-graduation" className={LABEL_CLASS}>
             When you expect to finish
           </label>
-          <input
+          <select
             id="student-onboarding-graduation"
-            type="number"
-            min={CURRENT_YEAR}
-            max={CURRENT_YEAR + 15}
-            inputMode="numeric"
             value={form.expected_graduation_year}
             onChange={(event) =>
               onChange("expected_graduation_year", event.target.value)
             }
             disabled={disabled}
-            placeholder="Optional"
-            className={FIELD_CLASS}
-          />
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Not sure yet</option>
+            {years.map((year) => (
+              <option key={year} value={String(year)}>
+                {year}
+              </option>
+            ))}
+          </select>
           {errors.expected_graduation_year ? (
             <p className={ERROR_CLASS}>{errors.expected_graduation_year}</p>
           ) : (
-            <p className={HINT_CLASS}>The year, if you know it.</p>
+            <p className={HINT_CLASS}>
+              The year, if you know it. &ldquo;Not sure yet&rdquo; is fine.
+            </p>
           )}
         </div>
       </div>
@@ -166,22 +192,26 @@ export default function StudentEducationStep({ form, errors, onChange, disabled 
         <label htmlFor="student-onboarding-focus" className={LABEL_CLASS}>
           What you&apos;re focused on
         </label>
-        <input
+        <select
           id="student-onboarding-focus"
-          type="text"
-          maxLength={200}
           value={form.current_focus}
           onChange={(event) => onChange("current_focus", event.target.value)}
           disabled={disabled}
-          placeholder="e.g. Basketball — point guard, or Chemistry, or a business I'm starting"
-          className={FIELD_CLASS}
-        />
+          className={`${FIELD_CLASS} cn-p-select`}
+        >
+          <option value="">Choose what fits best</option>
+          {focusOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
         {errors.current_focus ? (
           <p className={ERROR_CLASS}>{errors.current_focus}</p>
         ) : (
           <p className={HINT_CLASS}>
-            Optional, and anything counts — a sport and position, a subject, an
-            instrument, something you&apos;re building.
+            Optional. Pick the closest one — &ldquo;Something else&rdquo; is at
+            the bottom and is a real answer.
           </p>
         )}
       </div>

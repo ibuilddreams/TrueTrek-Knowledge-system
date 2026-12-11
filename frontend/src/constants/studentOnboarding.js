@@ -64,12 +64,12 @@ export const ONBOARDING_STEPS = [
   {
     key: "GUARDIAN",
     label: "Parent or guardian",
-    description: "A grown-up we can reach, if you're under 18",
+    description: "A grown-up we can reach, and their ID if you're under 18",
   },
   {
     key: "DOCUMENTS",
-    label: "Documents",
-    description: "Proof of enrollment or a report card",
+    label: "Your ID",
+    description: "Only if you're 18 or over",
   },
   {
     key: "VERIFICATION",
@@ -120,29 +120,33 @@ export const RELATIONSHIP_OPTIONS = [
   { value: "OTHER", label: "Another responsible adult" },
 ];
 
-/** Mirrors `StudentDocument.DocumentType`. */
+/**
+ * What the documents step offers — `StudentDocument.DocumentType`, cut to the
+ * one kind the application actually asks for (Dec 2026).
+ *
+ * The education types still exist on the model, because applications already
+ * hold rows carrying them and a reviewer must not read a blank label over a
+ * real upload. They are not offered here, because they are not asked for: the
+ * question this application answers is whether the applicant is who they say
+ * they are, not whether they are enrolled somewhere — which they have already
+ * told us, and which a school record from another country proves to nobody
+ * reading it.
+ */
 export const DOCUMENT_TYPE_OPTIONS = [
-  { value: "ENROLLMENT", label: "Proof of enrollment or school ID" },
-  { value: "TRANSCRIPT", label: "Transcript or report card" },
-  { value: "RECOMMENDATION", label: "Letter of recommendation" },
-  { value: "CERTIFICATE", label: "Certificate or award" },
-  { value: "PORTFOLIO", label: "Portfolio or work sample" },
-  { value: "OTHER", label: "Other" },
+  { value: "GOVERNMENT_ID", label: "Government ID or driver's license" },
 ];
 
 /**
- * The two that satisfy the application — `StudentDocument.QUALIFYING_TYPES`.
+ * What satisfies the one document requirement —
+ * `StudentDocument.QUALIFYING_TYPES`.
  *
- * Deliberately neither sibling's pair. A teacher sends a degree or a resume
- * and an advisor a licence or a resume, because each is a claim about a
- * career; a student has none to show. What places a student is evidence they
- * are at the school and in the year they said, and either kind of that is
- * enough — which of them a family can lay hands on this week differs by school
- * and by country. A letter of recommendation is welcome and never required,
- * because demanding one would quietly select for the applicants who already
- * know an adult willing to write it.
+ * **And only an applicant over `AGE_OF_MAJORITY` is asked for it.** A minor
+ * has no government ID, so the identifiable adult behind them carries that
+ * half of the evidence instead (`StudentGuardian.id_document`) and the child
+ * is asked for no document at all. The two cases are mutually exclusive on
+ * the server as well — see `student_onboarding/services.missing_requirements`.
  */
-export const QUALIFYING_DOCUMENT_TYPES = ["ENROLLMENT", "TRANSCRIPT"];
+export const QUALIFYING_DOCUMENT_TYPES = ["GOVERNMENT_ID"];
 
 // Mirrors student_onboarding/validators.py, which re-exports
 // teacher_onboarding's. Duplicated on purpose so the file picker can refuse a
@@ -155,12 +159,157 @@ export const MAX_VIDEO_SIZE_MB = 200;
 
 // Mirrors student_onboarding/services.py.
 export const MIN_ABOUT_LENGTH = 60;
-export const MIN_PERSONAL_STATEMENT_LENGTH = 100;
 export const MAX_ABOUT_LENGTH = 2000;
 export const MAX_PERSONAL_STATEMENT_LENGTH = 2000;
 export const MAX_GOALS = 8;
 export const MAX_DOCUMENTS = 10;
 export const MAX_GUARDIANS = 4;
+
+/**
+ * How many digits a phone number has to carry — mirrors
+ * `student_onboarding.services.PHONE_NUMBER_DIGITS`.
+ *
+ * Eleven, which is a US number with its country code on the front
+ * (1-404-555-0137). This is a US programme whose team rings one roster from
+ * one country, the same product decision `lib/datetime.js` makes about the
+ * clock, so what this catches is a number typed without its country code
+ * rather than a foreign number being refused. Checked only when something was
+ * typed: the field is optional, because plenty of the applicants this catalog
+ * is written for have no phone of their own.
+ */
+export const PHONE_NUMBER_DIGITS = 11;
+
+/** How many digits are in `value`, ignoring spaces, brackets, dashes and `+`. */
+export const countPhoneDigits = (value) =>
+  ((value || "").match(/\d/g) || []).length;
+
+/**
+ * The countries the application may be filled in from.
+ *
+ * **One, for now, and deliberately a list rather than a constant.** The
+ * programme licenses to US schools and every surface here — the clock
+ * (`lib/datetime.js`), the phone rule above, the licensing page — is written
+ * for that one country, so offering a hundred would collect answers nothing
+ * downstream is ready for. It stays an array because the honest change later
+ * is adding a line here, not unpicking a hard-coded string from a form.
+ *
+ * The server still stores free text, so an application filled in before this
+ * dropdown existed keeps the country it was given — the steps offer a saved
+ * answer that is not on the list rather than silently showing nothing
+ * selected, the same rule the grade and pathway selects follow.
+ */
+export const COUNTRY_OPTIONS = ["United States"];
+
+/**
+ * How far ahead "when you expect to finish" may be, from this year.
+ *
+ * Mirrors `student_onboarding.services.MAX_GRADUATION_YEARS_AHEAD`: a
+ * grade-one pupil is a decade off finishing, so "next year" is nowhere near
+ * enough headroom.
+ */
+export const MAX_GRADUATION_YEARS_AHEAD = 15;
+
+/** The years that dropdown offers, this year first. */
+export const graduationYearOptions = (from = new Date().getFullYear()) =>
+  Array.from({ length: MAX_GRADUATION_YEARS_AHEAD + 1 }, (_, index) => from + index);
+
+/**
+ * What an applicant is focused on right now.
+ *
+ * A list rather than free text since Dec 2026, and it has to span **all six
+ * audiences this catalog is written for** — the athlete, the student who
+ * plays no sport, the parent's child, the founder, the Cool Nerdz academy's
+ * reader and the adult band's. "Something else" is last and is a real answer,
+ * because no list of twenty covers the next applicant and forcing one would
+ * collect a wrong answer rather than no answer.
+ */
+export const FOCUS_OPTIONS = [
+  "A sport I compete in",
+  "Getting recruited",
+  "School work and grades",
+  "Test prep (SAT, ACT or similar)",
+  "College applications",
+  "A subject I want to go deeper in",
+  "STEM, coding or engineering",
+  "Music, art or performing",
+  "Writing or media",
+  "A business I'm starting",
+  "A job or an internship",
+  "Building my personal brand",
+  "Money and budgeting",
+  "Leadership or coaching others",
+  "Public speaking and communication",
+  "Confidence and mindset",
+  "Time management and study habits",
+  "Life skills and independence",
+  "A career change",
+  "Figuring out what's next",
+  "Something else",
+];
+
+/**
+ * The goals an applicant may pick, and the reason this is a list at all.
+ *
+ * It used to be a free-text tag input, which produced one spelling of the
+ * same goal per applicant and nothing a reviewer or the catalog could read
+ * across. These are written as the applicant would say them, span the six
+ * audiences, and map onto the pathways the catalog actually publishes —
+ * `MAX_GOALS` of them, because a list of eight priorities is a list of none.
+ */
+export const GOAL_OPTIONS = [
+  "Get recruited",
+  "Get a scholarship",
+  "Get into a college I want",
+  "Raise my grades",
+  "Do better on a big test",
+  "Get stronger or fitter",
+  "Come back from an injury",
+  "Handle pressure better",
+  "Stop procrastinating",
+  "Build better study habits",
+  "Manage my own money",
+  "Get my first job",
+  "Start a business",
+  "Make money from something I'm good at",
+  "Build my personal brand",
+  "Grow an audience the right way",
+  "Understand NIL and contracts",
+  "Learn to say no",
+  "Be a better teammate",
+  "Lead a team or a group",
+  "Speak in public without freezing",
+  "Make friends and handle conflict",
+  "Look after my mental health",
+  "Plan what happens after sport or school",
+  "Be more independent",
+  "Figure out what I actually want",
+];
+
+/**
+ * Why somebody is applying.
+ *
+ * A dropdown since Dec 2026, replacing a hundred-character essay. The essay
+ * was the right question for an adult professional and the wrong one here:
+ * this application is frequently filled in by a nine-year-old, often on a
+ * phone, and a minimum word count was turning "why are you here" into a
+ * writing test that selected for the applicants who are already good at
+ * writing. The reasons below are the real ones, and `about` on step one is
+ * still where somebody writes in their own words if they want to.
+ */
+export const APPLICATION_REASON_OPTIONS = [
+  "I want to get better at my sport and what comes with it",
+  "I want help getting recruited or into a college",
+  "I want to do better at school",
+  "I want to learn things school doesn't teach",
+  "I want to start or grow a business",
+  "I want to learn how to handle money",
+  "I want to build my brand the right way",
+  "I want to be more confident and handle pressure",
+  "I want to work out what to do next",
+  "I'm going through a big change and want support",
+  "A parent, coach or teacher suggested it",
+  "A friend or teammate is here",
+];
 
 /**
  * What the applicant is asked to say on camera, built around the code the
@@ -199,6 +348,26 @@ export const GUARDIAN_CONSENT_DECLARATION =
   "I have shown this to my parent or guardian, they have read the commitments " +
   "below, and they agree to me joining Cool Nerdz. I understand the team may " +
   "email them to check.";
+
+/**
+ * The line the **adult themselves** ticks, on their own entry (Dec 2026).
+ *
+ * Deliberately separate from `GUARDIAN_CONSENT_DECLARATION` above, and the
+ * difference is the whole point: that one is the *applicant* saying their
+ * guardian agrees, and a checkbox in a browser cannot tell who ticked it.
+ * This one is written in the adult's own voice, sits on the adult's own row
+ * beside the adult's own photo ID, and is addressed to the person filling the
+ * form in — which, for a minor, the step says plainly should be the parent
+ * sitting beside them.
+ *
+ * It is the first person for the same reason the advisor application's
+ * safeguarding commitment and this application's conduct commitment are: a
+ * statement somebody is making, not terms they are accepting.
+ */
+export const GUARDIAN_IDENTITY_DECLARATION =
+  "I am this applicant's parent or guardian. The ID I am attaching is mine, " +
+  "the details above are correct, and I agree to the Cool Nerdz team " +
+  "contacting me about this application.";
 
 /**
  * The community commitment — this application's counterpart of the advisor's

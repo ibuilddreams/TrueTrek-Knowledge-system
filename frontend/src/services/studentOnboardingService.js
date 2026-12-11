@@ -9,8 +9,14 @@ import { backendClient } from "./apiClient";
  * same questions in the same order and one portal gate pattern serves all
  * three. What differs is what is asked for: a date of birth, the school and
  * grade they are at, why they are applying, **a parent or guardian** (the
- * requirement neither sibling has), proof of enrollment or a transcript, and
- * a community commitment.
+ * requirement neither sibling has), one identity document, and a community
+ * commitment.
+ *
+ * **Which identity document depends on the applicant's age, and the two are
+ * mutually exclusive** (Dec 2026): an applicant over eighteen attaches their
+ * own government ID through `uploadStudentDocument`, while a minor attaches
+ * nothing and the adult behind them carries that half — their confirmation,
+ * their photo ID and their note all travel on `addStudentGuardian`.
  *
  * **Not to be confused with `onboardingService.js`**, which is the pathway
  * questionnaire — a signed-in student answering questions so the product can
@@ -89,6 +95,13 @@ export async function submitMyStudentApplication() {
  * guardian's inbox is the only thing on a student's application the applicant
  * does not control, which is the whole reason this section is evidence rather
  * than a note.
+ *
+ * **Sent as multipart**, because for a minor applicant this row now carries
+ * the adult's own photo ID as well as their contact details (Dec 2026). One
+ * body shape rather than two, so a request with a file and one without cannot
+ * drift apart — the cost is that a boolean travels as "true"/"false", which
+ * DRF's BooleanField reads back correctly, exactly as
+ * `updateMyStudentApplicationVerification` has it.
  */
 export async function addStudentGuardian({
   fullName,
@@ -97,15 +110,21 @@ export async function addStudentGuardian({
   phoneNumber,
   livesWithStudent = true,
   isPrimary = false,
+  identityConfirmed = false,
+  verificationComment = "",
+  idDocument = null,
 }) {
-  return backendClient.post("/student-onboarding/me/guardians/", {
-    full_name: fullName || "",
-    relationship,
-    email: email || "",
-    phone_number: phoneNumber || "",
-    lives_with_student: livesWithStudent,
-    is_primary: isPrimary,
-  });
+  const formData = new FormData();
+  formData.append("full_name", fullName || "");
+  formData.append("relationship", relationship);
+  formData.append("email", email || "");
+  formData.append("phone_number", phoneNumber || "");
+  formData.append("lives_with_student", String(livesWithStudent));
+  formData.append("is_primary", String(isPrimary));
+  formData.append("identity_confirmed", String(identityConfirmed));
+  formData.append("verification_comment", verificationComment || "");
+  if (idDocument) formData.append("id_document", idDocument);
+  return backendClient.post("/student-onboarding/me/guardians/", formData);
 }
 
 export async function updateStudentGuardian(id, payload) {
@@ -133,6 +152,9 @@ export async function uploadStudentDocument({
   institution,
   yearAwarded,
 }) {
+  // `credentialType` is `CredentialUploadForm`'s name for it; this app's
+  // field is `document_type`, and the mapping lives here rather than in the
+  // component — the API says what the model says.
   const formData = new FormData();
   formData.append("document", file);
   formData.append("document_type", credentialType);

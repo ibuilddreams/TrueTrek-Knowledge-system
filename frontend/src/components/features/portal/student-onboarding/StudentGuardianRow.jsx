@@ -1,6 +1,20 @@
 "use client";
 
-import { Home, Loader2, Mail, Phone, Trash2, UserRound } from "lucide-react";
+import { useState } from "react";
+import {
+  BadgeCheck,
+  ChevronDown,
+  ChevronUp,
+  Home,
+  Loader2,
+  Mail,
+  Phone,
+  Quote,
+  ShieldAlert,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+import CredentialPreview from "@/components/features/teachers/onboarding/CredentialPreview";
 
 /**
  * One parent or guardian on a student's application.
@@ -15,6 +29,15 @@ import { Home, Loader2, Mail, Phone, Trash2, UserRound } from "lucide-react";
  * reviewer can act on by writing to a real adult and asking. The primary chip
  * is beside it for the same reason — "contact the parent" has to resolve to
  * one address, and this row says which.
+ *
+ * **The adult's own ID opens inside the row** (Dec 2026), never in a new tab
+ * and never in a dialog — `CredentialRow`'s rule, for `CredentialRow`'s
+ * reasons: a reviewer reads evidence against the rest of the application, and
+ * this row already sits inside the review modal, where a nested `Modal`
+ * renders off screen. It is shown on the applicant's own summary too, because
+ * an applicant who cannot open what was attached cannot tell the photograph
+ * came out unreadable, which is exactly the error the review then has to
+ * catch.
  */
 export default function StudentGuardianRow({
   guardian,
@@ -24,6 +47,11 @@ export default function StudentGuardianRow({
   isDeleting = false,
   readOnly = false,
 }) {
+  // Closed until asked for — rendering a PDF costs a fetch and a canvas per
+  // page, and an application may carry four adults.
+  const [isIdOpen, setIsIdOpen] = useState(false);
+  const idPanelId = `student-guardian-${guardian.id}-id`;
+
   return (
     <li className="flex items-start gap-3 rounded-xl border border-cn-p-line bg-cn-p-page p-4">
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cn-p-line bg-cn-p-card text-cn-p-accent">
@@ -60,6 +88,70 @@ export default function StudentGuardianRow({
             <Home className="h-3 w-3 shrink-0" />
             Lives with them
           </p>
+        )}
+
+        {/* Said either way round, because an entry carrying neither half is
+            a contact detail rather than evidence, and on a minor's
+            application that is a gap rather than a choice. */}
+        <p
+          className={`mt-2 flex items-center gap-1.5 text-[11px] ${
+            guardian.is_verified_adult ? "text-cn-p-accent" : "text-cn-p-ink-2"
+          }`}
+        >
+          {guardian.is_verified_adult ? (
+            <BadgeCheck className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+          )}
+          {guardian.is_verified_adult
+            ? "Confirmed their identity and attached their ID"
+            : guardian.has_id_document
+              ? "ID attached, confirmation not ticked"
+              : guardian.identity_confirmed
+                ? "Confirmed, but no ID attached"
+                : "No identity confirmation or ID"}
+        </p>
+
+        {guardian.verification_comment && (
+          <p className="mt-2 flex gap-1.5 rounded-lg border border-cn-p-line bg-cn-p-card p-2.5 text-[11px] leading-relaxed font-light text-cn-p-ink-2">
+            <Quote className="h-3 w-3 shrink-0 text-cn-p-ink-2" />
+            <span className="min-w-0 break-words whitespace-pre-wrap">
+              {guardian.verification_comment}
+            </span>
+          </p>
+        )}
+
+        {guardian.id_document_url && (
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => setIsIdOpen((open) => !open)}
+              aria-expanded={isIdOpen}
+              aria-controls={idPanelId}
+              className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-cn-p-line bg-cn-p-card px-2.5 text-[11px] font-semibold text-cn-p-ink-2 transition hover:border-cn-p-accent hover:text-cn-p-accent"
+            >
+              {isIdOpen ? "Hide ID" : "View ID"}
+              {isIdOpen ? (
+                <ChevronUp className="h-3 w-3" />
+              ) : (
+                <ChevronDown className="h-3 w-3" />
+              )}
+            </button>
+            {/* Mounted only while open, so a queue of applications does not
+                fetch and render every parent's passport at once. */}
+            {isIdOpen && (
+              <div
+                id={idPanelId}
+                className="mt-2 rounded-xl border border-cn-p-line bg-cn-p-card p-2.5"
+              >
+                <CredentialPreview
+                  url={guardian.id_document_url}
+                  title={`${guardian.display_name} — ID`}
+                  originalName={guardian.id_document_name}
+                />
+              </div>
+            )}
+          </div>
         )}
       </div>
 

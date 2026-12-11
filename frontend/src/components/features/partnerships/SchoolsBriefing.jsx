@@ -1,21 +1,27 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check } from "lucide-react";
-import { LICENCE_LEVELS } from "@/data/schoolLicensing";
+import { useMutation } from "@tanstack/react-query";
+import { AlertCircle, ArrowRight, Check, Loader2 } from "lucide-react";
+import { BRIEFING_SEAT_OPTIONS, LICENCE_LEVELS } from "@/data/schoolLicensing";
+import { requestLicensingBriefing } from "@/services/partnershipsService";
+import { getApiErrorMessage } from "@/lib/apiErrors";
 
 // "Request a licensing briefing."
 //
-// There is no backend endpoint for a school enquiry, and a form that silently
-// discarded one would be worse than a form that does nothing. So submitting
-// opens the visitor's own mail client with everything they typed already in
-// the message: they see exactly what is sent and to whom, and nothing
-// disappears into a void.
+// **Submitting sends the enquiry to us.** It used to open the visitor's own
+// mail client with everything pre-filled, because there was no endpoint to
+// send it to and a form that silently discarded a lead would have been worse
+// than one that did nothing. That is no longer true — `partnerships`
+// records the request and notifies every admin — and the `mailto:` was the
+// wrong thing on this page regardless: an athletic director opening it from a
+// phone or a locked-down school laptop gets either nothing at all or a jump
+// out of the site into a compose window, and in both cases the job of
+// actually pressing send lands on them.
 //
-// >>> Set this to the real partnerships inbox before this page goes live. <<<
-// Until then it is a deliberately invalid placeholder rather than a guessed
-// address dressed up as a real one.
-const BRIEFING_EMAIL = "partnerships@example.invalid";
+// The success state replaces the form rather than sitting above it, so
+// nobody sends the same enquiry twice wondering whether the first one
+// landed.
 
 const INCLUDES = [
   "30-minute video call",
@@ -27,6 +33,29 @@ const FIELD =
   "h-[50px] w-full rounded-cn-sm border border-cn-muted bg-white px-4 text-cn-ink transition-colors duration-150 hover:border-cn-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent";
 const LABEL = "text-cn-sm font-semibold text-cn-ink";
 
+/**
+ * The sentence describing what the estimator was showing when the request was
+ * sent, so a reply can start from the same numbers instead of asking for them
+ * again.
+ *
+ * It quotes the **discounted** per-student rate, because that is the figure
+ * the visitor was looking at — quoting the list rate here would have the team
+ * open an enquiry that contradicts the screen it came from.
+ */
+function describeEstimate(estimate) {
+  const level = LICENCE_LEVELS.find((item) => item.id === estimate?.levelId);
+  if (!estimate || !level) return "";
+  const rate = `$${estimate.perStudent.toFixed(2)} per student / year`;
+  const discount = estimate.discount?.percent
+    ? ` (${estimate.discount.percent}% volume discount off $${level.rate})`
+    : "";
+  return (
+    `${level.name} at ${rate}${discount} for ` +
+    `${estimate.seats.toLocaleString()} students — about ` +
+    `$${estimate.fee.toLocaleString()} a year.`
+  );
+}
+
 export default function SchoolsBriefing({ sectionRef, estimate }) {
   const [form, setForm] = useState({
     name: "",
@@ -36,35 +65,40 @@ export default function SchoolsBriefing({ sectionRef, estimate }) {
     seats: "",
     notes: "",
   });
+  const [isSent, setIsSent] = useState(false);
+  const [error, setError] = useState("");
+
+  const sendMutation = useMutation({ mutationFn: requestLicensingBriefing });
 
   function update(key) {
     return (event) =>
       setForm((prev) => ({ ...prev, [key]: event.target.value }));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const level = LICENCE_LEVELS.find((item) => item.id === estimate?.levelId);
-    const lines = [
-      `Name: ${form.name}`,
-      `Role: ${form.role}`,
-      `School or academy: ${form.school}`,
-      `Work email: ${form.email}`,
-      `Students: ${form.seats}`,
-      "",
-      // What they were looking at when they asked, so a reply can start from
-      // the same numbers instead of asking for them again.
-      estimate && level
-        ? `Estimate on screen: ${level.name} at $${level.rate} per student / year for ${estimate.seats} students, about $${estimate.fee.toLocaleString()} a year.`
-        : "",
-      "",
-      form.notes,
-    ].filter(Boolean);
-
-    const subject = `Licensing briefing request - ${form.school || "school"}`;
-    window.location.href = `mailto:${BRIEFING_EMAIL}?subject=${encodeURIComponent(
-      subject,
-    )}&body=${encodeURIComponent(lines.join("\n"))}`;
+    setError("");
+    try {
+      await sendMutation.mutateAsync({
+        name: form.name.trim(),
+        role: form.role.trim(),
+        school: form.school.trim(),
+        email: form.email.trim(),
+        // "" is the "not sure yet" option, which is a real answer here and is
+        // sent as no figure rather than as a guess.
+        studentCount: form.seats ? Number(form.seats) : null,
+        notes: form.notes.trim(),
+        estimateSummary: describeEstimate(estimate),
+      });
+      setIsSent(true);
+    } catch (requestError) {
+      setError(
+        getApiErrorMessage(
+          requestError,
+          "We couldn't send that just now. Please try again in a moment.",
+        ),
+      );
+    }
   }
 
   return (
@@ -107,6 +141,32 @@ export default function SchoolsBriefing({ sectionRef, estimate }) {
             </ul>
           </div>
 
+          {isSent ? (
+            // Replaces the form rather than sitting above it, so nobody sends
+            // the same enquiry twice wondering whether the first one landed.
+            <div
+              role="status"
+              className="grid content-center gap-4 bg-white px-10 py-16"
+            >
+              <span className="grid h-12 w-12 place-items-center rounded-full bg-cn-paper-3 text-cn-accent">
+                <Check className="h-6 w-6" strokeWidth={2.6} />
+              </span>
+              <h3 className="text-cn-xl leading-[1.1] font-extrabold tracking-[-0.025em] text-cn-ink">
+                Thanks — we&apos;ve got it.
+              </h3>
+              <p className="text-cn-ink-2">
+                Your request is with our partnerships team. Somebody will reply
+                to{" "}
+                <strong className="font-semibold text-cn-ink">
+                  {form.email}
+                </strong>{" "}
+                to arrange the briefing, usually within two working days.
+              </p>
+              <p className="text-cn-sm text-cn-muted">
+                Nothing is charged and nothing is committed by asking.
+              </p>
+            </div>
+          ) : (
           <form onSubmit={handleSubmit} className="grid gap-6 bg-white px-10 py-16">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-1">
@@ -164,14 +224,19 @@ export default function SchoolsBriefing({ sectionRef, estimate }) {
                 <label htmlFor="b-seats" className={LABEL}>
                   Students
                 </label>
-                <input
+                <select
                   id="b-seats"
-                  type="number"
-                  min="1"
                   className={FIELD}
                   value={form.seats}
                   onChange={update("seats")}
-                />
+                >
+                  <option value="">Not sure yet</option>
+                  {BRIEFING_SEAT_OPTIONS.map((count) => (
+                    <option key={count} value={String(count)}>
+                      {count.toLocaleString()}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div className="grid gap-1 sm:col-span-2">
                 <label htmlFor="b-notes" className={LABEL}>
@@ -187,19 +252,40 @@ export default function SchoolsBriefing({ sectionRef, estimate }) {
               </div>
             </div>
 
+            {error && (
+              <p
+                role="alert"
+                className="flex items-start gap-2.5 rounded-cn-sm bg-[#fdecec] px-4 py-3 text-cn-sm text-[#b91c1c]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </p>
+            )}
+
             <button
               type="submit"
-              className="inline-flex h-[50px] w-fit items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
+              disabled={sendMutation.isPending}
+              className="inline-flex h-[50px] w-fit items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out enabled:hover:-translate-y-px enabled:hover:bg-cn-accent-2 disabled:opacity-70"
             >
-              Send the request
-              <ArrowRight className="h-[18px] w-[18px]" />
+              {sendMutation.isPending ? (
+                <>
+                  <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                  Sending...
+                </>
+              ) : (
+                <>
+                  Send the request
+                  <ArrowRight className="h-[18px] w-[18px]" />
+                </>
+              )}
             </button>
 
             <p className="text-cn-xs text-cn-muted">
-              This opens your email app with the details filled in, so you can
-              see exactly what is sent before it goes.
+              This goes straight to our partnerships team. We only use your
+              details to reply about licensing.
             </p>
           </form>
+          )}
         </div>
       </div>
     </section>

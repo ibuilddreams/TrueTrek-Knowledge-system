@@ -49,6 +49,11 @@ mobile/*.p8
 mobile/*.p12
 mobile/*.key
 mobile/*.mobileprovision
+mobile/credentials/
+mobile/*.keystore
+mobile/build/
+mobile/*.apk
+mobile/*.aab
 
 # OS / editor
 .DS_Store

@@ -13,7 +13,12 @@ class StudentGuardianInline(admin.TabularInline):
         "phone_number",
         "lives_with_student",
         "is_primary",
+        "identity_confirmed",
+        "id_document",
+        "verification_comment",
     )
+    # A moment, not a setting — stamped when the adult ticks the box.
+    readonly_fields = ("identity_confirmed_at",)
 
 
 class StudentDocumentInline(admin.TabularInline):
@@ -79,11 +84,23 @@ class StudentGuardianAdmin(admin.ModelAdmin):
         "relationship",
         "email",
         "is_primary",
+        "identity_confirmed",
         "onboarding",
     )
-    list_filter = ("relationship", "is_primary", "lives_with_student")
+    list_filter = (
+        "relationship",
+        "is_primary",
+        "lives_with_student",
+        "identity_confirmed",
+    )
     search_fields = ("full_name", "email", "onboarding__user__email")
-    readonly_fields = ("created_at", "updated_at")
+    readonly_fields = (
+        "created_at",
+        "updated_at",
+        "identity_confirmed_at",
+        "id_document_name",
+        "id_document_size",
+    )
 
 
 @admin.register(StudentDocument)

@@ -1,7 +1,6 @@
 "use client";
 
 import { useStudentOnboardingOptions } from "@/hooks/useStudentOnboardingOptions";
-import SkillsTagInput from "@/components/features/teachers/SkillsTagInput";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -9,12 +8,13 @@ import {
   LABEL_CLASS,
 } from "@/components/features/teachers/onboarding/fieldStyles";
 import {
+  APPLICATION_REASON_OPTIONS,
   COMMITMENT_OPTIONS,
+  GOAL_OPTIONS,
   MAX_GOALS,
-  MAX_PERSONAL_STATEMENT_LENGTH,
-  MIN_PERSONAL_STATEMENT_LENGTH,
 } from "@/constants/studentOnboarding";
 import OptionsLoadError from "./OptionsLoadError";
+import StudentGoalsPicker from "./StudentGoalsPicker";
 
 /**
  * Step 3 — why the applicant is here.
@@ -31,6 +31,16 @@ import OptionsLoadError from "./OptionsLoadError";
  * pathway runs after approval; this question is only ever context for the
  * person reading.
  *
+ * **The goals and the reason are both picked from a list** (Dec 2026). The
+ * goals were a free-text tag input, which collected one spelling of the same
+ * goal per applicant and nothing a reviewer could read across; the reason was
+ * a hundred-character essay, which is the right question for an adult
+ * professional and the wrong one for a nine-year-old on a phone — it turned
+ * "why are you here" into a writing test that selected for applicants who are
+ * already good at writing. `about` on step one is still where somebody writes
+ * in their own words. Both lists still offer a saved answer that is no longer
+ * on them, for the same reason the pathway select does.
+ *
  * `weekly_commitment` is read as context rather than as a bar — a student with
  * an hour a week is not a worse applicant, and nothing on the server compares
  * the answer against anything. The hint says so, because a question about time
@@ -39,14 +49,42 @@ import OptionsLoadError from "./OptionsLoadError";
 export default function StudentGoalsStep({ form, errors, onChange, disabled }) {
   const { interests, isLoading, isError, refetch } = useStudentOnboardingOptions();
 
-  const statementLength = form.personal_statement.trim().length;
-
   // A saved answer is always offered, even before the list lands and even if
   // the pathway has since been unpublished — the alternative is a select that
   // silently shows nothing selected over a value the application really holds.
   const options = interests.includes(form.interest_pathway)
     ? interests
     : [form.interest_pathway, ...interests].filter(Boolean);
+
+  // The same rule for the reason. An application drafted before this was a
+  // dropdown holds a paragraph, which is offered as its own option rather
+  // than thrown away — truncated in the list only, never in what is saved.
+  const savedReason = form.personal_statement.trim();
+  const reasonOptions = APPLICATION_REASON_OPTIONS.includes(savedReason)
+    ? APPLICATION_REASON_OPTIONS.map((reason) => ({ value: reason, label: reason }))
+    : [
+        ...(savedReason
+          ? [
+              {
+                value: savedReason,
+                label:
+                  savedReason.length > 80
+                    ? `${savedReason.slice(0, 80)}…`
+                    : savedReason,
+              },
+            ]
+          : []),
+        ...APPLICATION_REASON_OPTIONS.map((reason) => ({
+          value: reason,
+          label: reason,
+        })),
+      ];
+
+  // And for the goals, so a goal typed into the old tag input survives.
+  const goalOptions = [
+    ...GOAL_OPTIONS,
+    ...form.goals.filter((goal) => !GOAL_OPTIONS.includes(goal)),
+  ];
 
   return (
     <div className="space-y-5">
@@ -82,22 +120,21 @@ export default function StudentGoalsStep({ form, errors, onChange, disabled }) {
       </div>
 
       <div>
-        <span className={LABEL_CLASS}>
+        <span id="student-onboarding-goals-label" className={LABEL_CLASS}>
           Your goals <span className="text-cn-p-warn">*</span>
         </span>
-        <SkillsTagInput
+        <StudentGoalsPicker
           values={form.goals}
+          options={goalOptions}
           onChange={(values) => onChange("goals", values)}
           disabled={disabled}
           error={errors.goals}
           max={MAX_GOALS}
-          noun="goals"
-          placeholder="e.g. Get recruited, Start a business, Handle my own money"
-          ariaLabel="Add a goal"
+          labelId="student-onboarding-goals-label"
         />
         <p className={HINT_CLASS}>
-          A few words each. What you&apos;d like to be able to do by the end of
-          this year.
+          Pick up to {MAX_GOALS} — what you&apos;d like to be able to do by the
+          end of this year. You can take any of them back off.
         </p>
       </div>
 
@@ -105,31 +142,29 @@ export default function StudentGoalsStep({ form, errors, onChange, disabled }) {
         <label htmlFor="student-onboarding-statement" className={LABEL_CLASS}>
           Why you&apos;re applying <span className="text-cn-p-warn">*</span>
         </label>
-        <textarea
+        <select
           id="student-onboarding-statement"
-          rows={7}
-          maxLength={MAX_PERSONAL_STATEMENT_LENGTH}
           value={form.personal_statement}
           onChange={(event) => onChange("personal_statement", event.target.value)}
           disabled={disabled}
-          placeholder="What made you want to join? What's something you've run into that you'd like to be better at handling?"
-          className={`${FIELD_CLASS} resize-none`}
-        />
-        <div className="flex items-start justify-between gap-3">
-          {errors.personal_statement ? (
-            <p className={ERROR_CLASS}>{errors.personal_statement}</p>
-          ) : (
-            <p className={HINT_CLASS}>
-              At least {MIN_PERSONAL_STATEMENT_LENGTH} characters. This is the
-              part we read most closely — write it yourself, in your own words.
-            </p>
-          )}
-          <p
-            className={`mt-1.5 shrink-0 text-[11px] ${statementLength >= MIN_PERSONAL_STATEMENT_LENGTH ? "text-cn-p-accent" : "text-cn-p-ink-2"}`}
-          >
-            {statementLength}/{MIN_PERSONAL_STATEMENT_LENGTH}
+          className={`${FIELD_CLASS} cn-p-select`}
+        >
+          <option value="">Choose the closest one</option>
+          {reasonOptions.map((reason) => (
+            <option key={reason.value} value={reason.value}>
+              {reason.label}
+            </option>
+          ))}
+        </select>
+        {errors.personal_statement ? (
+          <p className={ERROR_CLASS}>{errors.personal_statement}</p>
+        ) : (
+          <p className={HINT_CLASS}>
+            Pick whichever is nearest. If none of them is quite it, the
+            &ldquo;About you&rdquo; box on the first step is where to say so in
+            your own words.
           </p>
-        </div>
+        )}
       </div>
 
       <div>

@@ -68,7 +68,20 @@ function EmptyNote({ children }) {
   );
 }
 
-function DeclarationChip({ label, accepted, at }) {
+/**
+ * One thing that was or was not agreed to.
+ *
+ * `at` is optional, because not everything this renders is a signature with a
+ * moment behind it — "the adult attached their ID" is a state of the
+ * application rather than something stamped — and `missingLabel` goes with
+ * it, so a chip that is not a declaration does not read "not signed".
+ */
+function DeclarationChip({
+  label,
+  accepted,
+  at = null,
+  missingLabel = " not signed",
+}) {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs ${
@@ -79,7 +92,7 @@ function DeclarationChip({ label, accepted, at }) {
     >
       {accepted ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
       {label}
-      {accepted && at ? ` · ${formatDateTime(at)}` : accepted ? "" : " not signed"}
+      {accepted && at ? ` · ${formatDateTime(at)}` : accepted ? "" : missingLabel}
     </span>
   );
 }
@@ -108,9 +121,13 @@ function labelFor(options, value) {
  *
  * **The age leads, and the guardian band says which of the two cases it is.**
  * That is the one fact this application has that neither sibling does, and
- * everything else about how it should be read follows from it — an empty
- * guardian section is a missing requirement for one applicant and simply does
- * not apply to another.
+ * everything else about how it should be read follows from it — since Dec
+ * 2026 it decides *which half of the identity evidence the application
+ * carries*. A minor's sits on the adult behind them (their own confirmation,
+ * their own photo ID, their own note) and the document section is empty
+ * because nothing was asked for; an adult's is their own government ID and
+ * the guardian section is empty for the same reason. Both bands say which of
+ * the two they are rather than showing an empty box either way.
  *
  * The identity block prints the **code beside the video**, because the code is
  * what makes the video evidence. The commitment block prints the **six lines
@@ -212,7 +229,7 @@ export default function StudentApplicationSummary({ application }) {
               "—"
             )}
           </Fact>
-          <Fact label="In their own words" wide>
+          <Fact label="Why they're applying" wide>
             {application.personal_statement || "—"}
           </Fact>
         </dl>
@@ -225,6 +242,13 @@ export default function StudentApplicationSummary({ application }) {
               label="Guardian agreed"
               accepted={application.guardian_consent_accepted}
               at={application.guardian_consent_accepted_at}
+            />
+          )}
+          {isMinor && (
+            <DeclarationChip
+              label="Adult confirmed their own ID"
+              accepted={Boolean(application.has_verified_guardian)}
+              missingLabel=" — not yet"
             />
           )}
           {guardians.length ? (
@@ -244,7 +268,11 @@ export default function StudentApplicationSummary({ application }) {
         </div>
       </Section>
 
-      <Section icon={FileText} title="Documents" count={documents.length}>
+      <Section
+        icon={FileText}
+        title={isMinor ? "Documents" : "Government ID"}
+        count={documents.length}
+      >
         {documents.length ? (
           <ul className="space-y-2.5">
             {documents.map((document) => (
@@ -252,7 +280,14 @@ export default function StudentApplicationSummary({ application }) {
             ))}
           </ul>
         ) : (
-          <EmptyNote>No proof of enrollment or transcript attached yet.</EmptyNote>
+          // Which of the two this is matters: an empty section is a missing
+          // requirement on an adult's application and simply does not apply
+          // on a minor's, where the adult above carries the ID.
+          <EmptyNote>
+            {isMinor
+              ? `Nothing attached, and nothing is asked for — an applicant under ${AGE_OF_MAJORITY} sends no documents of their own.`
+              : "No government ID attached yet."}
+          </EmptyNote>
         )}
       </Section>
 

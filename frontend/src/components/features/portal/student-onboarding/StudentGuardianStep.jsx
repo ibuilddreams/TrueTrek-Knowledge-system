@@ -43,6 +43,14 @@ import StudentGuardianRow from "./StudentGuardianRow";
  * nothing for the step save to batch. The consent tick is the exception — it
  * belongs to the application rather than to any one guardian, so the wizard
  * saves it with the step.
+ *
+ * **Since Dec 2026 this step also carries a minor's identity evidence.** The
+ * adult ticks their own confirmation, attaches their own photo ID and writes
+ * a line to the review team (`StudentGuardianForm`, `requireIdentity`), and
+ * the applicant is asked for no document at all. The application used to ask
+ * a child for proof of enrollment instead, which answered the wrong question:
+ * a nine-year-old has no government ID, and a school record proves nothing
+ * about who is standing behind them.
  */
 export default function StudentGuardianStep({
   guardians = [],
@@ -152,11 +160,36 @@ export default function StudentGuardianStep({
           label="Nobody added yet."
           description={
             isMinor
-              ? "Add your parent or guardian below."
+              ? "Add your parent or guardian below, with them."
               : "Add somebody below if you'd like them kept in the loop."
           }
           compact
         />
+      )}
+
+      {/* Said before the form rather than discovered inside it: for a minor
+          this step needs the adult in the room, and somebody filling it in on
+          a bus should find that out now rather than after typing an email
+          address. It is also where the student's own documents went — this
+          application used to ask a child for proof of enrollment, which
+          answered the wrong question. */}
+      {isMinor && (
+        <div className="flex items-start gap-3 rounded-xl border border-cn-p-accent-soft bg-cn-p-soft p-4">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-soft-ink" />
+          <p className="text-[13px] leading-relaxed font-light text-cn-p-ink-2">
+            <strong className="font-semibold text-cn-p-ink">
+              Do this part with your parent or guardian sitting with you.
+            </strong>{" "}
+            They tick a confirmation themselves, attach a photo of their own ID
+            or driver&apos;s license, and write a line to the review team. That
+            is how we check who is behind an application from somebody your age
+            — and it means{" "}
+            <strong className="font-semibold text-cn-p-ink">
+              you don&apos;t have to send any documents of your own
+            </strong>
+            .
+          </p>
+        </div>
       )}
 
       {isFull ? (
@@ -170,6 +203,7 @@ export default function StudentGuardianStep({
           isAdding={addMutation.isPending}
           disabled={disabled}
           studentEmail={studentEmail}
+          requireIdentity={isMinor}
         />
       )}
 

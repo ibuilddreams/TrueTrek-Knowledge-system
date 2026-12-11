@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { FileText } from "lucide-react";
+import { FileText, ShieldCheck } from "lucide-react";
 import {
   deleteStudentDocument,
   uploadStudentDocument,
@@ -18,11 +18,24 @@ import CredentialUploadForm from "@/components/features/teachers/onboarding/Cred
 import StudentDocumentRow from "./StudentDocumentRow";
 
 /**
- * Step 5 — the documents: proof of enrollment or a transcript, plus anything
- * else worth attaching.
+ * Step 5 — **one document, and only from an applicant over eighteen**: their
+ * government ID or driver's license.
+ *
+ * This used to ask every applicant for proof of enrollment or a transcript,
+ * and that answered the wrong question twice over (Dec 2026). What a reviewer
+ * is deciding here is whether this is a real person who is who they say they
+ * are — not whether they are enrolled somewhere, which the applicant has
+ * already told us on step two and which a school record from another country
+ * proves to nobody reading it. And a minor has no government ID at all, which
+ * is why their half of the evidence sits on the adult behind them instead
+ * (`StudentGuardianForm`) and this step asks them for nothing.
+ *
+ * The step is still *shown* to a minor rather than skipped, and says so in
+ * words. A step that silently vanished would read as one the applicant had
+ * somehow failed to reach, and the rail counts seven either way.
  *
  * `CredentialUploadForm` is the teacher application's own component, reused
- * rather than reimplemented: a school ID and a degree certificate are the same
+ * rather than reimplemented: an ID and a degree certificate are the same
  * uploading problem, and what a reviewer may open is decided in one place
  * (`lib/fileTypes.js` and `teacher_onboarding/validators.py`). What differs is
  * the list of kinds and the words on two of its fields, so those are props.
@@ -31,7 +44,12 @@ import StudentDocumentRow from "./StudentDocumentRow";
  * file upload is its own request, so there is nothing for the wizard's save to
  * batch.
  */
-export default function StudentDocumentsStep({ documents = [], queryKey, disabled }) {
+export default function StudentDocumentsStep({
+  documents = [],
+  queryKey,
+  disabled,
+  isMinor = false,
+}) {
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState(null);
 
@@ -69,29 +87,30 @@ export default function StudentDocumentsStep({ documents = [], queryKey, disable
 
   return (
     <div className="space-y-5">
-      <p className="text-sm leading-relaxed font-light text-cn-p-ink-2">
-        Upload{" "}
-        <strong className="font-semibold text-cn-p-ink">
-          proof of enrollment or a transcript
-        </strong>{" "}
-        — either one is enough, and a clear photo of your school ID or your last
-        report card counts. All we&apos;re checking is that you&apos;re at the
-        school and in the year you told us.
-      </p>
-
-      {/* Said out loud, because a step that invites a letter without saying
-          this reads as a step that expects one — and a reader who does not
-          know an adult willing to write one would take that as a reason not to
-          apply. The advantage is unevenly distributed, not earned (CN-603,
-          CN-307). */}
-      <p className="rounded-xl border border-cn-p-line bg-cn-p-page p-4 text-[13px] leading-relaxed font-light text-cn-p-ink-2">
-        <strong className="font-semibold text-cn-p-ink">
-          A letter of recommendation is welcome and is never required.
-        </strong>{" "}
-        Not everybody has a coach or a teacher who writes them, and that has
-        nothing to do with how good an applicant you are. If you have one,
-        attach it — the review team reads it.
-      </p>
+      {isMinor ? (
+        <div className="flex items-start gap-3 rounded-xl border border-cn-p-accent-soft bg-cn-p-soft p-4">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-soft-ink" />
+          <p className="text-[13px] leading-relaxed font-light text-cn-p-ink-2">
+            <strong className="font-semibold text-cn-p-ink">
+              There&apos;s nothing for you to upload here.
+            </strong>{" "}
+            Your parent or guardian attached their ID on the step before, and
+            that is the only identity document we need for an applicant under
+            eighteen. No school records, no report cards, nothing else.
+            Carry on to the next step.
+          </p>
+        </div>
+      ) : (
+        <p className="text-sm leading-relaxed font-light text-cn-p-ink-2">
+          Upload{" "}
+          <strong className="font-semibold text-cn-p-ink">
+            a photo of your government ID or driver&apos;s license
+          </strong>
+          . That is the only document we ask for — no school records, no
+          transcripts, nothing else. A clear photo taken on a phone is fine,
+          as long as your name and the photograph are readable.
+        </p>
+      )}
 
       {documents.length > 0 ? (
         <ul className="space-y-3">
@@ -105,13 +124,15 @@ export default function StudentDocumentsStep({ documents = [], queryKey, disable
           ))}
         </ul>
       ) : (
-        <EmptyState
-          tone="portal"
-          icon={FileText}
-          label="No documents yet."
-          description="Add proof of enrollment or a transcript below."
-          compact
-        />
+        !isMinor && (
+          <EmptyState
+            tone="portal"
+            icon={FileText}
+            label="No ID yet."
+            description="Add a photo of your government ID or driver's license below."
+            compact
+          />
+        )
       )}
 
       {isFull ? (
@@ -120,15 +141,22 @@ export default function StudentDocumentsStep({ documents = [], queryKey, disable
           add another.
         </p>
       ) : (
+        // Still offered to a minor, below the note saying nothing is needed:
+        // an applicant who wants to attach something is not refused, and a
+        // form that disappeared would make the note look like a refusal.
         <CredentialUploadForm
           onUpload={handleUpload}
           isUploading={uploadMutation.isPending}
           disabled={disabled}
           typeOptions={DOCUMENT_TYPE_OPTIONS}
-          titlePlaceholder="e.g. School ID card"
-          institutionLabel="School or organization"
-          institutionPlaceholder="e.g. Westview High School"
-          yearLabel="Year"
+          titlePlaceholder="e.g. Driver's license"
+          institutionLabel="Issued by"
+          institutionPlaceholder="e.g. State of Georgia"
+          // "Year issued" rather than "Expires", because the year field
+          // behind it is bounded at this year + 1 on both the form and the
+          // server (`validate_year_awarded`) — an expiry four years out
+          // would be refused, which is not an error anybody could act on.
+          yearLabel="Year issued"
         />
       )}
     </div>
