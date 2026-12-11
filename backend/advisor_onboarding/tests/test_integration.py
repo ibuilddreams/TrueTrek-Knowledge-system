@@ -5,6 +5,8 @@ exercised as the browser exercises it. The unit tests pin the rules; this pins
 that the rules compose into something somebody can actually finish.
 """
 
+from urllib.parse import parse_qs, urlparse
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.test import TestCase
@@ -13,6 +15,7 @@ from rest_framework.test import APIClient
 from advisor_onboarding.models import AdvisorOnboarding
 from instructors.models import InstructorProfile
 from teacher_onboarding.services import can_teach
+from users.verification import build_verification_link
 
 from .factories import (
     A_CATEGORY,
@@ -147,6 +150,26 @@ class AdvisorJourneyTests(TempMediaMixin, TestCase):
             format="multipart",
         )
         self.assertEqual(response.status_code, 200, response.data)
+
+        # --- Step 5b: the one requirement that is not about the application's
+        # contents. Signing up mailed a link; opening it is what proves the
+        # address the decision will be sent to, and until it is opened the
+        # checklist says so.
+        before_confirming = self.client.get("/api/advisor-onboarding/me/").data["data"]
+        self.assertEqual(
+            before_confirming["missing_requirements"],
+            ["Confirm your email address — we sent you a link when you signed up."],
+        )
+
+        query = parse_qs(urlparse(build_verification_link(user)).query)
+        confirmed = APIClient().post(
+            "/api/auth/verify-email/",
+            {"uid": query["uid"][0], "token": query["token"][0]},
+            format="json",
+        )
+        self.assertEqual(confirmed.status_code, 200, confirmed.data)
+        user.refresh_from_db()
+        self.assertTrue(user.is_verified)
 
         # --- Step 6: nothing left, so the submit the screen offers is one the
         # server accepts.

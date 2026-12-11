@@ -462,20 +462,30 @@ class AdminDecisionTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 400)
 
-    def test_a_rejected_application_can_be_reopened(self):
+    def test_rejecting_a_signup_deletes_the_account(self):
+        """A signup account exists for no reason but the application, so the
+        refusal takes it — and with it the row an admin would have reopened.
+        An upgrade applicant is the opposite case and is pinned in
+        `test_teacher_upgrade`."""
         self.as_user(self.admin)
-        self.client.patch(
+
+        response = self.client.patch(
             self.url, {"status": "REJECTED", "review_notes": "Not this time."},
             format="json",
         )
 
-        response = self.client.patch(
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(UserModel.objects.filter(pk=self.applicant.pk).exists())
+        self.assertFalse(
+            AdvisorOnboarding.objects.filter(pk=self.onboarding.pk).exists()
+        )
+
+        again = self.client.patch(
             self.url,
             {"status": "CHANGES_REQUESTED", "review_notes": "Send the licence."},
             format="json",
         )
-
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(again.status_code, 404)
 
     def test_a_draft_is_not_reviewable(self):
         drafting = make_applicant(email="drafting@example.com")

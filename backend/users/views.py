@@ -21,6 +21,8 @@ from .serializers import (
     GoogleAuthSerializer,
     ProfileSerializer,
     ProfileUpdateSerializer,
+    PublicVerificationResendSerializer,
+    build_token_response,
     ResetPasswordSerializer,
     SignupSerializer,
     StudentSerializer,
@@ -78,7 +80,13 @@ PUBLIC_AUTH_AUTHENTICATION_CLASSES = []
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
-    """Login endpoint: authenticates a user and returns JWT tokens."""
+    """Login endpoint: authenticates a user and returns JWT tokens.
+
+    It shapes no refusal of its own — a wrong password, an inactive account
+    and a malformed request all go through `common.exceptions`, which reduces
+    each to a sentence. An unconfirmed email address is deliberately not one
+    of them: see `CustomTokenObtainPairSerializer.validate`.
+    """
 
     serializer_class = CustomTokenObtainPairSerializer
 
@@ -101,9 +109,17 @@ class CustomTokenRefreshView(TokenRefreshView):
 
 
 class SignupView(generics.GenericAPIView):
-    """Self-service signup for the public onboarding flow — creates a STUDENT
-    or TEACHER account (whichever the visitor picked; ADMIN is not an accepted
-    choice) and logs the user in immediately (see SignupSerializer)."""
+    """Self-service signup — creates the account the visitor applied as.
+
+    A STUDENT or a TEACHER (an advisor applicant is a TEACHER too; ADMIN is
+    not an accepted choice), together with the application an admin reviews.
+
+    **It signs the new account in**, and the answer carries the session
+    alongside the address and whether the confirmation link left the server.
+    The applicant goes straight from this form into their application; the
+    link in their inbox is what has to be opened before they can *submit* it,
+    not before they can start. See `SignupSerializer.to_representation`.
+    """
 
     serializer_class = SignupSerializer
     permission_classes = [AllowAny]
@@ -580,13 +596,40 @@ class ResetPasswordView(generics.GenericAPIView):
 
 
 class VerifyEmailView(generics.GenericAPIView):
-    """Confirms an address from the link that was emailed to it.
+    """Confirms an address from the link that was emailed to it, and signs the
+    person in.
 
     `AllowAny`, and `authentication_classes` cleared for the reason the four
     endpoints above clear them: the link is opened in whatever browser the
     person reads their mail in, which may hold a Django `sessionid` from
     `/admin/` and no CSRF token — see `PublicAuthCsrfTests`. The link itself is
     the credential, so being signed in is neither required nor consulted.
+
+    **It returns a session, and the rule for when is the whole of the
+    security argument.** The usual reader is already signed in — signup signs
+    them in — and clicking the link simply confirms the address under them.
+    The reader this matters for is the one who applied on a laptop and opened
+    their mail on a phone: without a session here that browser would ask for
+    the password they chose two minutes earlier before it would show them
+    anything, a hurdle that proves nothing the link has not already proved.
+    Holding a valid link means holding the inbox, which is the same thing a
+    password reset accepts as proof of ownership.
+
+    Three conditions narrow it, and none is incidental:
+
+    * **Only on the click that actually confirms the address.** A replay —
+      the mail re-opened next week, a restored tab — gets the confirmation
+      and no tokens, so a link that leaks later is not a way in. That is why
+      `already_verified` is read here rather than only reported.
+    * **Only for an account that may sign in at all**, so a suspended or
+      deactivated account cannot be let through a side door that skips
+      `CustomTokenObtainPairSerializer`'s own checks.
+    * **The link still expires** on Django's `PASSWORD_RESET_TIMEOUT`.
+
+    The cost is a mail client that prefetches links: the prefetch spends the
+    sign-in and the person then signs in by hand. That is the behaviour they
+    would have had anyway, so the failure is a lost convenience rather than a
+    lost account.
     """
 
     serializer_class = VerifyEmailSerializer
@@ -597,8 +640,19 @@ class VerifyEmailView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         already_verified = serializer.validated_data["already_verified"]
+        user = serializer.validated_data["user"]
+
+        data = {"email_verified": True, "already_verified": already_verified}
+
+        can_sign_in = (
+            user.is_active
+            and user.account_status == UserModel.AccountStatus.ACTIVE
+        )
+        if not already_verified and can_sign_in:
+            data.update(build_token_response(user))
+
         return success_response(
-            {"email_verified": True, "already_verified": already_verified},
+            data,
             message=(
                 "This email address was already confirmed."
                 if already_verified
@@ -612,8 +666,9 @@ class ResendVerificationEmailView(APIView):
 
     Authenticated rather than taking an email, which would be an account
     enumeration oracle *and* a way to mail a stranger on demand. Signup logs
-    the new user straight in, so whoever needs this link can always ask for it
-    from inside their own session.
+    the new user straight in, so whoever needs this link can always ask for
+    it from inside their own session — the review step of each application
+    and Profile & settings both have the button.
 
     Throttled per user: each call sends real mail, and a button somebody taps
     four times while waiting must not send four.
@@ -646,3 +701,59 @@ class ResendVerificationEmailView(APIView):
             {"email_verified": False, "sent": True},
             message=f"We've sent a confirmation link to {request.user.email}.",
         )
+
+
+class PublicResendVerificationEmailView(APIView):
+    """A fresh confirmation link for somebody who cannot sign in to ask for one.
+
+    **The sibling above is not enough for somebody with no session.** That
+    endpoint mails the caller's own address and takes no input, which is
+    exactly what keeps it from being an enumeration oracle — and it is
+    unreachable from the screens that have no session to use: a confirmation
+    link that expired, opened in a browser that was never signed in.
+
+    So this one takes an address, and pays for it with the only defence that
+    works: **it answers every address identically.** A real unconfirmed
+    account, a confirmed one, an address nobody has ever used and a typo all
+    get the same sentence and the same 200, so nothing here says whether an
+    account exists. That is why it reports no send failure either — the
+    honest "the mailer refused it" of the authenticated endpoint would tell a
+    caller their address was one we tried to mail.
+
+    Throttled harder than its sibling for the same reason `advisor`'s inquiry
+    endpoint is: every accepted call may send real mail to an address the
+    caller chose, and the limit is keyed by IP rather than by user because
+    there is no user. `AllowAny` with `authentication_classes` cleared, for
+    the reason the four public auth endpoints clear theirs — a developer
+    signed into `/admin/` carries a `sessionid`, and DRF would otherwise
+    authenticate this anonymous POST as them and enforce CSRF on it.
+    """
+
+    permission_classes = [AllowAny]
+    authentication_classes = PUBLIC_AUTH_AUTHENTICATION_CLASSES
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "email-verification-public"
+    serializer_class = PublicVerificationResendSerializer
+
+    #: Said whatever happened, so the answer carries no information about
+    #: which addresses exist.
+    SAME_ANSWER = (
+        "If that address belongs to an account that still needs confirming, "
+        "we've sent it a new link. It can take a minute to arrive — check "
+        "your spam folder too."
+    )
+
+    def post(self, request, *args, **kwargs):
+        serializer = PublicVerificationResendSerializer(data=request.data)
+        # The one thing it will say no to, and only ever about the request
+        # itself: a missing or malformed address is the caller's own mistake
+        # rather than a fact about any account.
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip()
+
+        user = UserModel.objects.filter(email__iexact=email).first()
+        if user is not None and not user.is_verified:
+            # The outcome is deliberately dropped: see the class docstring.
+            send_verification_email(user)
+
+        return success_response({"sent": None}, message=self.SAME_ANSWER)

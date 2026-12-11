@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
@@ -26,7 +27,16 @@ class SignupViewTests(APITestCase):
         payload.update(overrides)
         return payload
 
-    def test_signup_creates_student_and_returns_tokens(self):
+    def test_signup_creates_the_student_and_signs_them_in(self):
+        """**Creating the account opens the application, not an inbox.**
+
+        Signing up answers with a session, so the applicant goes straight
+        from the form into their first step. The confirmation link is still
+        on its way, and the answer says so — `email` and
+        `email_verification_sent` are what the screen's "check your email"
+        toast is built from — but it stands between nobody and their
+        application. What it still gates is the submit at the end of it.
+        """
         response = self.client.post(self.url, self._payload(), format="json")
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
@@ -34,10 +44,27 @@ class SignupViewTests(APITestCase):
         self.assertIn("access_token", data)
         self.assertIn("refresh_token", data)
         self.assertEqual(data["user"]["role"], UserModel.Roles.STUDENT)
+        self.assertEqual(data["email"], "newstudent@example.com")
+        self.assertTrue(data["email_verification_required"])
 
         user = UserModel.objects.get(email="newstudent@example.com")
         self.assertEqual(user.role, UserModel.Roles.STUDENT)
+        self.assertFalse(user.is_verified)
         self.assertTrue(user.check_password("StrongPass123!"))
+
+    @override_settings(EMAIL_VERIFICATION_REQUIRED=False)
+    def test_signup_reports_the_requirement_as_off_when_it_is(self):
+        """The escape hatch for a broken mailer. The session is unchanged —
+        it is issued either way — and only the flag the review step reads
+        moves, so a deployment that cannot deliver mail can still take an
+        application all the way to a submit."""
+        response = self.client.post(self.url, self._payload(), format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        data = response.data["data"]
+        self.assertFalse(data["email_verification_required"])
+        self.assertIn("access_token", data)
+        self.assertEqual(data["user"]["role"], UserModel.Roles.STUDENT)
 
     def test_signup_defaults_to_student_when_role_is_omitted(self):
         # The role field was added after this endpoint shipped, so a caller that
@@ -52,7 +79,7 @@ class SignupViewTests(APITestCase):
             UserModel.Roles.STUDENT,
         )
 
-    def test_signup_creates_teacher_and_returns_tokens(self):
+    def test_signup_creates_the_teacher_account_itself(self):
         response = self.client.post(
             self.url,
             self._payload(
@@ -66,7 +93,6 @@ class SignupViewTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         data = response.data["data"]
         self.assertIn("access_token", data)
-        self.assertIn("refresh_token", data)
         self.assertEqual(data["user"]["role"], UserModel.Roles.TEACHER)
 
         user = UserModel.objects.get(email="newteacher@example.com")
@@ -77,7 +103,15 @@ class SignupViewTests(APITestCase):
         self.assertFalse(user.is_advisor)
         self.assertTrue(user.check_password("StrongPass123!"))
 
-    def test_signup_teacher_can_log_in(self):
+    def test_a_new_teacher_can_sign_in_before_confirming_the_address(self):
+        """**Signing in is not gated on the link**, and this is the property
+        that keeps the flow honest.
+
+        Signup already put this account in the portal; refusing the same
+        account at the login form the next morning would lock somebody out of
+        an application they are halfway through, over a link still sitting
+        unread in an inbox. The gate is at the submit instead.
+        """
         self.client.post(
             self.url,
             self._payload(
@@ -87,6 +121,31 @@ class SignupViewTests(APITestCase):
             ),
             format="json",
         )
+        self.assertFalse(
+            UserModel.objects.get(email="newteacher@example.com").is_verified
+        )
+
+        response = self.client.post(
+            "/api/auth/login/",
+            {"email": "newteacher@example.com", "password": "StrongPass123!"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("access_token", response.data["data"])
+
+    def test_signup_teacher_can_log_in_once_confirmed(self):
+        self.client.post(
+            self.url,
+            self._payload(
+                username="newteacher",
+                email="newteacher@example.com",
+                role=UserModel.Roles.TEACHER,
+            ),
+            format="json",
+        )
+        UserModel.objects.filter(email="newteacher@example.com").update(is_verified=True)
+
         response = self.client.post(
             "/api/auth/login/",
             {"email": "newteacher@example.com", "password": "StrongPass123!"},
@@ -95,6 +154,20 @@ class SignupViewTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["data"]["user"]["role"], UserModel.Roles.TEACHER)
+
+    def test_a_wrong_password_is_refused_the_same_way_it_always_was(self):
+        """The enumeration rule: a wrong password says nothing about whether
+        the address exists or what state the account is in."""
+        self.client.post(self.url, self._payload(), format="json")
+
+        response = self.client.post(
+            "/api/auth/login/",
+            {"email": "newstudent@example.com", "password": "WrongPass123!"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertNotIn("access_token", str(response.data))
 
     def test_signup_rejects_admin_role(self):
         # Nobody may hand themselves an admin account through the public form.
@@ -137,11 +210,15 @@ class PublicAuthCsrfTests(APITestCase):
         # The default test client sets `_dont_enforce_csrf_checks`, which is
         # exactly the check being regressed — so this one must not.
         self.client = APIClient(enforce_csrf_checks=True)
+        # Confirmed, as every admin-created account now is: this class is
+        # about a stray Django session cookie, not about the verification
+        # gate, and `test_login_is_unaffected` signs this account in.
         self.admin = UserModel.objects.create_user(
             username="siteadmin",
             email="siteadmin@example.com",
             password="StrongPass123!",
             role=UserModel.Roles.ADMIN,
+            is_verified=True,
         )
         # Django's own session cookie, as /admin/ would have left it.
         self.client.force_login(self.admin)

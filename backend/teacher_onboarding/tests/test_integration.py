@@ -3,6 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APITestCase
 
@@ -77,18 +78,13 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
         teacher = UserModel.objects.get(email="riley@example.com")
         self.client.force_authenticate(teacher)
 
-        # --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
-        # 1b. Signing up sent a link to the address they typed, and following
-        # it is what proves the address exists — every later message about
-        # this application is sent there, which is why the application cannot
-        # be submitted until it has been followed. Restore with the rest of
-        # the switch, together with the block in step 4:
-        #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
-        #
-        # self.assertEqual(len(mail.outbox), 1)
-        # self.assertIn("riley@example.com", mail.outbox[0].to)
+        # 1b. Signing up sent a link to the address they typed. Following it
+        # is what proves the address exists — every later message about this
+        # application is sent there — and the account starts unproved until
+        # somebody does.
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("riley@example.com", mail.outbox[0].to)
         self.assertFalse(teacher.is_verified)
-        # -----------------------------------------------------------------
 
         # 2. The portal is closed and nothing can be authored yet.
         state = self.client.get("/api/teacher-onboarding/status/").data["data"]
@@ -182,31 +178,35 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
             format="multipart",
         )
 
-        # --- EMAIL VERIFICATION DISABLED (Dec 2026) ----------------------
-        # 4. Everything about the application itself is done, and the one
-        # thing left is the address — so they open the link from step 1b.
-        # Restore with the rest of the switch; `_verification_link_parts` is
-        # kept below for it.
+        # 3b. Everything about the application itself is done. With the gate
+        # on, the one thing left is the address — so they open the link from
+        # step 1b, read out of the real message rather than minted here, and
+        # the pair posted back is the pair a person would actually click.
         #
-        # before_verifying = self.client.get("/api/teacher-onboarding/me/").data["data"]
-        # self.assertEqual(len(before_verifying["missing_requirements"]), 1)
-        # self.assertIn(
-        #     "Confirm your email address", before_verifying["missing_requirements"][0]
-        # )
-        # self.assertFalse(before_verifying["email_verified"])
-        # self.assertEqual(
-        #     self.client.post("/api/teacher-onboarding/me/submit/").status_code,
-        #     status.HTTP_400_BAD_REQUEST,
-        # )
-        #
-        # uid, token = self._verification_link_parts(mail.outbox[0].body)
-        # confirmed = self.client.post(
-        #     "/api/auth/verify-email/", {"uid": uid, "token": token}, format="json"
-        # )
-        # self.assertEqual(confirmed.status_code, status.HTTP_200_OK)
-        # teacher.refresh_from_db()
-        # self.assertTrue(teacher.is_verified)
-        # -----------------------------------------------------------------
+        # Only this part runs with `EMAIL_VERIFICATION_REQUIRED`, because the
+        # gate is off by default and the rest of the journey is the same
+        # either way: the link is always sent, and whether not having opened
+        # it blocks the submit is a deployment's decision.
+        with override_settings(EMAIL_VERIFICATION_REQUIRED=True):
+            before_verifying = self.client.get("/api/teacher-onboarding/me/").data["data"]
+            self.assertEqual(len(before_verifying["missing_requirements"]), 1)
+            self.assertIn(
+                "Confirm your email address", before_verifying["missing_requirements"][0]
+            )
+            self.assertFalse(before_verifying["email_verified"])
+            self.assertTrue(before_verifying["email_verification_required"])
+            self.assertEqual(
+                self.client.post("/api/teacher-onboarding/me/submit/").status_code,
+                status.HTTP_400_BAD_REQUEST,
+            )
+
+        uid, token = self._verification_link_parts(mail.outbox[0].body)
+        confirmed = self.client.post(
+            "/api/auth/verify-email/", {"uid": uid, "token": token}, format="json"
+        )
+        self.assertEqual(confirmed.status_code, status.HTTP_200_OK)
+        teacher.refresh_from_db()
+        self.assertTrue(teacher.is_verified)
 
         # 4. The review step says there is nothing left to do.
         application = self.client.get("/api/teacher-onboarding/me/").data["data"]

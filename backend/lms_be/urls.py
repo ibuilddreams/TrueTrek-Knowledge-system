@@ -10,6 +10,7 @@ from users.views import (
     CustomTokenRefreshView,
     ForgotPasswordView,
     GoogleAuthView,
+    PublicResendVerificationEmailView,
     ResendVerificationEmailView,
     ResetPasswordView,
     SignupView,
@@ -71,6 +72,12 @@ urlpatterns = [
     path('api/auth/reset-password/', ResetPasswordView.as_view()),
     path('api/auth/verify-email/', VerifyEmailView.as_view()),
     path('api/auth/resend-verification/', ResendVerificationEmailView.as_view()),
+    # The same link for somebody who cannot sign in to ask for one — answers
+    # every address identically, so it says nothing about which exist.
+    path(
+        'api/auth/resend-verification/public/',
+        PublicResendVerificationEmailView.as_view(),
+    ),
     path('api/schema/', SpectacularAPIView.as_view(permission_classes=[AllowAny]), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema', permission_classes=[AllowAny]), name='swagger-ui'),
     path('api/redoc/', SpectacularRedocView.as_view(url_name='schema', permission_classes=[AllowAny]), name='redoc'),

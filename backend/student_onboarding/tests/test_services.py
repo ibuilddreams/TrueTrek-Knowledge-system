@@ -1,5 +1,6 @@
 """The rules a student application turns on, tested where they are decided."""
 
+import os
 from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
@@ -10,6 +11,7 @@ from notifications.models import Notification
 from student_onboarding.models import (
     AGE_OF_MAJORITY,
     StudentDocument,
+    StudentGuardian,
     StudentOnboarding,
 )
 from student_onboarding.options import (
@@ -433,6 +435,96 @@ class ApprovalTests(TempMediaMixin, TestCase):
 
         self.applicant.refresh_from_db()
         self.assertTrue(can_learn(self.applicant))
+
+
+class RejectionTests(TempMediaMixin, TestCase):
+    """What a refusal does, which since Dec 2026 is close the account.
+
+    The application is the only reason a student account exists — nothing
+    else creates a `StudentOnboarding` row — so a refusal that left the
+    account standing left somebody signed in holding nothing, listed in
+    Admin -> Students as an active learner, and left a child's date of birth,
+    their guardian's photo ID and a video of their face in a database with no
+    further use for any of it.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.admin = make_admin()
+        self.applicant = make_applicant()
+        self.onboarding = complete_application(
+            start_onboarding_for_signup(self.applicant)
+        )
+        submit_onboarding(self.onboarding)
+        mail.outbox.clear()
+
+    def _reject(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return review_onboarding(
+                self.onboarding,
+                admin=self.admin,
+                status=StudentOnboarding.ApplicationStatus.REJECTED,
+                notes="The video and the ID are different people.",
+            )
+
+    def test_the_account_and_the_application_both_go(self):
+        applicant_pk = self.applicant.pk
+        onboarding_pk = self.onboarding.pk
+
+        self._reject()
+
+        self.assertFalse(UserModel.objects.filter(pk=applicant_pk).exists())
+        self.assertFalse(StudentOnboarding.objects.filter(pk=onboarding_pk).exists())
+        # By cascade, so nothing of the application is left behind either.
+        self.assertFalse(
+            StudentGuardian.objects.filter(onboarding_id=onboarding_pk).exists()
+        )
+        self.assertFalse(
+            StudentDocument.objects.filter(onboarding_id=onboarding_pk).exists()
+        )
+
+    def test_the_uploads_go_too(self):
+        """Django deletes rows and leaves their files on disk, so the video,
+        the documents and the adult's ID are removed by hand — otherwise a
+        refused application's media outlives every trace of who it belonged
+        to."""
+        paths = [self.onboarding.verification_video.path]
+        paths += [row.document.path for row in self.onboarding.documents.all()]
+        paths += [row.id_document.path for row in self.onboarding.guardians.all()]
+        self.assertTrue(all(os.path.exists(path) for path in paths))
+
+        self._reject()
+
+        for path in paths:
+            self.assertFalse(os.path.exists(path), path)
+
+    def test_the_decision_still_reaches_them_and_their_guardians(self):
+        """The email is queued before the delete and sent on commit, so it
+        carries the notes and arrives even though the account is gone."""
+        self._reject()
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertCountEqual(
+            sent.to, ["applicant@example.com", "dana.rivers@example.com"]
+        )
+        self.assertIn("The video and the ID are different people.", sent.body)
+
+    def test_the_email_does_not_send_them_to_a_portal_that_is_gone(self):
+        self._reject()
+
+        body = mail.outbox[0].body
+        self.assertIn("closed the account", body)
+        self.assertNotIn("/studentportal", body)
+
+    def test_no_in_app_notice_is_written(self):
+        """The bell it would ring belongs to an account deleted moments
+        later, so the email is the whole of what a refused applicant gets."""
+        self._reject()
+
+        self.assertFalse(
+            Notification.objects.filter(verb="STUDENT_ONBOARDING_REJECTED").exists()
+        )
 
 
 class SubmissionTests(TempMediaMixin, TestCase):

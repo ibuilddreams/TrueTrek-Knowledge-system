@@ -77,6 +77,44 @@ export const CREDENTIAL_TYPE_OPTIONS = [
 export const QUALIFYING_CREDENTIAL_TYPES = ["DEGREE", "RESUME"];
 
 /**
+ * The oldest year a qualification, a licence or an ID could sensibly carry.
+ *
+ * Mirrors `MIN_CREDENTIAL_YEAR` in `teacher_onboarding/serializers.py` and
+ * `advisor_onboarding/serializers.py`, and `MIN_YEAR` in
+ * `student_onboarding/services.py` — all three are 1950 and all three refuse
+ * anything outside it.
+ */
+export const MIN_CREDENTIAL_YEAR = 1950;
+
+/**
+ * The years a document's year dropdown offers, **newest first**.
+ *
+ * A dropdown rather than a `number` input since Dec 2026, and the reason is
+ * the same one that moved the student application's finishing year: on a
+ * phone a number field is a bare keypad and four chances to mistype a decade,
+ * and on a desktop its spinner steps one year at a time from blank. A list
+ * cannot be mistyped at all, and it is the only one of the two that says what
+ * range is acceptable before the server refuses it.
+ *
+ * Newest first because that is where the answers are — an ID was issued in
+ * the last few years and a degree usually within the last twenty.
+ *
+ * `latest` defaults to next year, matching `validate_year_awarded` in all
+ * three applications: a degree conferred this coming summer, or an ID issued
+ * at the turn of the year, is an ordinary thing to be holding. A caller whose
+ * field cannot be in the future (a job someone *started*) passes this year
+ * instead — these two lists are the whole of what the three flows need.
+ */
+export const credentialYearOptions = ({
+  latest = new Date().getFullYear() + 1,
+  earliest = MIN_CREDENTIAL_YEAR,
+} = {}) =>
+  Array.from(
+    { length: Math.max(latest - earliest + 1, 0) },
+    (_, index) => latest - index,
+  );
+
+/**
  * Where they teach now — `TeachingPlatform.Platform`, split the way the
  * server validates them. An **online** entry must carry a profile link,
  * because opening it is how a reviewer checks the claim against something

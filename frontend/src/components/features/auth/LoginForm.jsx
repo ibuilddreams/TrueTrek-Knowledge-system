@@ -58,6 +58,13 @@ export default function LoginForm() {
       await login({ email, password });
       markSignInCelebration();
     } catch (error) {
+      // **An unconfirmed email address is not one of the refusals handled
+      // here, because the server does not make it one.** Signing up issues a
+      // session, so an account can already be in the portal with an unproved
+      // address, and turning the same account away at this form would lock
+      // somebody out of an application they are halfway through. What an
+      // unopened link still blocks is the submit at the end of it, which is
+      // where the review step asks for it and offers a fresh one.
       const message = error?.message || "Unable to sign in. Please try again.";
       setFormError(message);
       toastError(message);

@@ -1,12 +1,5 @@
 """Proving the address somebody typed on the signup form is theirs.
 
-**Three tests here are skipped under EMAIL VERIFICATION DISABLED** — the ones
-that assert signup sends the link. The feature itself is intact and the rest
-of this module still runs it end to end: minting a token, following it,
-replaying it, refusing a tampered one. Re-enable with the rest of the switch:
-    grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
-
-
 What these pin is the handful of decisions in `users/verification.py` that
 are easy to undo by accident, each for a reason stated there: that the link
 survives the sign-in signup performs (the password-reset generator's token
@@ -16,11 +9,11 @@ failure, and that a guessed `uid` with a bad token learns nothing.
 """
 
 from smtplib import SMTPAuthenticationError
-from unittest import skip
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 from rest_framework import status
@@ -59,7 +52,6 @@ class SignupSendsTheLinkTests(APITestCase):
         payload.update(overrides)
         return payload
 
-    @skip("EMAIL VERIFICATION DISABLED — signup no longer sends the link")
     def test_signing_up_mails_a_confirmation_link_to_the_address_given(self):
         mail.outbox.clear()
         with self.captureOnCommitCallbacks(execute=True):
@@ -113,20 +105,14 @@ class SignupResponseReportsTheSendTests(APITransactionTestCase):
         payload.update(overrides)
         return payload
 
-    @skip("EMAIL VERIFICATION DISABLED — signup no longer sends the link")
     def test_a_sent_link_is_reported_as_sent(self):
         response = self.client.post(SIGNUP_URL, self._payload(), format="json")
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data["data"]["email_verification_sent"])
 
-    @skip("EMAIL VERIFICATION DISABLED — signup no longer sends the link")
     def test_a_refused_send_is_reported_rather_than_claimed(self):
         """The failure this was written against.
-
-        Skipped rather than left to pass: with the send commented out the flag
-        is `None`, which is falsy, so this would go green while proving
-        nothing at all.
 
         A rejected SMTP login is the usual way mail breaks, and the screen
         used to answer it with a cheerful "check your inbox" over an email
@@ -176,19 +162,17 @@ class VerifyEmailViewTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["data"]["already_verified"])
 
-    def test_the_link_survives_signing_in(self):
+    def test_the_link_survives_a_sign_in(self):
         """The reason this does not use `default_token_generator`.
 
-        Signup logs the new account straight in, and a password-reset token
-        hashes `last_login` — so that generator would invalidate the link
-        before the person ever opened their inbox.
+        That generator hashes `last_login`, so any sign-in between minting a
+        link and clicking it would kill the link — and signup signs the new
+        account straight in, so the very first thing every link has to
+        survive is a `last_login` written seconds after it was minted.
         """
         uid, token = link_parts(self.user)
-        self.client.post(
-            "/api/auth/login/",
-            {"email": "riley@example.com", "password": "StrongPass123!"},
-            format="json",
-        )
+        self.user.last_login = timezone.now()
+        self.user.save(update_fields=["last_login"])
 
         response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
 
@@ -265,6 +249,107 @@ class VerifyEmailViewTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class VerifyEmailSignsThemInTests(APITestCase):
+    """Opening the link is the last step of signing up, not a dead end.
+
+    Signing up issues no session while an address has to be confirmed, so
+    without this the person who just proved their address would be sent to a
+    login form for the password they chose two minutes earlier. The link is
+    proof of the inbox, which is the same standard a password reset accepts —
+    and the three rules below are what keep that from being a way in for
+    anybody else.
+    """
+
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="rileyn",
+            email="riley@example.com",
+            password="StrongPass123!",
+            first_name="Riley",
+            last_name="Novak",
+        )
+
+    def test_the_click_that_confirms_also_signs_them_in(self):
+        uid, token = link_parts(self.user)
+
+        response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        data = response.data["data"]
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(data["already_verified"])
+        self.assertIn("access_token", data)
+        self.assertIn("refresh_token", data)
+        self.assertEqual(data["user"]["email"], "riley@example.com")
+        self.assertEqual(data["user"]["role"], self.user.role)
+
+    def test_the_session_is_a_working_one(self):
+        """Not just a token-shaped string: it has to open the endpoints the
+        person is about to be sent to."""
+        uid, token = link_parts(self.user)
+        access = self.client.post(
+            VERIFY_URL, {"uid": uid, "token": token}, format="json"
+        ).data["data"]["access_token"]
+
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
+
+        self.assertEqual(
+            client.get("/api/user/profile/").status_code, status.HTTP_200_OK
+        )
+
+    def test_a_second_click_confirms_but_does_not_sign_anybody_in(self):
+        """**The rule that keeps a leaked link from being a way in.** A replay
+        — the mail re-opened next week, a tab restored, a prefetch — gets the
+        confirmation and nothing else, so the link spends its sign-in once."""
+        uid, token = link_parts(self.user)
+        self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        data = response.data["data"]
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(data["already_verified"])
+        self.assertNotIn("access_token", data)
+        self.assertNotIn("user", data)
+
+    def test_a_suspended_account_is_confirmed_but_not_let_in(self):
+        """The side door that would otherwise skip every check
+        `CustomTokenObtainPairSerializer` makes."""
+        self.user.account_status = UserModel.AccountStatus.SUSPENDED
+        self.user.save(update_fields=["account_status"])
+        uid, token = link_parts(self.user)
+
+        response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        data = response.data["data"]
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(data["email_verified"])
+        self.assertNotIn("access_token", data)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_verified)
+
+    def test_a_deactivated_account_is_not_let_in_either(self):
+        self.user.is_active = False
+        self.user.save(update_fields=["is_active"])
+        uid, token = link_parts(self.user)
+
+        response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertNotIn("access_token", response.data["data"])
+
+    def test_a_bad_token_issues_nothing(self):
+        uid, _ = link_parts(self.user)
+
+        response = self.client.post(
+            VERIFY_URL, {"uid": uid, "token": "not-a-real-token"}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_verified)
 
 
 class ResendVerificationViewTests(APITestCase):

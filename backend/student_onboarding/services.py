@@ -33,14 +33,25 @@ MIN_ABOUT_LENGTH = 60
 #: one has been stripped out (Dec 2026).
 #:
 #: **Eleven, which is a US number with its country code on the front**
-#: (1-404-555-0137). This is a US programme whose team rings one roster from
+#: (+1 404-555-0137). This is a US programme whose team rings one roster from
 #: one country — the same product decision `common.dates` makes about the
-#: clock — so a number short of the country code is the error this catches,
-#: not a foreign number being refused. Checked only when something was typed:
-#: the field is optional throughout, because plenty of the applicants this
-#: catalog is written for have no phone of their own and the guardian's
-#: number is the one the team would actually ring.
+#: clock — so a number that cannot be dialled from here is the error this
+#: catches, not a foreign number being refused. Checked only when something
+#: was typed: the field is optional throughout, because plenty of the
+#: applicants this catalog is written for have no phone of their own and the
+#: guardian's number is the one the team would actually ring.
+#:
+#: **Nobody is ever asked to supply that leading `1`.** The browser renders
+#: `+1` beside the box, takes ten digits and no more, and assembles the
+#: stored string (`frontend/src/lib/phone.js`,
+#: `.../student-onboarding/PhoneNumberField.jsx`). This is the same rule
+#: counted from the other end, and it is what stands between the database and
+#: a hand-built request — a form cannot be the enforcement, because it is not
+#: the only way in.
 PHONE_NUMBER_DIGITS = 11
+
+#: The country code every stored number carries, as a digit.
+US_COUNTRY_CODE = "1"
 
 MAX_ABOUT_LENGTH = 2000
 MAX_PERSONAL_STATEMENT_LENGTH = 2000
@@ -264,18 +275,18 @@ def missing_requirements(onboarding):
     if not onboarding.conduct_declaration_accepted:
         missing.append("Read and accept the community commitment.")
 
-    # --- EMAIL VERIFICATION DISABLED (Dec 2026) ---------------------------
-    # Off together with the signup email that would clear it, exactly as both
-    # sibling applications have it — leaving this on while nothing can be
-    # delivered traps every applicant behind a requirement they have no way to
-    # satisfy. The three are one switch:
-    #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
+    # Behind `EMAIL_VERIFICATION_REQUIRED`, exactly as both sibling
+    # applications have it and for the same reasons — see
+    # `teacher_onboarding.services.missing_requirements` and the setting.
     #
-    # if not onboarding.user.is_verified:
-    #     missing.append(
-    #         "Confirm your email address — we sent you a link when you signed up."
-    #     )
-    # ----------------------------------------------------------------------
+    # Worth one extra note here: a minor's address is frequently a parent's,
+    # and `_recipients` mails the guardians as well, so the decision reaches
+    # somebody either way. That is a reason the gate matters less on this
+    # application, never a reason to send to an address nobody has proved.
+    if settings.EMAIL_VERIFICATION_REQUIRED and not onboarding.user.is_verified:
+        missing.append(
+            "Confirm your email address — we sent you a link when you signed up."
+        )
 
     return missing
 
@@ -298,16 +309,19 @@ def verified_guardians(onboarding):
 
 
 def normalize_phone_number(value):
-    """A phone number as typed, with the digits counted.
+    """A phone number as typed, beside the bare digits in it.
 
-    Returns `(cleaned, digits)`. The number is kept exactly as the applicant
-    wrote it — brackets, dashes and a leading `+` are how people read their
-    own number back and stripping them would hand a reviewer a string nobody
-    recognises — while `digits` is what `PHONE_NUMBER_DIGITS` is judged
-    against.
+    Returns `(cleaned, digits)`, where `digits` is a **string** rather than a
+    count: both of the rules in `serializers._validated_phone` read it — how
+    many there are, and whether they begin with `US_COUNTRY_CODE` — and a
+    count can only answer the first.
+
+    `cleaned` is kept exactly as the applicant wrote it, because `+1
+    404-555-0137` is a number a reviewer can dial off a queue while
+    `14045550137` is a string they have to parse in their head.
     """
     cleaned = (value or "").strip()
-    return cleaned, sum(1 for character in cleaned if character.isdigit())
+    return cleaned, "".join(character for character in cleaned if character.isdigit())
 
 
 def verification_video_url(onboarding, request=None):
@@ -424,7 +438,18 @@ def submit_onboarding(onboarding):
 
 @transaction.atomic
 def review_onboarding(onboarding, *, admin, status, notes=""):
-    """Records an admin's decision and, on approval, opens the account up."""
+    """Records an admin's decision and, on approval, opens the account up.
+
+    **A rejection also closes the account** — see
+    `removes_account_on_rejection` for why, and for what that costs. The
+    decision is recorded first and the account removed last, so the mail the
+    applicant and their guardians receive is the mail any other decision would
+    have sent; what changes is that there is nothing left for them to open.
+    """
+    removing = status == StudentOnboarding.ApplicationStatus.REJECTED and (
+        removes_account_on_rejection(onboarding)
+    )
+
     onboarding.status = status
     onboarding.review_notes = notes
     onboarding.reviewed_at = timezone.now()
@@ -440,7 +465,67 @@ def review_onboarding(onboarding, *, admin, status, notes=""):
     if onboarding.is_approved:
         apply_to_profiles(onboarding)
 
-    _notify_student_of_decision(onboarding)
+    # Before the delete, and deliberately: the addresses, the guardians and
+    # the notes are all read out of rows that are about to go, and the mail
+    # itself is queued `on_commit` from those values, so it still arrives.
+    _notify_student_of_decision(onboarding, account_removed=removing)
+
+    if removing:
+        remove_rejected_account(onboarding)
+    return onboarding
+
+
+def removes_account_on_rejection(onboarding):
+    """Whether rejecting this application takes the account with it.
+
+    **Always, for a student.** A `StudentOnboarding` row is only ever created
+    by `users.SignupSerializer` (`start_onboarding_for_signup`), so the
+    account exists for no reason other than this application — a student an
+    admin created, invited, seeded or who came in through Google holds no row
+    and never reaches this code. Refusing the application and leaving the
+    account standing leaves somebody signed in holding nothing, listed in
+    Admin -> Students as an active learner they are not, and leaves their
+    name, email, date of birth, their guardian's photo ID and a video of a
+    child's face in a database that now has no use for any of them.
+
+    The cost is real and is why `CHANGES_REQUESTED` exists: a rejection is
+    **final**, because the row an admin would reopen goes with the account.
+    Anything an applicant could fix is sent back rather than refused, and both
+    the admin dialog and the applicant's email say so.
+
+    It is a function rather than a constant because
+    `advisor_onboarding.removes_account_on_rejection` genuinely has to answer
+    "sometimes" — a teacher already here who applies to advise keeps the
+    account they already had — and the three apps are read side by side.
+    """
+    return True
+
+
+def remove_rejected_account(onboarding):
+    """Deletes the refused applicant's account, and this application with it.
+
+    The application, its guardians and its documents all hang off the user by
+    CASCADE, so deleting the user is the whole of the database half. The files
+    are not: Django deletes rows and leaves their uploads on disk, so the
+    video, the documents and the adult's ID are removed by hand first — the
+    same thing `delete_document` and `delete_guardian` do one row at a time.
+
+    `onboarding` is left marked rather than silently stale, because the caller
+    is still holding it to answer the request that asked for the decision.
+    """
+    user = onboarding.user
+
+    if onboarding.verification_video:
+        onboarding.verification_video.delete(save=False)
+    for document in onboarding.documents.all():
+        if document.document:
+            document.document.delete(save=False)
+    for guardian in onboarding.guardians.all():
+        if guardian.id_document:
+            guardian.id_document.delete(save=False)
+
+    user.delete()
+    onboarding.account_removed = True
     return onboarding
 
 
@@ -544,6 +629,18 @@ _DECISION_EMAILS = {
 }
 
 
+#: The last line of the one email a refused applicant gets, in place of the
+#: "open your portal" link every other decision ends on. It says the account
+#: is gone before they discover it by failing to sign in, and it says they may
+#: apply again — the email address is free the moment the account goes, so
+#: that is true rather than a kindness.
+ACCOUNT_CLOSED_NOTICE = (
+    "We've closed the account that was created with this application, so there "
+    "is nothing left to sign in to. If things change, you and your parent or "
+    "guardian are welcome to apply again with the same email address."
+)
+
+
 def _recipients(onboarding):
     """Who a message about this application goes to.
 
@@ -613,7 +710,7 @@ def _confirm_submission_to_student(onboarding):
     )
 
 
-def _notify_student_of_decision(onboarding):
+def _notify_student_of_decision(onboarding, *, account_removed=False):
     decision = _DECISION_EMAILS.get(onboarding.status)
     if decision is None:
         # Every status an admin can record is in the table above; anything
@@ -622,19 +719,30 @@ def _notify_student_of_decision(onboarding):
         return
 
     subject, opening = decision
-    create_notifications_for_users(
-        [onboarding.user_id],
-        verb=f"STUDENT_ONBOARDING_{onboarding.status}",
-        title=subject,
-        message=opening,
-        related_object_type="student_onboarding",
-        related_object_id=onboarding.id,
-    )
+    if not account_removed:
+        # No in-app notice when the account is going: the bell it would ring
+        # belongs to a row the cascade removes moments later, and there is
+        # nobody left who could sign in and read it. The email is the whole of
+        # what a refused applicant gets, which is why it carries the notes.
+        create_notifications_for_users(
+            [onboarding.user_id],
+            verb=f"STUDENT_ONBOARDING_{onboarding.status}",
+            title=subject,
+            message=opening,
+            related_object_type="student_onboarding",
+            related_object_id=onboarding.id,
+        )
 
     body = [opening]
     if onboarding.review_notes.strip():
         body.append(f"Notes from the review team:\n{onboarding.review_notes.strip()}")
-    body.append(f"Open your portal: {settings.FRONTEND_URL}/studentportal")
+    # Telling somebody to open a portal they can no longer sign in to is the
+    # one thing this mail must not do.
+    body.append(
+        ACCOUNT_CLOSED_NOTICE
+        if account_removed
+        else f"Open your portal: {settings.FRONTEND_URL}/studentportal"
+    )
 
     recipients = _recipients(onboarding)
     # on_commit so nothing is announced that a later failure rolls back —

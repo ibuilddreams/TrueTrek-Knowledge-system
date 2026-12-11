@@ -59,6 +59,15 @@ import StudentApplicationSummary from "@/components/features/portal/student-onbo
  * decision is recorded, and the applicant's own screen prints it — so a note
  * left on "under review" is not private, and saying otherwise would be the one
  * mistake this panel could make.
+ *
+ * **Rejecting deletes the account**, which is why its copy is as blunt as
+ * approval's and why its button names the deletion rather than only the
+ * refusal. A student application is only ever created by the public signup
+ * form, so the account exists for no reason but this application, and
+ * `student_onboarding.services.removes_account_on_rejection` takes it with
+ * the refusal. That makes rejection as final as approval and in the opposite
+ * direction: there is no row left to reopen, so anything an applicant could
+ * fix belongs in "Request changes".
  */
 const DECISIONS = [
   {
@@ -115,19 +124,20 @@ const DECISIONS = [
     icon: XCircle,
     label: "Reject",
     consequence:
-      "Tells them the application was not approved and emails them your notes. You can reopen it afterwards.",
-    cta: "Reject application",
+      "Emails them and their guardians your notes, then deletes the account and "
+      + "everything on this application. Final — there is nothing left to reopen.",
+    cta: "Reject and delete the account",
     tone: "danger",
     requiresNotes: true,
     notesHint:
       "Required. They read this word for word, and so do their guardians, so say "
       + "what was missing and keep it kind.",
     confirm: {
-      title: "Reject this application?",
-      confirmLabel: "Reject",
+      title: "Reject this and delete the account?",
+      confirmLabel: "Reject and delete",
       tone: "danger",
       message:
-        "They and their guardians are emailed your notes. Unlike approval this is not final — you can reopen the application later.",
+        "The account this application created is deleted along with the application, the guardians, the documents, the ID and the video. It will not be in Admin → Students afterwards and there is nothing left to reopen, so if this is something they could put right, send it back for changes instead. They and their guardians are emailed your notes, and they can apply again with the same email address.",
     },
   },
 ];

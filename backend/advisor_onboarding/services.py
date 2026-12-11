@@ -387,18 +387,13 @@ def missing_requirements(onboarding):
     if not onboarding.safeguarding_declaration_accepted:
         missing.append("Read and accept the safeguarding commitment.")
 
-    # --- EMAIL VERIFICATION DISABLED (Dec 2026) ---------------------------
-    # Off together with the signup email that would clear it, exactly as the
-    # teacher application has it — leaving this on while nothing can be
-    # delivered traps every applicant behind a requirement they have no way to
-    # satisfy. The two are one switch:
-    #     grep -rn "EMAIL VERIFICATION DISABLED" backend frontend/src
-    #
-    # if not onboarding.user.is_verified:
-    #     missing.append(
-    #         "Confirm your email address — we sent you a link when you signed up."
-    #     )
-    # ----------------------------------------------------------------------
+    # Behind `EMAIL_VERIFICATION_REQUIRED`, exactly as the teacher
+    # application has it and for the same reasons — see
+    # `teacher_onboarding.services.missing_requirements` and the setting.
+    if settings.EMAIL_VERIFICATION_REQUIRED and not onboarding.user.is_verified:
+        missing.append(
+            "Confirm your email address — we sent you a link when you signed up."
+        )
 
     return missing
 
@@ -454,7 +449,18 @@ def submit_onboarding(onboarding):
 
 @transaction.atomic
 def review_onboarding(onboarding, *, admin, status, notes=""):
-    """Records an admin's decision and, on approval, opens the account up."""
+    """Records an admin's decision and, on approval, opens the account up.
+
+    **A rejection may also close the account** — see
+    `removes_account_on_rejection`, which is the one place the three
+    applications genuinely differ on this. The decision is recorded first and
+    the account removed last, so the mail the applicant receives is the mail
+    any other decision would have sent.
+    """
+    removing = status == AdvisorOnboarding.ApplicationStatus.REJECTED and (
+        removes_account_on_rejection(onboarding)
+    )
+
     onboarding.status = status
     onboarding.review_notes = notes
     onboarding.reviewed_at = timezone.now()
@@ -470,7 +476,68 @@ def review_onboarding(onboarding, *, admin, status, notes=""):
     if onboarding.is_approved:
         apply_to_profiles(onboarding)
 
-    _notify_advisor_of_decision(onboarding)
+    # Before the delete, and deliberately: the address and the notes are read
+    # out of rows that may be about to go, and the mail itself is queued
+    # `on_commit` from those values, so it still arrives.
+    _notify_advisor_of_decision(onboarding, account_removed=removing)
+
+    if removing:
+        remove_rejected_account(onboarding)
+    return onboarding
+
+
+def removes_account_on_rejection(onboarding):
+    """Whether rejecting this application takes the account with it.
+
+    **Only a `SIGNUP` application**, and this is where the upgrade case earns
+    its separate origin a second time. For a signup the account exists for no
+    reason other than the application: refusing it and leaving the account
+    standing leaves somebody signed in holding nothing, and leaves their
+    licence, their resume and a video of their face in a database that now has
+    no use for any of them — so the account goes, and a rejection is
+    **final**, because the row an admin would reopen goes with it. Anything an
+    applicant could fix is sent back with `CHANGES_REQUESTED` instead.
+
+    For an `EXISTING_TEACHER` upgrade it is the exact opposite, and deleting
+    there would be the worst bug in this app: that account was vetted as a
+    teacher, may be running courses, a roster and live classes today, and
+    asked only for an **additional** capability. A refusal leaves them
+    precisely where they started — which is the whole promise `Origin` makes —
+    so the row stays, REJECTED and reopenable, and nothing about their account
+    changes at all.
+
+    `is_gating` is the same question every gate in this app and the one in
+    `teacher_onboarding` already asks, so the rule is read from one place
+    rather than re-derived from the origin here.
+    """
+    return onboarding.is_gating
+
+
+def remove_rejected_account(onboarding):
+    """Deletes the refused applicant's account, and this application with it.
+
+    Only ever reached for a `SIGNUP` application — see
+    `removes_account_on_rejection`.
+
+    The application, its practices and its credentials all hang off the user
+    by CASCADE, so deleting the user is the whole of the database half. The
+    files are not: Django deletes rows and leaves their uploads on disk, so
+    the verification video and every document are removed by hand first — the
+    same thing `delete_credential` does one row at a time.
+
+    `onboarding` is left marked rather than silently stale, because the caller
+    is still holding it to answer the request that asked for the decision.
+    """
+    user = onboarding.user
+
+    if onboarding.verification_video:
+        onboarding.verification_video.delete(save=False)
+    for credential in onboarding.credentials.all():
+        if credential.document:
+            credential.document.delete(save=False)
+
+    user.delete()
+    onboarding.account_removed = True
     return onboarding
 
 
@@ -660,7 +727,20 @@ def _confirm_submission_to_advisor(onboarding):
     )
 
 
-def _notify_advisor_of_decision(onboarding):
+#: The last line of the one email a refused *signup* applicant gets, in place
+#: of the "open your portal" link every other decision ends on. It says the
+#: account is gone before they discover it by failing to sign in, and it says
+#: they may apply again — the email address is free the moment the account
+#: goes, so that is true rather than a kindness. A refused upgrade never sees
+#: it: that teacher's portal is exactly where it was.
+ACCOUNT_CLOSED_NOTICE = (
+    "We've closed the account that was created with this application, so there "
+    "is nothing left to sign in to. You're welcome to apply again with the same "
+    "email address."
+)
+
+
+def _notify_advisor_of_decision(onboarding, *, account_removed=False):
     decision = _DECISION_EMAILS.get(onboarding.status)
     if decision is None:
         # Every status an admin can record is in the table above; anything
@@ -669,19 +749,30 @@ def _notify_advisor_of_decision(onboarding):
         return
 
     subject, opening = decision
-    create_notifications_for_users(
-        [onboarding.user_id],
-        verb=f"ADVISOR_ONBOARDING_{onboarding.status}",
-        title=subject,
-        message=opening,
-        related_object_type="advisor_onboarding",
-        related_object_id=onboarding.id,
-    )
+    if not account_removed:
+        # No in-app notice when the account is going: the bell it would ring
+        # belongs to a row the cascade removes moments later, and there is
+        # nobody left who could sign in and read it. The email is the whole of
+        # what a refused applicant gets, which is why it carries the notes.
+        create_notifications_for_users(
+            [onboarding.user_id],
+            verb=f"ADVISOR_ONBOARDING_{onboarding.status}",
+            title=subject,
+            message=opening,
+            related_object_type="advisor_onboarding",
+            related_object_id=onboarding.id,
+        )
 
     body = [opening]
     if onboarding.review_notes.strip():
         body.append(f"Notes from the review team:\n{onboarding.review_notes.strip()}")
-    body.append(f"Open your portal: {settings.FRONTEND_URL}/teacherportal")
+    # Telling somebody to open a portal they can no longer sign in to is the
+    # one thing this mail must not do.
+    body.append(
+        ACCOUNT_CLOSED_NOTICE
+        if account_removed
+        else f"Open your portal: {settings.FRONTEND_URL}/teacherportal"
+    )
 
     recipient = onboarding.user.email
     # on_commit so nothing is announced that a later failure rolls back —

@@ -3,7 +3,23 @@ from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# `override=True` is load-bearing, and the bug it fixes cost real debugging
+# time twice.
+#
+# Without it, `load_dotenv` refuses to replace a variable that is already in
+# `os.environ` — and under `runserver` there always is one. Django's
+# autoreloader is a **parent process that respawns a child**, and the child
+# inherits the parent's environment: the parent read `.env` when it started,
+# so every reload after that re-uses whatever the file said then. Editing
+# `.env` and watching the reloader restart therefore changes nothing, which
+# is how a server ends up quietly mailing through an SMTP host that was
+# replaced hours earlier while reporting that it sent the message.
+#
+# With it, the file is the single source of truth in both directions — which
+# is how this project is configured anyway: every setting below comes from
+# `.env`, and nothing here is expected to arrive from the platform's own
+# environment.
+load_dotenv(override=True)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -211,6 +227,12 @@ REST_FRAMEWORK = {
         # out. Loose enough that a link lost to a spam folder can be asked for
         # again without waiting.
         'email-verification': '6/hour',
+        # The same link, asked for by somebody who cannot sign in to ask —
+        # `PublicResendVerificationEmailView`. Keyed by IP rather than by
+        # user, because there is no user, and every accepted call may send
+        # real mail to an address the caller chose. Loose enough that a
+        # household or an office behind one address can each ask once.
+        'email-verification-public': '10/hour',
         'media-kit-review': '10/hour',
         # Building a media kit from the questionnaire. Lower than
         # media-kit-review's 10/hour because each run is a longer answer
@@ -286,6 +308,44 @@ EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'true').strip().lower() in ('true', '
 EMAIL_USE_SSL = os.getenv('EMAIL_USE_SSL', 'false').strip().lower() in ('true', '1', 'yes')
 PRAXIN_CLIENT_EMAIL = os.getenv('PRAXIN_CLIENT_EMAIL', '').strip()
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@truetrek.edu')
+
+# Whether a confirmed email address is a condition of **submitting an
+# application**. **On by default**, and that one gate is now the whole of it:
+# the teacher's, the advisor's and the student's `missing_requirements` each
+# add a line while the address is unproved, and each submit endpoint refuses
+# on the same list.
+#
+# **It deliberately gates nothing earlier than that.** Signing up issues a
+# session and sends the applicant straight into their application, and
+# signing in never consults the flag — an account that is already *in* the
+# portal with an unconfirmed address must not be turned away from the same
+# portal the next morning over a link still sitting unread in an inbox.
+# Holding the gate at the submit puts it at the one moment the address has to
+# work, because the decision on the application is emailed to it.
+#
+# (It used to govern three gates: no session at signup, a refusal at login,
+# and this. The first two cost far more than they bought — somebody who
+# applied on a laptop and read their mail on a phone confirmed in one browser
+# and was asked to sign in again in the other, and anybody whose mail was
+# slow, filtered or undeliverable got no further than a screen telling them
+# to wait.)
+#
+# Sending the link itself is **not** this switch and happens either way.
+#
+# **Turning this off is the escape hatch for a broken mailer, and it is a real
+# one.** Through Dec 2026 the whole feature sat commented out because the
+# Office 365 mailbox rejected our SMTP login, which left every applicant held
+# behind a link nobody could receive; a capture inbox does the same thing to
+# anybody who is not the developer reading it. If mail stops being delivered,
+# set this to `false` and an application can be submitted without it.
+#
+# Accounts that never go through the public form are unaffected: an admin's,
+# an invited one and a Google one are all marked confirmed when they are
+# created, and `users/migrations/0006` marked every account that already
+# existed when this landed.
+EMAIL_VERIFICATION_REQUIRED = os.getenv(
+    'EMAIL_VERIFICATION_REQUIRED', 'true'
+).strip().lower() in ('true', '1', 'yes')
 
 
 GEMINI_API_KEY = os.getenv('GEMINI_API_KEY')

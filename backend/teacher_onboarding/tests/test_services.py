@@ -1,7 +1,6 @@
-from unittest import skip
-
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.core import mail
+from django.test import TestCase, override_settings
 
 from courses.models import Category, Course
 from instructors.models import InstructorProfile
@@ -108,9 +107,10 @@ class CanTeachTests(TestCase):
         self.assertTrue(state["needs_action"])
         self.assertFalse(state["can_access_portal"])
 
-    def test_a_rejected_application_still_leaves_the_portal_reachable(self):
-        # Nothing is left for them to do, so there is nothing to park them on;
-        # the portal's banner is what tells them the outcome.
+    def test_a_rejection_takes_the_account_with_it(self):
+        """A teacher application is the only reason the account exists, so a
+        refusal closes it rather than leaving somebody signed in holding
+        nothing and listed in Admin -> Teachers as faculty they are not."""
         teacher = make_teacher()
         onboarding = fill_profile(start_onboarding_for_signup(teacher))
         submit_onboarding(onboarding)
@@ -121,10 +121,10 @@ class CanTeachTests(TestCase):
             notes="Credentials could not be verified.",
         )
 
-        state = access_state(teacher)
-        self.assertTrue(state["can_access_portal"])
-        self.assertFalse(state["is_approved"])
-        self.assertFalse(can_teach(teacher))
+        self.assertFalse(UserModel.objects.filter(pk=teacher.pk).exists())
+        # The application goes with it by cascade, which is what makes the
+        # rejection final: there is no row left for an admin to reopen.
+        self.assertFalse(TeacherOnboarding.objects.filter(pk=onboarding.pk).exists())
 
     def test_admins_are_never_gated_and_students_never_pass(self):
         self.assertTrue(can_teach(make_admin()))
@@ -150,24 +150,24 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
     def test_empty_application_lists_every_requirement(self):
         missing = missing_requirements(self.onboarding)
-        # 11 once EMAIL VERIFICATION DISABLED is lifted — the confirmed
-        # address is the eleventh requirement.
-        self.assertEqual(len(missing), 10)
+        # Eleven with `EMAIL_VERIFICATION_REQUIRED` on, which is the default:
+        # the ten pieces of the application plus the confirmed address the
+        # decision on them is sent to. Ten where a deployment turns the gate
+        # off, which has its own test below.
+        self.assertEqual(len(missing), 11)
 
     def test_only_the_evidence_remains_once_the_text_is_filled_in(self):
         fill_profile(self.onboarding)
         missing = missing_requirements(self.onboarding)
 
-        # The four pieces of evidence, each asked for separately: where they
-        # teach now, a degree or resume, the video, and the declaration. Five
-        # once EMAIL VERIFICATION DISABLED is lifted, the fifth being the
-        # confirmed address the decision on the other four is sent to.
-        self.assertEqual(len(missing), 4)
+        # The four pieces of evidence, each asked for separately — where they
+        # teach now, a degree or resume, the video and the declaration — plus
+        # the confirmed address the decision on them is sent to.
+        self.assertEqual(len(missing), 5)
         self.assertTrue(any("place you teach" in item for item in missing))
         self.assertTrue(any("degree certificate or your resume" in item for item in missing))
         self.assertTrue(any("verification video" in item for item in missing))
         self.assertTrue(any("declaration" in item for item in missing))
-        # self.assertTrue(any("Confirm your email address" in item for item in missing))
 
     def test_a_complete_application_has_nothing_left(self):
         fill_profile(self.onboarding)
@@ -178,13 +178,18 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
         self.assertEqual(missing_requirements(self.onboarding), [])
 
-    @skip("EMAIL VERIFICATION DISABLED — submitting no longer asks for it")
+    @override_settings(EMAIL_VERIFICATION_REQUIRED=True)
     def test_an_unconfirmed_email_is_the_only_thing_left(self):
         """The one requirement that is not about the application's contents.
 
         Every message about this application — the receipt, a request for
         changes, the decision — is sent to that address, so an application
         whose address nobody has proved is one whose answer may go nowhere.
+
+        Only asked for where a deployment turned the gate on: the link is
+        always sent, but a gate is dishonest wherever mail cannot actually
+        reach the applicant, so `EMAIL_VERIFICATION_REQUIRED` is off by
+        default and this pins the other half of that switch.
         """
         fill_profile(self.onboarding)
         add_teaching_platform(self.onboarding)
@@ -195,6 +200,19 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
         self.assertEqual(len(missing), 1)
         self.assertIn("Confirm your email address", missing[0])
+
+    @override_settings(EMAIL_VERIFICATION_REQUIRED=False)
+    def test_an_unconfirmed_email_blocks_nothing_while_the_gate_is_off(self):
+        """The escape hatch, and it has to be a real one: a deployment whose
+        mailer is down must not hold every applicant behind a link that
+        cannot reach them, which is exactly what happened through Dec 2026."""
+        fill_profile(self.onboarding)
+        add_teaching_platform(self.onboarding)
+        add_credential(self.onboarding)
+        add_verification_video(self.onboarding)
+
+        self.assertFalse(self.teacher.is_verified)
+        self.assertEqual(missing_requirements(self.onboarding), [])
 
     def test_somewhere_they_used_to_teach_is_not_somewhere_they_teach_now(self):
         fill_profile(self.onboarding)
@@ -388,7 +406,7 @@ class ReviewTests(TestCase):
             "https://youtu.be/abc123",
         )
 
-    def test_the_teacher_is_told_at_every_step_including_the_pick_up(self):
+    def test_being_picked_up_is_announced_in_the_portal(self):
         """Being picked up is not a decision, and is still worth saying.
 
         It used to be deliberately silent. From the applicant's side that
@@ -408,16 +426,32 @@ class ReviewTests(TestCase):
             ).exists()
         )
 
-        review_onboarding(
-            self.onboarding,
-            admin=self.admin,
-            status=TeacherOnboarding.ApplicationStatus.REJECTED,
-            notes="Credentials could not be verified.",
-        )
-        self.assertTrue(
-            Notification.objects.filter(
-                recipient=self.teacher, verb="TEACHER_ONBOARDING_REJECTED"
-            ).exists()
+    def test_a_rejection_is_emailed_even_though_the_account_is_going(self):
+        """The one message a refused applicant gets.
+
+        There is no in-app notice, because the bell it would ring belongs to
+        an account that is deleted a moment later — so the email is the whole
+        of it, and it has to carry the admin's notes and say the account is
+        closed rather than invite them to open a portal they can no longer
+        sign in to.
+        """
+        address = self.teacher.email
+        with self.captureOnCommitCallbacks(execute=True):
+            review_onboarding(
+                self.onboarding,
+                admin=self.admin,
+                status=TeacherOnboarding.ApplicationStatus.REJECTED,
+                notes="Credentials could not be verified.",
+            )
+
+        self.assertEqual(len(mail.outbox), 1)
+        sent = mail.outbox[0]
+        self.assertEqual(sent.to, [address])
+        self.assertIn("Credentials could not be verified.", sent.body)
+        self.assertIn("closed the account", sent.body)
+        self.assertNotIn("/teacherportal", sent.body)
+        self.assertFalse(
+            Notification.objects.filter(verb="TEACHER_ONBOARDING_REJECTED").exists()
         )
 
 

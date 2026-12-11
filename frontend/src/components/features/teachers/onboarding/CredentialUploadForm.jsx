@@ -6,6 +6,7 @@ import {
   ACCEPTED_DOCUMENT_TYPES,
   CREDENTIAL_TYPE_OPTIONS,
   MAX_DOCUMENT_SIZE_MB,
+  credentialYearOptions,
 } from "@/constants/teacherOnboarding";
 import {
   ERROR_CLASS,
@@ -15,7 +16,22 @@ import {
   PRIMARY_BUTTON_CLASS,
 } from "./fieldStyles";
 
-const CURRENT_YEAR = new Date().getFullYear();
+/**
+ * The value the "Somewhere else" entry carries while it is selected.
+ *
+ * It never leaves this component: what is submitted is whatever was typed
+ * into the field it reveals, so nothing downstream — the row, the reviewer's
+ * panel, the database — ever holds a sentinel. The double underscores keep it
+ * from colliding with a real issuer's name.
+ */
+const OTHER_INSTITUTION = "__other__";
+
+/**
+ * The default year list, built once rather than on every render — the two
+ * callers that take it as it comes share one array instead of allocating a
+ * seventy-eight-entry one per keystroke.
+ */
+const DEFAULT_YEAR_OPTIONS = credentialYearOptions();
 
 /**
   * Adds one qualification document.
@@ -30,11 +46,20 @@ const CURRENT_YEAR = new Date().getFullYear();
    * application's.** The advisor application asks for the same kind of thing —
    * a document a human reviewer opens — from a different list (a professional
    * licence rather than a teaching one, a background check rather than an
-   * award), and the student application from a third (a school ID, a report
-   * card), where "Institution" and "Year awarded" are the wrong words for a
-   * school and a school year. Each passes its own rather than carrying a
+   * award), and the student application from a third (a government ID), where
+   * "Institution" and "Year awarded" are the wrong words for a state DMV and
+   * the year a licence was issued. Each passes its own rather than carrying a
    * second copy of this form, and a caller that passes nothing behaves exactly
    * as it always did.
+   *
+   * **Two of its fields are dropdowns rather than typed lines** (Dec 2026).
+   * The year always is, in all three flows: `credentialYearOptions` says why.
+   * The issuer is one only where a caller hands over a list it can be picked
+   * from — `institutionOptions` — which is the student's ID and nothing else,
+   * because a university and a professional register cannot be enumerated and
+   * a state DMV can. Both are still optional fields; neither dropdown forces
+   * an answer, and the issuer's list always ends in "Somewhere else" so a
+   * document from outside it is never squeezed into the nearest wrong entry.
    */
 export default function CredentialUploadForm({
   onUpload,
@@ -44,12 +69,21 @@ export default function CredentialUploadForm({
   titlePlaceholder = "e.g. BSc Mathematics",
   institutionLabel = "Institution",
   institutionPlaceholder = "e.g. State University",
+  institutionOptions = null,
+  institutionOtherLabel = "Somewhere else",
+  institutionOtherPlaceholder = "Type who issued it",
   yearLabel = "Year awarded",
+  yearOptions = DEFAULT_YEAR_OPTIONS,
 }) {
   const emptyForm = {
     credential_type: typeOptions[0].value,
     title: "",
+    // Free text when there is no list, and what the "Somewhere else" entry
+    // reveals when there is. Either way it is what gets submitted.
     institution: "",
+    // Only used when `institutionOptions` is given: "" (not answered), one of
+    // the options, or the sentinel above.
+    institution_choice: "",
     year_awarded: "",
   };
   const [form, setForm] = useState(emptyForm);
@@ -58,10 +92,26 @@ export default function CredentialUploadForm({
   const fileInputRef = useRef(null);
 
   const isResume = form.credential_type === "RESUME";
+  const picksInstitution = Boolean(institutionOptions);
+  const pickedOtherInstitution =
+    picksInstitution && form.institution_choice === OTHER_INSTITUTION;
 
   const updateField = (field) => (event) => {
     setForm((previous) => ({ ...previous, [field]: event.target.value }));
     setErrors((previous) => ({ ...previous, [field]: undefined }));
+  };
+
+  // Switching away from "Somewhere else" drops whatever was typed under it,
+  // so a named issuer can never be submitted with a stale free-text answer
+  // sitting behind it.
+  const handleInstitutionChoice = (event) => {
+    const choice = event.target.value;
+    setForm((previous) => ({
+      ...previous,
+      institution_choice: choice,
+      institution: choice === OTHER_INSTITUTION ? previous.institution : "",
+    }));
+    setErrors((previous) => ({ ...previous, institution: undefined }));
   };
 
   const handleFileChange = (event) => {
@@ -94,14 +144,21 @@ export default function CredentialUploadForm({
   const handleSubmit = async (event) => {
     event.preventDefault();
 
+    // The sentinel is resolved here and nowhere else: everything below this
+    // line deals in the issuer's real name or in an empty string.
+    const institution = picksInstitution
+      ? pickedOtherInstitution
+        ? form.institution.trim()
+        : form.institution_choice
+      : form.institution.trim();
+
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = "Give this document a name.";
     if (!file) nextErrors.file = "Choose a file to upload.";
-    if (form.year_awarded) {
-      const year = Number(form.year_awarded);
-      if (!Number.isInteger(year) || year < 1950 || year > CURRENT_YEAR + 1) {
-        nextErrors.year_awarded = `Enter a year between 1950 and ${CURRENT_YEAR + 1}.`;
-      }
+    // The field itself is optional, but "Somewhere else" with nothing typed
+    // under it would save a blank — which is not what was meant by picking it.
+    if (pickedOtherInstitution && !institution) {
+      nextErrors.institution = "Say who issued it.";
     }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -112,7 +169,9 @@ export default function CredentialUploadForm({
       file,
       credentialType: form.credential_type,
       title: form.title.trim(),
-      institution: form.institution.trim(),
+      institution,
+      // Every year comes from the list, so there is nothing to range-check
+      // here any more; the server still re-checks (`validate_year_awarded`).
       yearAwarded: form.year_awarded,
     });
     // Only clear on success — a failed upload should leave the teacher's
@@ -163,38 +222,83 @@ export default function CredentialUploadForm({
         </div>
 
         <div>
-          <label htmlFor="credential-institution" className={LABEL_CLASS}>
+          <label
+            htmlFor={picksInstitution ? "credential-institution-choice" : "credential-institution"}
+            className={LABEL_CLASS}
+          >
             {institutionLabel}
           </label>
-          <input
-            id="credential-institution"
-            type="text"
-            maxLength={200}
-            value={form.institution}
-            onChange={updateField("institution")}
-            disabled={disabled || isUploading}
-            placeholder={institutionPlaceholder}
-            className={FIELD_CLASS}
-          />
+          {picksInstitution ? (
+            <>
+              <select
+                id="credential-institution-choice"
+                value={form.institution_choice}
+                onChange={handleInstitutionChoice}
+                disabled={disabled || isUploading}
+                className={`${FIELD_CLASS} cn-p-select`}
+              >
+                <option value="">Choose one</option>
+                {institutionOptions.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((option) => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value={OTHER_INSTITUTION}>{institutionOtherLabel}</option>
+              </select>
+              {pickedOtherInstitution && (
+                <input
+                  id="credential-institution"
+                  type="text"
+                  maxLength={200}
+                  value={form.institution}
+                  onChange={updateField("institution")}
+                  disabled={disabled || isUploading}
+                  placeholder={institutionOtherPlaceholder}
+                  // The visible label belongs to the select above, so this
+                  // field carries its own name rather than being read out as
+                  // an unlabelled box.
+                  aria-label={institutionLabel}
+                  className={`${FIELD_CLASS} mt-2`}
+                />
+              )}
+              {errors.institution && <p className={ERROR_CLASS}>{errors.institution}</p>}
+            </>
+          ) : (
+            <input
+              id="credential-institution"
+              type="text"
+              maxLength={200}
+              value={form.institution}
+              onChange={updateField("institution")}
+              disabled={disabled || isUploading}
+              placeholder={institutionPlaceholder}
+              className={FIELD_CLASS}
+            />
+          )}
         </div>
 
         <div>
           <label htmlFor="credential-year" className={LABEL_CLASS}>
             {yearLabel}
           </label>
-          <input
+          <select
             id="credential-year"
-            type="number"
-            min={1950}
-            max={CURRENT_YEAR + 1}
-            inputMode="numeric"
             value={form.year_awarded}
             onChange={updateField("year_awarded")}
             disabled={disabled || isUploading}
-            placeholder={String(CURRENT_YEAR)}
-            className={FIELD_CLASS}
-          />
-          {errors.year_awarded && <p className={ERROR_CLASS}>{errors.year_awarded}</p>}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Not sure</option>
+            {yearOptions.map((year) => (
+              <option key={year} value={String(year)}>
+                {year}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

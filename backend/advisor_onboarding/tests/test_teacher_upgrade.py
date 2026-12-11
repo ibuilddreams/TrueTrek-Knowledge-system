@@ -227,6 +227,16 @@ class ApprovalTests(TempMediaMixin, TestCase):
         # not cost somebody the teaching they were already doing.
         self.assertTrue(can_teach(self.teacher))
         self.assertTrue(access_state(self.teacher)["can_access_portal"])
+        # And emphatically not their account. A refused *signup* is deleted
+        # with its application (`removes_account_on_rejection`); doing that to
+        # a teacher who may be running courses and live classes today would be
+        # the worst bug in this app, so the row survives too, REJECTED and
+        # reopenable.
+        self.assertTrue(UserModel.objects.filter(pk=self.teacher.pk).exists())
+        self.onboarding.refresh_from_db()
+        self.assertEqual(
+            self.onboarding.status, AdvisorOnboarding.ApplicationStatus.REJECTED
+        )
 
 
 class PrefillTests(TestCase):

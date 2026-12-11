@@ -22,10 +22,9 @@ import {
   MIN_ABOUT_LENGTH,
   NOT_IN_SCHOOL,
   ONBOARDING_STEPS,
-  PHONE_NUMBER_DIGITS,
   QUALIFYING_DOCUMENT_TYPES,
-  countPhoneDigits,
 } from "@/constants/studentOnboarding";
+import { isPartialUsPhoneNumber } from "@/lib/phone";
 import OnboardingSidebar from "@/components/features/teachers/onboarding/OnboardingSidebar";
 import {
   PRIMARY_BUTTON_CLASS,
@@ -262,13 +261,12 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       if (!form.country.trim()) {
         nextErrors.country = "Say which country you are in.";
       }
-      // Optional, but a number somebody typed has to be one that can be
-      // dialled — in practice this catches one missing its country code.
-      if (
-        form.phone_number.trim() &&
-        countPhoneDigits(form.phone_number) !== PHONE_NUMBER_DIGITS
-      ) {
-        nextErrors.phone_number = `Enter all ${PHONE_NUMBER_DIGITS} digits, including the country code — for example 1 404 555 0137.`;
+      // Blank is fine and complete is fine; the field itself refuses an
+      // eleventh digit and supplies the country code, so the one state left
+      // to catch is a number somebody started and did not finish.
+      if (isPartialUsPhoneNumber(form.phone_number)) {
+        nextErrors.phone_number =
+          "That number isn't finished — a US number is ten digits after the +1.";
       }
     }
 

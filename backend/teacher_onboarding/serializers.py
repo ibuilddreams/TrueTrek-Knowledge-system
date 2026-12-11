@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
@@ -244,6 +245,13 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
     # sent. It lives on the user, not the application, which is why it is
     # sourced rather than a field.
     email_verified = serializers.BooleanField(source="user.is_verified", read_only=True)
+    # Whether an unconfirmed address actually *blocks* this application, which
+    # is `settings.EMAIL_VERIFICATION_REQUIRED` and is off by default. Sent
+    # rather than assumed in the browser so the review step's "confirm your
+    # address" panel appears exactly when `missing_requirements` asked for it
+    # — the rule that screen is built on is that it can never tell somebody
+    # they are blocked by something the server is not asking for.
+    email_verification_required = serializers.SerializerMethodField()
 
     class Meta:
         model = TeacherOnboarding
@@ -273,6 +281,7 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
             "identity_declaration_accepted",
             "identity_declaration_accepted_at",
             "email_verified",
+            "email_verification_required",
             "submitted_at",
             "reviewed_at",
             "reviewed_by",
@@ -296,6 +305,9 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
 
     def get_verification_video_url(self, obj):
         return verification_video_url(obj, self.context.get("request"))
+
+    def get_email_verification_required(self, obj):
+        return settings.EMAIL_VERIFICATION_REQUIRED
 
     def get_missing_requirements(self, obj):
         return missing_requirements(obj)

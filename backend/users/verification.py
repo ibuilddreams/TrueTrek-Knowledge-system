@@ -8,14 +8,23 @@ sets `CustomUser.is_verified`, which is the field invitations already use for
 exactly this meaning (accepting an invitation proves the same thing, so
 `invitations.py` sets it too).
 
+**The link is never in the way of the account.** Signing up issues a session
+and sends the applicant straight into their application, and signing in
+never consults the flag; what opening the link decides is whether the
+application may be **submitted** — see `settings.EMAIL_VERIFICATION_REQUIRED`
+for that one gate, why it sits there rather than at the door, and why it can
+be switched off.
+
 **The token is not `default_token_generator`.** That one is for password
 resets and hashes `user.password` and `user.last_login` into the token on
 purpose, so a reset link dies the moment the password changes or the user
-signs in. Both are wrong here: signup logs the new user straight in, which
-would invalidate the link before they ever reached their inbox. This hashes
-the primary key and the address being proved — so a link survives signing in
-and changing a password, and stops working when the address is changed to a
-different one or when it expires.
+signs in. Both are wrong here: a confirmation link has to survive everything
+an account does between being mailed and being clicked — and signup signs
+the new account in, so the very first thing it has to survive is a
+`last_login` written seconds after it was minted. This
+hashes the primary key and the address being proved — so a link survives both,
+and stops working when the address is changed to a different one or when it
+expires.
 
 Lifetime is Django's `PASSWORD_RESET_TIMEOUT` (three days unless the project
 sets otherwise), which `PasswordResetTokenGenerator.check_token` reads. An
