@@ -8,14 +8,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 // the same furniture drives the real file, so the play button, the chapter
 // rail and the progress strip are wired rather than decorative.
 //
-// Chapters one and two have been filmed; the third has not. A chapter
-// without a `videoUrl` is listed but not playable — the rail still says
-// there are three parts, and dropping the next file in is one line here (a
-// `videoUrl`, its `seconds`, and a poster frame beside it in
-// `/public/videos/`). Everything that reads like a fact — the per-chapter
-// runtime, the "parts ready" chip, the segment widths under the title — is
-// derived from that table rather than written out, so a chapter that does
-// not exist is never advertised as if it did.
+// All three chapters have been filmed. The rail still handles one that has
+// not: a chapter without a `videoUrl` is listed but not playable, and
+// dropping a later file in is one line here (a `videoUrl`, its `seconds`,
+// and a poster frame beside it in `/public/videos/`). Everything that reads
+// like a fact — the per-chapter runtime, the "parts ready" chip, the note at
+// the foot of the rail, the segment widths under the title — is derived from
+// that table rather than written out, so a chapter that does not exist is
+// never advertised as if it did.
 //
 // `seconds` is the file's real runtime and is what the strip is weighted by
 // before playback begins; once the browser has the file's metadata the
@@ -31,30 +31,21 @@ const CHAPTERS = [
   {
     id: "ch-curriculum",
     title: "The 9-tier curriculum pathing guide",
-    videoUrl: "/videos/cool-nerdz-branded.mp4",
-    poster: "/videos/cool-nerdz-branded-poster.jpg",
-    seconds: 51,
+    videoUrl: "/videos/build-your-legacy.mp4",
+    poster: "/videos/build-your-legacy-poster.jpg",
+    seconds: 70,
   },
   {
     id: "ch-portal",
     title: "The portal and live drills walkthrough",
-    videoUrl: null,
-    poster: null,
-    seconds: null,
+    videoUrl: "/videos/cool-nerdz-branded.mp4",
+    poster: "/videos/cool-nerdz-branded-poster.jpg",
+    seconds: 51,
   },
 ];
 
 const READY_CHAPTERS = CHAPTERS.filter((chapter) => Boolean(chapter.videoUrl));
 const PENDING_CHAPTERS = CHAPTERS.filter((chapter) => !chapter.videoUrl);
-
-// How much footage actually exists, summed off the same table the rail is
-// drawn from. Like the chip above it, this is derived rather than written
-// out: a runtime quoted for a chapter nobody has filmed is the one thing
-// this panel must never say.
-const FILMED_SECONDS = READY_CHAPTERS.reduce(
-  (sum, chapter) => sum + (chapter.seconds ?? 0),
-  0,
-);
 
 // How far an arrow key steps the playhead. Five seconds is small enough to
 // land on a sentence in a 71-second briefing and large enough to be worth a
@@ -90,9 +81,9 @@ function partsLabel() {
   return `${READY_CHAPTERS.length} of ${CHAPTERS.length} parts ready`;
 }
 
-// The line under the runtime, for as long as a chapter is still unfilmed.
-// It names the chapters by their real position in the rail, so it cannot
-// promise a part that is already here or miss one that is not.
+// The line at the foot of the rail, for as long as a chapter is still
+// unfilmed. It names the chapters by their real position in the rail, so it
+// cannot promise a part that is already here or miss one that is not.
 function pendingLabel() {
   const numbers = PENDING_CHAPTERS.map(
     (chapter) => CHAPTERS.indexOf(chapter) + 1,
@@ -679,25 +670,20 @@ export default function BriefingRoom() {
           })}
         </ol>
 
-        {/* The foot of the rail. Nothing sits under the list any more, so
-            the column needs a bottom edge of its own — and the two things
-            worth putting there are both answers the chapter table already
-            holds: how much footage exists, and what is still to come. */}
-        <div className="mt-auto border-t border-cn-rule px-6 py-5">
-          <div className="flex items-baseline justify-between gap-4">
-            <small className="text-cn-xs font-semibold uppercase tracking-[0.08em] text-cn-muted">
-              Filmed so far
-            </small>
-            <b className="text-cn-base tabular-nums text-cn-ink">
-              {formatTime(FILMED_SECONDS)}
-            </b>
-          </div>
-          {PENDING_CHAPTERS.length > 0 && (
-            <p className="m-0 mt-2 text-cn-sm leading-[1.5] text-cn-ink-2">
+        {/* The foot of the rail, and only while a chapter is still unfilmed.
+            The total runtime used to sit here as well; it said nothing the
+            chip above the list does not already say ("3 parts, 3 min"), so
+            the rail now ends on the chapters themselves. What is left is the
+            one thing the table knows and nothing else on the panel says:
+            which part has not been filmed yet. With every chapter in, this
+            renders nothing at all. */}
+        {PENDING_CHAPTERS.length > 0 && (
+          <div className="mt-auto border-t border-cn-rule px-6 py-5">
+            <p className="m-0 text-cn-sm leading-[1.5] text-cn-ink-2">
               {pendingLabel()}
             </p>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );
