@@ -50,7 +50,17 @@ export default function CobaltPathwayCard({
         <p className="text-cn-sm text-cn-ink-2">{pathway.summary}</p>
 
         <div className="flex min-h-[38px] items-center justify-between gap-3 text-cn-sm text-cn-muted">
-          <span>{pathway.course_count} courses</span>
+          {/* `pathway_tiers` is the bundle's own bands (Pathway > Tier >
+              Course), not the `tiers` ladder it hangs from, which is the
+              other key on this same payload. A pathway with no bands reads
+              as it always did. */}
+          <span>
+            {pathway.course_count} courses
+            {pathway.pathway_tiers?.length > 0 &&
+              ` · ${pathway.pathway_tiers.length} tier${
+                pathway.pathway_tiers.length === 1 ? "" : "s"
+              }`}
+          </span>
 
           {!isResolved ? (
             <span aria-hidden="true" />

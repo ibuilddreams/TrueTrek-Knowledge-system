@@ -124,7 +124,10 @@ function PathwayDetailBody({ pathway }) {
               </section>
             )}
 
-            <PathwayCourseList courses={pathway.courses} />
+            <PathwayCourseList
+              courses={pathway.courses}
+              tiers={pathway.pathway_tiers}
+            />
 
             <ChecklistPanel
               id="pathway-audience-heading"

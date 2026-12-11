@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.utils.text import slugify
@@ -97,9 +98,72 @@ class Pathway(BaseModel):
         super().save(*args, **kwargs)
 
 
+class PathwayTier(BaseModel):
+    """A band of courses *inside* one pathway — the client's "Developmental
+    Tier", the middle level of Pathway > Tier > Course.
+
+    **Not `tiers.Tier`**, which is the opposite axis: that one groups whole
+    pathways into a nine-rung unlock ladder (`tiers.TierPathway`) and carries
+    a student's `TierProgress`. This one never leaves its pathway, gates
+    nothing and is bought with the bundle it belongs to; it exists so a
+    fifty-course pathway reads as four stages rather than one list of fifty.
+    That is why it lives here beside `PathwayCourse` rather than in the
+    `tiers` app, and why the API calls it `pathway_tiers` — a pathway payload
+    already carries `tiers`, meaning the ladder rungs it hangs from.
+
+    The name is the client's own band label, which is also the `subject`
+    ("Level 2: Player & Team Architecture", "Tier 1: Foundations") each of its
+    courses carries in `seeddata`'s `COURSE_DEFS`. The two are seeded from one
+    value for that reason: a course page saying it sits in one band while the
+    pathway outline files it under another is the contradiction this model
+    exists to remove.
+
+    A tier holds no courses of its own — `PathwayCourse.tier` is what puts a
+    course in one, so a course is in a tier only by way of the pathway that
+    tier belongs to, and never in a tier of some other pathway
+    (`PathwayCourse.clean`, and the serializers that write it).
+    """
+
+    pathway = models.ForeignKey(
+        Pathway, on_delete=models.CASCADE, related_name="pathway_tiers"
+    )
+    name = models.CharField(max_length=255)
+    # The sheet's "Focus Area & Core Domain" column — the one line describing
+    # what the whole band covers ("Self-Mastery & Core Philosophy"). Optional:
+    # the earlier sheets gave the band a name and nothing else.
+    focus_area = models.CharField(max_length=255, blank=True)
+    description = models.TextField(blank=True)
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("pathway", "name")
+        ordering = ["pathway", "order", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["pathway", "order"],
+                name="unique_pathwaytier_order_per_pathway",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.pathway} / {self.name}"
+
+
 class PathwayCourse(BaseModel):
     pathway = models.ForeignKey(Pathway, on_delete=models.CASCADE, related_name="pathway_courses")
     course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="pathway_courses")
+    # Which band of its pathway this course sits in; NULL means "not filed in
+    # one yet", which is what every row held before tiers existed and what a
+    # course attached by hand starts as. SET_NULL rather than CASCADE because
+    # deleting a tier must not take its courses out of the bundle — a student
+    # may have bought it; the courses simply stop being filed under a band.
+    tier = models.ForeignKey(
+        "PathwayTier",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="tier_courses",
+    )
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -112,6 +176,19 @@ class PathwayCourse(BaseModel):
                 name="unique_pathwaycourse_order_per_pathway",
             )
         ]
+
+    def clean(self):
+        """A course is filed under a band of its *own* pathway, never another's.
+
+        Enforced here and in the serializers rather than by a database
+        constraint, because Postgres cannot check a value against a column on
+        a second table without a trigger.
+        """
+        super().clean()
+        if self.tier_id and self.tier.pathway_id != self.pathway_id:
+            raise ValidationError(
+                {"tier": "That tier belongs to a different pathway."}
+            )
 
     def __str__(self):
         return f"{self.pathway} -> {self.course}"

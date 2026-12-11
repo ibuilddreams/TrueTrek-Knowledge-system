@@ -49,8 +49,12 @@ export async function deletePathway(id) {
   return backendClient.delete(`/pathways/${id}/`);
 }
 
-export async function attachCourseToPathway(pathwayId, courseId) {
-  return backendClient.post(`/pathways/${pathwayId}/courses/`, { course: courseId });
+export async function attachCourseToPathway(pathwayId, courseId, tierId = null) {
+  // `tier` is optional: left out, the course lands in the pathway unfiled,
+  // which is what every attachment did before pathway tiers existed.
+  const payload = { course: courseId };
+  if (tierId) payload.tier = tierId;
+  return backendClient.post(`/pathways/${pathwayId}/courses/`, payload);
 }
 
 export async function detachCourseFromPathway(pathwayId, courseId) {
@@ -59,6 +63,39 @@ export async function detachCourseFromPathway(pathwayId, courseId) {
 
 export async function reorderPathwayCourses(pathwayId, entries) {
   return backendClient.patch(`/pathways/${pathwayId}/courses/order/`, entries);
+}
+
+// --- Pathway tiers -----------------------------------------------------------
+// The bands *inside* one pathway (Pathway > Tier > Course). Not the `tiers`
+// app's ladder, which groups whole pathways and lives in `tiersService.js`.
+
+export async function getPathwayTiers(pathwayId) {
+  return backendClient.get(`/pathways/${pathwayId}/tiers/`);
+}
+
+export async function createPathwayTier(pathwayId, payload) {
+  return backendClient.post(`/pathways/${pathwayId}/tiers/`, payload);
+}
+
+export async function updatePathwayTier(pathwayId, tierId, payload) {
+  return backendClient.patch(`/pathways/${pathwayId}/tiers/${tierId}/`, payload);
+}
+
+// Deletes the band only — its courses stay attached to the pathway, unfiled.
+export async function deletePathwayTier(pathwayId, tierId) {
+  return backendClient.delete(`/pathways/${pathwayId}/tiers/${tierId}/`);
+}
+
+export async function reorderPathwayTiers(pathwayId, entries) {
+  return backendClient.patch(`/pathways/${pathwayId}/tiers/order/`, entries);
+}
+
+// Moves one attached course into a band, or out of every band (`tierId: null`).
+export async function setPathwayCourseTier(pathwayId, pathwayCourseId, tierId) {
+  return backendClient.patch(
+    `/pathways/${pathwayId}/courses/${pathwayCourseId}/tier/`,
+    { tier: tierId ?? null }
+  );
 }
 
 export async function getBundleRules() {

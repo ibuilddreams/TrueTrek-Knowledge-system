@@ -8,7 +8,14 @@ from common.response import error_response, success_response
 from student_onboarding.permissions import IsApprovedStudent
 from users.permissions import IsAdmin, IsStudent
 
-from .models import Audience, Pathway, PathwayBundleRule, PathwayCourse, PathwayEnrollment
+from .models import (
+    Audience,
+    Pathway,
+    PathwayBundleRule,
+    PathwayCourse,
+    PathwayEnrollment,
+    PathwayTier,
+)
 from .serializers import (
     AudienceSerializer,
     CustomPathwaySerializer,
@@ -22,17 +29,25 @@ from .serializers import (
     PathwayDetailSerializer,
     PathwayEnrollmentSerializer,
     PathwayListSerializer,
+    PathwayTierOrderEntrySerializer,
+    PathwayTierSerializer,
+    PathwayTierWriteSerializer,
     PathwayWriteSerializer,
     PublicPathwayDetailSerializer,
 )
 from .services import (
     CustomPathwayError,
     PathwayReorderError,
+    PathwayTierError,
+    assign_course_to_tier,
     catalog_pathways,
     checkout_pathways,
     create_custom_pathway,
     delete_custom_pathway,
+    delete_pathway_tier,
+    pathway_tier_prefetch,
     reorder_pathway_courses,
+    reorder_pathway_tiers,
     update_custom_pathway,
     visible_pathway_filter,
 )
@@ -47,7 +62,9 @@ class PublicPathwayListView(generics.ListAPIView):
     pagination_class = Pagination
 
     def get_queryset(self):
-        queryset = super().get_queryset().prefetch_related("audiences")
+        queryset = super().get_queryset().prefetch_related(
+            "audiences", pathway_tier_prefetch()
+        )
 
         # `?audience=<slug>` powers the per-audience pages (/audiences/<slug>).
         # An unrecognised slug narrows to nothing rather than 404-ing, matching
@@ -138,7 +155,7 @@ class PublicPathwayDetailBySlugView(generics.GenericAPIView):
 
 
 class PathwayListCreateView(generics.ListCreateAPIView):
-    queryset = catalog_pathways().prefetch_related("audiences")
+    queryset = catalog_pathways().prefetch_related("audiences", pathway_tier_prefetch())
     pagination_class = Pagination
 
     def get_permissions(self):
@@ -225,6 +242,157 @@ class PathwayDetailView(generics.RetrieveUpdateDestroyAPIView):
 
         pathway.delete()
         return success_response(None, message="Pathway deleted successfully")
+
+
+class PathwayTierBaseView(generics.GenericAPIView):
+    """Shared lookup for the tier endpoints: the pathway has to be a catalog
+    one (a student's own bundle has no bands) and it has to exist."""
+
+    permission_classes = [IsAdmin]
+
+    def get_pathway(self, pathway_id):
+        return catalog_pathways().filter(pk=pathway_id).first()
+
+
+class PathwayTierListCreateView(PathwayTierBaseView):
+    http_method_names = ["get", "post", "head", "options"]
+    serializer_class = PathwayTierWriteSerializer
+    pagination_class = None
+
+    def get(self, request, pathway_id):
+        pathway = self.get_pathway(pathway_id)
+        if pathway is None:
+            return error_response(
+                message="Pathway with the given id does not exist.", status_code=404
+            )
+        tiers = pathway.pathway_tiers.annotate(course_total=Count("tier_courses")).order_by(
+            "order", "id"
+        )
+        return success_response(
+            PathwayTierSerializer(tiers, many=True, context={"request": request}).data,
+            message="Pathway tiers fetched successfully",
+        )
+
+    def post(self, request, pathway_id):
+        pathway = self.get_pathway(pathway_id)
+        if pathway is None:
+            return error_response(
+                message="Pathway with the given id does not exist.", status_code=404
+            )
+        serializer = self.get_serializer(data=request.data, context={"pathway": pathway})
+        serializer.is_valid(raise_exception=True)
+        tier = serializer.save()
+        return success_response(
+            PathwayTierSerializer(tier, context={"request": request}).data,
+            message="Pathway tier created successfully",
+            status_code=201,
+        )
+
+
+class PathwayTierDetailView(PathwayTierBaseView):
+    http_method_names = ["patch", "delete", "head", "options"]
+    serializer_class = PathwayTierWriteSerializer
+
+    def get_tier(self, pathway, tier_id):
+        return PathwayTier.objects.filter(pk=tier_id, pathway=pathway).first()
+
+    def patch(self, request, pathway_id, tier_id):
+        pathway = self.get_pathway(pathway_id)
+        tier = self.get_tier(pathway, tier_id) if pathway else None
+        if tier is None:
+            return error_response(
+                message="Tier with the given id does not exist.", status_code=404
+            )
+        serializer = self.get_serializer(
+            tier, data=request.data, partial=True, context={"pathway": pathway}
+        )
+        serializer.is_valid(raise_exception=True)
+        tier = serializer.save()
+        return success_response(
+            PathwayTierSerializer(tier, context={"request": request}).data,
+            message="Pathway tier updated successfully",
+        )
+
+    def delete(self, request, pathway_id, tier_id):
+        pathway = self.get_pathway(pathway_id)
+        tier = self.get_tier(pathway, tier_id) if pathway else None
+        if tier is None:
+            return error_response(
+                message="Tier with the given id does not exist.", status_code=404
+            )
+        freed = delete_pathway_tier(tier)
+        message = "Pathway tier deleted successfully"
+        if freed:
+            # The courses stay in the bundle, which is not what "delete" reads
+            # like next to a list of them — so the response says so.
+            message = (
+                f"Pathway tier deleted. {freed} course"
+                f"{'' if freed == 1 else 's'} stayed in the pathway, now unfiled."
+            )
+        return success_response(None, message=message)
+
+
+class PathwayTierOrderView(PathwayTierBaseView):
+    http_method_names = ["patch", "head", "options"]
+    serializer_class = PathwayTierOrderEntrySerializer
+
+    def patch(self, request, pathway_id):
+        if self.get_pathway(pathway_id) is None:
+            return error_response(
+                message="Pathway with the given id does not exist.", status_code=404
+            )
+        serializer = self.get_serializer(data=request.data, many=True)
+        serializer.is_valid(raise_exception=True)
+        try:
+            tiers = reorder_pathway_tiers(pathway_id, serializer.validated_data)
+        except PathwayReorderError as exc:
+            return error_response(message=str(exc), status_code=400)
+        return success_response(
+            PathwayTierSerializer(tiers, many=True, context={"request": request}).data,
+            message="Pathway tiers reordered successfully",
+        )
+
+
+class PathwayCourseTierView(PathwayTierBaseView):
+    """Files one attached course under a band, or takes it out of every band.
+
+    Separate from the reorder endpoint on purpose: moving a course between
+    bands is one row's worth of change, while a reorder has to resend every
+    row to keep the unique `(pathway, order)` index satisfiable.
+    """
+
+    http_method_names = ["patch", "head", "options"]
+    serializer_class = PathwayCourseSerializer
+
+    def patch(self, request, pathway_id, pathwaycourse_id):
+        pathway = self.get_pathway(pathway_id)
+        if pathway is None:
+            return error_response(
+                message="Pathway with the given id does not exist.", status_code=404
+            )
+        pathway_course = PathwayCourse.objects.filter(
+            pk=pathwaycourse_id, pathway=pathway
+        ).first()
+        if pathway_course is None:
+            return error_response(
+                message="This course is not attached to the pathway.", status_code=404
+            )
+
+        if "tier" not in request.data:
+            return error_response(message="A tier is required.", status_code=400)
+        tier_id = request.data.get("tier")
+        if tier_id in ("", None):
+            tier_id = None
+
+        try:
+            pathway_course = assign_course_to_tier(pathway, pathway_course, tier_id)
+        except PathwayTierError as exc:
+            return error_response(message=str(exc), status_code=400)
+
+        return success_response(
+            PathwayCourseSerializer(pathway_course, context={"request": request}).data,
+            message="Course moved successfully",
+        )
 
 
 class PathwayCourseAttachView(generics.GenericAPIView):

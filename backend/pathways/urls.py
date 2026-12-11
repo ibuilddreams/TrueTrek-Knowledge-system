@@ -11,8 +11,12 @@ from .views import (
     PathwayCourseAttachView,
     PathwayCourseDetachView,
     PathwayCourseOrderView,
+    PathwayCourseTierView,
     PathwayDetailView,
     PathwayListCreateView,
+    PathwayTierDetailView,
+    PathwayTierListCreateView,
+    PathwayTierOrderView,
     PublicPathwayDetailBySlugView,
     PublicPathwayDetailView,
     PublicPathwayListView,
@@ -47,5 +51,28 @@ urlpatterns = [
         "<int:pathway_id>/courses/order/",
         PathwayCourseOrderView.as_view(),
         name="pathway-course-order",
+    ),
+    # The bands inside a pathway (Pathway > Tier > Course). `tiers/` here is
+    # always a pathway's own tiers; the `tiers` app's ladder is mounted at
+    # /api/tiers/ and is a different thing entirely.
+    path(
+        "<int:pathway_id>/tiers/",
+        PathwayTierListCreateView.as_view(),
+        name="pathway-tier-list-create",
+    ),
+    path(
+        "<int:pathway_id>/tiers/order/",
+        PathwayTierOrderView.as_view(),
+        name="pathway-tier-order",
+    ),
+    path(
+        "<int:pathway_id>/tiers/<int:tier_id>/",
+        PathwayTierDetailView.as_view(),
+        name="pathway-tier-detail",
+    ),
+    path(
+        "<int:pathway_id>/courses/<int:pathwaycourse_id>/tier/",
+        PathwayCourseTierView.as_view(),
+        name="pathway-course-tier",
     ),
 ]
