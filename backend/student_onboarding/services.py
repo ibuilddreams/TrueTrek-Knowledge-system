@@ -29,11 +29,18 @@ UserModel = get_user_model()
 #: writing, and a length bar set by what an adult professional would produce
 #: would refuse the applicants the Cool Nerds academy exists for.
 MIN_ABOUT_LENGTH = 60
-#: The one answer in the applicant's own voice, and the part a reviewer reads
-#: most closely. Longer than `MIN_ABOUT_LENGTH` because "why are you here" is
-#: the question worth more than two sentences — but still well under the
-#: advisor's 120, for the same reason.
-MIN_PERSONAL_STATEMENT_LENGTH = 100
+#: How long a phone number has to be, in digits, once everything that is not
+#: one has been stripped out (Dec 2026).
+#:
+#: **Eleven, which is a US number with its country code on the front**
+#: (1-404-555-0137). This is a US programme whose team rings one roster from
+#: one country — the same product decision `common.dates` makes about the
+#: clock — so a number short of the country code is the error this catches,
+#: not a foreign number being refused. Checked only when something was typed:
+#: the field is optional throughout, because plenty of the applicants this
+#: catalog is written for have no phone of their own and the guardian's
+#: number is the one the team would actually ring.
+PHONE_NUMBER_DIGITS = 11
 
 MAX_ABOUT_LENGTH = 2000
 MAX_PERSONAL_STATEMENT_LENGTH = 2000
@@ -175,6 +182,12 @@ def missing_requirements(onboarding):
     never made to. `StudentOnboarding.is_minor` treats an unanswered date of
     birth as a minor, so a half-filled draft is told to expect the question
     rather than discovering it after filling everything else in.
+
+    **That same age decides which half of the identity evidence is asked
+    for, and the two are mutually exclusive** (Dec 2026): an adult attaches
+    a government ID of their own and is asked for no guardian, while a
+    minor attaches no document at all and the adult behind them carries it
+    — see `verified_guardians` and `StudentDocument`'s docstring.
     """
     missing = []
 
@@ -205,32 +218,43 @@ def missing_requirements(onboarding):
         missing.append("Choose what you are hoping to work on.")
     if not [goal for goal in onboarding.goals if str(goal).strip()]:
         missing.append("Add at least one goal.")
-    if len(onboarding.personal_statement.strip()) < MIN_PERSONAL_STATEMENT_LENGTH:
-        missing.append(
-            "Say why you are applying in at least "
-            f"{MIN_PERSONAL_STATEMENT_LENGTH} characters."
-        )
+    if not onboarding.personal_statement.strip():
+        # A chosen reason rather than an essay since Dec 2026 — the question
+        # is a dropdown now, so what is checked is that one was picked.
+        missing.append("Say why you are applying.")
     if not onboarding.weekly_commitment:
         missing.append("Say roughly how much time you can give each week.")
 
+    # **Which half of the evidence an application carries turns on the
+    # applicant's age, and the two are mutually exclusive** (Dec 2026). A
+    # minor has no government ID and nothing checkable of their own, so the
+    # identifiable adult behind them carries that half and the child is asked
+    # for no document at all; an adult carries it themselves and is asked for
+    # no guardian. Asking both of either applicant collected paperwork that
+    # answered nothing.
     if onboarding.is_minor:
         if not onboarding.guardians.exists():
             missing.append(
                 "Add a parent or guardian — everyone under "
                 f"{AGE_OF_MAJORITY} needs one on their application."
             )
+        elif not verified_guardians(onboarding).exists():
+            missing.append(
+                "Ask your parent or guardian to tick the confirmation and upload "
+                "a photo of their ID or driver's license."
+            )
         if not onboarding.guardian_consent_accepted:
             missing.append(
                 "Confirm that your parent or guardian has read the commitment and "
                 "agrees to you joining."
             )
-
-    if not onboarding.documents.filter(
+    elif not onboarding.documents.filter(
         document_type__in=StudentDocument.QUALIFYING_TYPES
     ).exists():
         missing.append(
-            "Upload proof of enrollment or a transcript — either one is enough."
+            "Upload a photo of your government ID or driver's license."
         )
+
     if not onboarding.verification_video:
         missing.append(
             "Record and upload your verification video, saying the code on screen."
@@ -254,6 +278,36 @@ def missing_requirements(onboarding):
     # ----------------------------------------------------------------------
 
     return missing
+
+
+def verified_guardians(onboarding):
+    """The guardian entries that are evidence rather than a contact detail.
+
+    Both halves together — the adult ticked the confirmation *and* attached
+    their own photo ID — because either on its own proves nothing: a tick with
+    no document is a claim, and a document with no tick may have been
+    uploaded by the applicant. A FileField left alone stores NULL and an
+    emptied one stores the empty string, so both are excluded; a filter that
+    only looked for NULL would count a cleared upload as evidence.
+    """
+    return (
+        onboarding.guardians.filter(identity_confirmed=True)
+        .exclude(id_document="")
+        .exclude(id_document__isnull=True)
+    )
+
+
+def normalize_phone_number(value):
+    """A phone number as typed, with the digits counted.
+
+    Returns `(cleaned, digits)`. The number is kept exactly as the applicant
+    wrote it — brackets, dashes and a leading `+` are how people read their
+    own number back and stripping them would hand a reviewer a string nobody
+    recognises — while `digits` is what `PHONE_NUMBER_DIGITS` is judged
+    against.
+    """
+    cleaned = (value or "").strip()
+    return cleaned, sum(1 for character in cleaned if character.isdigit())
 
 
 def verification_video_url(onboarding, request=None):
@@ -313,8 +367,15 @@ def ensure_primary_guardian(onboarding):
 
 
 def delete_guardian(guardian):
-    """Removes one guardian, handing the primary flag on if it was theirs."""
+    """Removes one guardian, handing the primary flag on if it was theirs.
+
+    The ID goes with the row, for the reason `delete_document` deletes the
+    file behind a document: removing an entry means removing the photograph
+    of somebody's driver's license, not just the label over it.
+    """
     onboarding = guardian.onboarding
+    if guardian.id_document:
+        guardian.id_document.delete(save=False)
     guardian.delete()
     ensure_primary_guardian(onboarding)
 

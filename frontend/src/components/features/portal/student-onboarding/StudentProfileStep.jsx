@@ -9,8 +9,10 @@ import {
 } from "@/components/features/teachers/onboarding/fieldStyles";
 import {
   AGE_OF_MAJORITY,
+  COUNTRY_OPTIONS,
   MAX_ABOUT_LENGTH,
   MIN_ABOUT_LENGTH,
+  PHONE_NUMBER_DIGITS,
 } from "@/constants/studentOnboarding";
 
 /**
@@ -26,7 +28,17 @@ import {
  *
  * A phone number is optional throughout. Plenty of the applicants this catalog
  * is written for do not have one of their own, and the guardian's number on
- * step four is the one the team would actually ring.
+ * step four is the one the team would actually ring. What is checked is only
+ * the shape of one somebody did type — `PHONE_NUMBER_DIGITS`, a US number
+ * with its country code on the front — because a number short of that cannot
+ * be dialled and the error is invisible until somebody tries.
+ *
+ * The country is a dropdown rather than free text (Dec 2026) and currently
+ * offers one answer: this programme licenses to US schools, and every surface
+ * around it — the clock, the phone rule, the licensing page — is written for
+ * that country. A saved answer that is not on the list is still offered, so
+ * an application filled in before the dropdown existed never silently shows
+ * nothing selected.
  */
 export default function StudentProfileStep({
   form,
@@ -36,6 +48,14 @@ export default function StudentProfileStep({
   isMinor,
 }) {
   const aboutLength = form.about.trim().length;
+
+  // A saved answer is always offered, even one no longer on the list — the
+  // alternative is a select that silently shows nothing selected over a
+  // country the application really holds. The same rule the grade and pathway
+  // selects follow.
+  const countries = COUNTRY_OPTIONS.includes(form.country)
+    ? COUNTRY_OPTIONS
+    : [form.country, ...COUNTRY_OPTIONS].filter(Boolean);
 
   return (
     <div className="space-y-5">
@@ -119,16 +139,20 @@ export default function StudentProfileStep({
           <label htmlFor="student-onboarding-country" className={LABEL_CLASS}>
             Country <span className="text-cn-p-warn">*</span>
           </label>
-          <input
+          <select
             id="student-onboarding-country"
-            type="text"
-            maxLength={100}
             value={form.country}
             onChange={(event) => onChange("country", event.target.value)}
             disabled={disabled}
-            placeholder="e.g. United States"
-            className={FIELD_CLASS}
-          />
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Choose your country</option>
+            {countries.map((country) => (
+              <option key={country} value={country}>
+                {country}
+              </option>
+            ))}
+          </select>
           {errors.country ? (
             <p className={ERROR_CLASS}>{errors.country}</p>
           ) : (
@@ -164,11 +188,12 @@ export default function StudentProfileStep({
         <input
           id="student-onboarding-phone"
           type="tel"
+          inputMode="tel"
           maxLength={20}
           value={form.phone_number}
           onChange={(event) => onChange("phone_number", event.target.value)}
           disabled={disabled}
-          placeholder="Optional"
+          placeholder="Optional — e.g. 1 404 555 0137"
           className={FIELD_CLASS}
         />
         {errors.phone_number ? (
@@ -176,7 +201,9 @@ export default function StudentProfileStep({
         ) : (
           <p className={HINT_CLASS}>
             Optional, and fine to leave blank if you don&apos;t have your own.
-            If you add a parent or guardian, theirs is the number we&apos;d use.
+            If you do add one, it needs all {PHONE_NUMBER_DIGITS} digits
+            including the country code. If you add a parent or guardian,
+            theirs is the number we&apos;d use.
           </p>
         )}
       </div>

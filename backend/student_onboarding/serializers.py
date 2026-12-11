@@ -15,7 +15,9 @@ from .services import (
     MAX_GRADUATION_YEARS_AHEAD,
     MAX_PERSONAL_STATEMENT_LENGTH,
     MIN_YEAR,
+    PHONE_NUMBER_DIGITS,
     missing_requirements,
+    normalize_phone_number,
     verification_video_url,
 )
 from .validators import validate_credential_document, validate_verification_video
@@ -33,6 +35,23 @@ def _absolute_url(file_field, request):
     if not file_field:
         return None
     return request.build_absolute_uri(file_field.url) if request else file_field.url
+
+
+def _validated_phone(value):
+    """A phone number, refused unless it carries `PHONE_NUMBER_DIGITS` digits.
+
+    Blank passes: the field is optional on both the applicant and the
+    guardian, and plenty of the applicants this catalog is written for have no
+    phone of their own. What is refused is a number somebody actually typed
+    that could not be dialled — in practice one missing its country code.
+    """
+    cleaned, digits = normalize_phone_number(value)
+    if cleaned and digits != PHONE_NUMBER_DIGITS:
+        raise serializers.ValidationError(
+            f"Enter a {PHONE_NUMBER_DIGITS}-digit phone number, including the "
+            "country code — for example 1 404 555 0137."
+        )
+    return cleaned
 
 
 class StudentOnboardingUserSerializer(serializers.ModelSerializer):
@@ -60,6 +79,12 @@ class StudentGuardianSerializer(serializers.ModelSerializer):
         source="get_relationship_display", read_only=True
     )
     display_name = serializers.CharField(read_only=True)
+    # The adult's own evidence, read by the applicant's own summary and the
+    # admin review modal alike — the same URL, behind the same login, because
+    # the two screens render one component.
+    id_document_url = serializers.SerializerMethodField()
+    has_id_document = serializers.BooleanField(read_only=True)
+    is_verified_adult = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = StudentGuardian
@@ -73,9 +98,20 @@ class StudentGuardianSerializer(serializers.ModelSerializer):
             "phone_number",
             "lives_with_student",
             "is_primary",
+            "identity_confirmed",
+            "identity_confirmed_at",
+            "id_document_url",
+            "id_document_name",
+            "id_document_size",
+            "has_id_document",
+            "is_verified_adult",
+            "verification_comment",
             "created_at",
         ]
         read_only_fields = fields
+
+    def get_id_document_url(self, obj):
+        return _absolute_url(obj.id_document, self.context.get("request"))
 
 
 class StudentGuardianWriteSerializer(serializers.ModelSerializer):
@@ -92,7 +128,24 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
     `validate` reads through to the instance throughout, since a PATCH may
     send only `is_primary` and the rule still has to be judged on the whole
     row.
+
+    Since Dec 2026 the entry also carries **the adult's own evidence** — a
+    confirmation they tick themselves, a photograph of their ID or driver's
+    license, and a line to the review team — because for an applicant under
+    `AGE_OF_MAJORITY` that is the identity evidence the application has. The
+    file is optional *here* and required by `services.missing_requirements`
+    only where it applies, for the reason the documents work that way: an
+    adult applicant may add somebody purely to keep them in the loop, and
+    nothing is asked of that entry.
+
+    Written as multipart, so this serializer owns its own `create`/`update` —
+    the file's name and size are recorded as they are on `StudentDocument`,
+    and the confirmation is stamped only when it changes.
     """
+
+    id_document = serializers.FileField(
+        required=False, allow_null=True, validators=[validate_credential_document]
+    )
 
     class Meta:
         model = StudentGuardian
@@ -103,11 +156,16 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
             "phone_number",
             "lives_with_student",
             "is_primary",
+            "identity_confirmed",
+            "id_document",
+            "verification_comment",
         ]
         extra_kwargs = {
             "phone_number": {"required": False, "allow_blank": True},
             "lives_with_student": {"required": False},
             "is_primary": {"required": False},
+            "identity_confirmed": {"required": False},
+            "verification_comment": {"required": False, "allow_blank": True},
         }
 
     def _resolve(self, attrs, field):
@@ -156,8 +214,55 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
         attrs["full_name"] = full_name
         attrs["email"] = email
         if "phone_number" in attrs:
-            attrs["phone_number"] = self._resolve(attrs, "phone_number")
+            attrs["phone_number"] = _validated_phone(attrs["phone_number"])
+        if "verification_comment" in attrs:
+            attrs["verification_comment"] = (attrs["verification_comment"] or "").strip()
         return attrs
+
+    def _apply_evidence(self, instance, validated_data):
+        """Writes the adult's own evidence onto the row.
+
+        The ID's name and size are recorded here rather than read back off the
+        storage later, for the reason `StudentDocument.create` records them:
+        by the time a reviewer opens the row, the stored path has been
+        rewritten by Django's own collision suffix and the name the adult
+        actually uploaded is gone. `identity_confirmed_at` is stamped only
+        when the tick really changes, so re-saving the entry does not keep
+        moving the moment it was signed — the rule the application's own
+        declarations follow.
+        """
+        new_document = validated_data.pop("id_document", None)
+        confirmed = validated_data.pop("identity_confirmed", None)
+
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+
+        if new_document is not None:
+            if instance.id_document:
+                # One ID per adult — replacing it should not leave a
+                # photograph of somebody's driver's license orphaned in
+                # MEDIA_ROOT forever.
+                instance.id_document.delete(save=False)
+            instance.id_document = new_document
+            instance.id_document_name = new_document.name[:255]
+            instance.id_document_size = new_document.size
+
+        if confirmed is not None and confirmed != instance.identity_confirmed:
+            instance.identity_confirmed = confirmed
+            instance.identity_confirmed_at = timezone.now() if confirmed else None
+
+        return instance
+
+    def create(self, validated_data):
+        instance = StudentGuardian(onboarding=validated_data.pop("onboarding"))
+        self._apply_evidence(instance, validated_data)
+        instance.save()
+        return instance
+
+    def update(self, instance, validated_data):
+        self._apply_evidence(instance, validated_data)
+        instance.save()
+        return instance
 
     def to_representation(self, instance):
         return StudentGuardianSerializer(instance, context=self.context).data
@@ -257,6 +362,11 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
     guardians = StudentGuardianSerializer(many=True, read_only=True)
     documents = StudentDocumentSerializer(many=True, read_only=True)
     has_qualifying_document = serializers.SerializerMethodField()
+    # Whether a minor's half of the identity evidence is in: an adult who
+    # ticked the confirmation *and* attached their own ID. Serialized rather
+    # than worked out in the browser for the reason `is_minor` is — it decides
+    # what a screen asks for, and two answers to that is one too many.
+    has_verified_guardian = serializers.SerializerMethodField()
     verification_video_url = serializers.SerializerMethodField()
     missing_requirements = serializers.SerializerMethodField()
     is_complete = serializers.SerializerMethodField()
@@ -296,6 +406,7 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
             "guardians",
             "guardian_consent_accepted",
             "guardian_consent_accepted_at",
+            "has_verified_guardian",
             "documents",
             "has_qualifying_document",
             "verification_code",
@@ -321,6 +432,13 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
 
     def get_grade_level_display(self, obj):
         return grade_name(obj.grade_level) if obj.grade_level is not None else None
+
+    def get_has_verified_guardian(self, obj):
+        # Read off the prefetched list rather than re-querying, exactly as
+        # `has_qualifying_document` is: the admin detail view prefetches
+        # `guardians` and this is the same question `verified_guardians`
+        # answers with a filter.
+        return any(guardian.is_verified_adult for guardian in obj.guardians.all())
 
     def get_has_qualifying_document(self, obj):
         # Read off the prefetched list rather than re-querying: the admin
@@ -398,6 +516,9 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
 
     def validate_about(self, value):
         return value.strip()[:MAX_ABOUT_LENGTH]
+
+    def validate_phone_number(self, value):
+        return _validated_phone(value)
 
     def validate_personal_statement(self, value):
         return value.strip()[:MAX_PERSONAL_STATEMENT_LENGTH]
@@ -591,6 +712,10 @@ class AdminStudentOnboardingListSerializer(serializers.ModelSerializer):
     is_minor = serializers.BooleanField(read_only=True)
     documents_count = serializers.IntegerField(read_only=True)
     guardians_count = serializers.IntegerField(read_only=True)
+    # Annotated in the view rather than derived from the rows: the queue does
+    # not prefetch guardians, and a property read per row would be one query
+    # per application in a paginated table.
+    verified_guardians_count = serializers.IntegerField(read_only=True)
     has_verification_video = serializers.SerializerMethodField()
     reviewed_by_name = serializers.CharField(
         source="reviewed_by.name", read_only=True, default=None
@@ -612,6 +737,7 @@ class AdminStudentOnboardingListSerializer(serializers.ModelSerializer):
             "status_display",
             "documents_count",
             "guardians_count",
+            "verified_guardians_count",
             "has_verification_video",
             "guardian_consent_accepted",
             "identity_declaration_accepted",

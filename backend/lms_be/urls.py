@@ -62,6 +62,7 @@ urlpatterns = [
     path('api/wargamer/', include('wargamer.urls')),
     path('api/class-sessions/', include('class_sessions.urls')),
     path('api/products/', include('products.urls')),
+    path('api/partnerships/', include('partnerships.urls')),
     path('api/auth/login/', CustomTokenObtainPairView.as_view()),
     path('api/auth/signup/', SignupView.as_view()),
     path('api/auth/google/', GoogleAuthView.as_view()),

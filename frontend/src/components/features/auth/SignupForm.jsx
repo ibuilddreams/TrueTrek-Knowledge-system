@@ -107,6 +107,7 @@ export default function SignupForm() {
     lastName: "",
     email: "",
     password: "",
+    confirmPassword: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
@@ -142,6 +143,20 @@ export default function SignupForm() {
   // pathway questionnaire they cannot finish yet.
   async function handleSubmit(event) {
     event.preventDefault();
+
+    // Checked here and nowhere else, deliberately. A confirmation field is a
+    // typo guard rather than a security control — the server never sees it
+    // and has nothing to compare it against — and the typo it guards against
+    // is the expensive one on this form: a password nobody can reproduce, on
+    // an account that then needs a reset email to recover, before the
+    // applicant has even started their application.
+    if (form.password !== form.confirmPassword) {
+      const message = "Those two passwords don't match.";
+      setFormError(message);
+      toastError(message);
+      return;
+    }
+
     setFormError("");
     setIsSubmitting(true);
     try {
@@ -193,6 +208,11 @@ export default function SignupForm() {
       setIsSubmitting(false);
     }
   }
+
+  // Only once there is something to compare against, and only once they have
+  // diverged — a half-typed confirmation is not a mismatch.
+  const mismatched =
+    form.confirmPassword.length > 0 && form.password !== form.confirmPassword;
 
   return (
     <section className="py-16">
@@ -360,19 +380,46 @@ export default function SignupForm() {
             />
           </div>
 
-          <div className="grid gap-1">
-            <label htmlFor="input-signup-password" className={LABEL}>
-              Create a password
-            </label>
-            <input
-              id="input-signup-password"
-              type="password"
-              className={FIELD}
-              required
-              autoComplete="new-password"
-              value={form.password}
-              onChange={updateField("password")}
-            />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1">
+              <label htmlFor="input-signup-password" className={LABEL}>
+                Create a password
+              </label>
+              <input
+                id="input-signup-password"
+                type="password"
+                className={FIELD}
+                required
+                autoComplete="new-password"
+                value={form.password}
+                onChange={updateField("password")}
+              />
+            </div>
+            <div className="grid gap-1">
+              <label htmlFor="input-signup-password-confirm" className={LABEL}>
+                Confirm your password
+              </label>
+              <input
+                id="input-signup-password-confirm"
+                type="password"
+                className={FIELD}
+                required
+                autoComplete="new-password"
+                // Reported on submit rather than on every keystroke: a
+                // mismatch while somebody is halfway through typing the
+                // second one is not a mistake yet.
+                aria-invalid={
+                  mismatched ? "true" : undefined
+                }
+                value={form.confirmPassword}
+                onChange={updateField("confirmPassword")}
+              />
+              {mismatched && (
+                <p className="text-cn-xs text-[#b91c1c]">
+                  Those two passwords don&apos;t match.
+                </p>
+              )}
+            </div>
           </div>
 
           {formError && (

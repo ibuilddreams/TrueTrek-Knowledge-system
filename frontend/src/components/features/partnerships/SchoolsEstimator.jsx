@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, TrendingDown } from "lucide-react";
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import {
   COUNSELOR_RATIOS,
@@ -15,7 +15,11 @@ import {
 //
 // The state lives in the page rather than here, because the comparison table
 // above also sets the level ("Estimate Platinum") and the briefing form below
-// reports what was estimated — three places reading one answer.
+// reports what was estimated — three places reading one answer. The `estimate`
+// prop is worked out there too, by `data/schoolLicensing.js`, and this
+// component deliberately does no arithmetic of its own: the fee is **not**
+// `seats × rate`, because a larger student body buys a lower per-student rate,
+// and a component that multiplied the two would quietly contradict the page.
 export default function SchoolsEstimator({
   seats,
   onSeatsChange,
@@ -23,12 +27,13 @@ export default function SchoolsEstimator({
   onLevelChange,
   ratio,
   onRatioChange,
-  fee,
-  counselors,
+  estimate,
   sectionRef,
   onRequestBriefing,
 }) {
   const level = LICENCE_LEVELS.find((item) => item.id === levelId);
+  const { fee, counselors, perStudent, discount, saving } = estimate;
+  const isDiscounted = discount.percent > 0;
 
   return (
     <section id="schools-estimator" ref={sectionRef} className="cn-section scroll-mt-24">
@@ -62,7 +67,8 @@ export default function SchoolsEstimator({
                 className="w-full accent-cn-accent"
               />
               <span className="text-cn-xs text-cn-muted">
-                {SEATS_MIN} to {SEATS_MAX.toLocaleString()} students
+                {SEATS_MIN} to {SEATS_MAX.toLocaleString()} students — the rate
+                per student falls as the roster grows
               </span>
             </div>
 
@@ -108,7 +114,9 @@ export default function SchoolsEstimator({
                   );
                 })}
               </div>
-              <span className="text-cn-xs text-cn-muted">Per student, per year</span>
+              <span className="text-cn-xs text-cn-muted">
+                List rate per student, per year, before the volume discount
+              </span>
             </div>
 
             <div className="grid gap-1">
@@ -140,6 +148,16 @@ export default function SchoolsEstimator({
             </span>
             <span className="text-cn-on-ink-2">{level?.scope}</span>
 
+            {/* The discount is stated rather than left to be inferred from a
+                rate that quietly dropped — a figure a procurement office
+                cannot account for is a figure they will not trust. */}
+            {isDiscounted && (
+              <span className="inline-flex w-fit items-center gap-2 rounded-cn-sm bg-white/12 px-3 py-1.5 text-cn-sm font-semibold text-cn-on-ink">
+                <TrendingDown className="h-4 w-4" />
+                {discount.label} — you save ${saving.toLocaleString()} a year
+              </span>
+            )}
+
             <dl className="m-0 grid grid-cols-2 gap-4 border-t border-cn-ink-line pt-6">
               <div>
                 <dt className="text-cn-sm text-cn-on-ink-2">Level</dt>
@@ -147,7 +165,14 @@ export default function SchoolsEstimator({
               </div>
               <div>
                 <dt className="text-cn-sm text-cn-on-ink-2">Per student</dt>
-                <dd className="m-0 text-cn-lg leading-[1.55] font-bold tabular-nums">${level?.rate}</dd>
+                <dd className="m-0 flex flex-wrap items-baseline gap-2 text-cn-lg leading-[1.55] font-bold tabular-nums">
+                  ${perStudent.toFixed(2)}
+                  {isDiscounted && (
+                    <s className="text-cn-sm font-normal text-cn-on-ink-2">
+                      ${level?.rate.toFixed(2)}
+                    </s>
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-cn-sm text-cn-on-ink-2">Students</dt>

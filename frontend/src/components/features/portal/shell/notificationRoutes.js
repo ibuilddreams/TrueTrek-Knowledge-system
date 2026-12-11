@@ -60,6 +60,14 @@ const DESTINATIONS = {
     student_onboarding: { slug: "student-applications", param: "application" },
     live_session: { slug: "live-sessions" },
     brand_kit: { slug: "brand-kits", param: "kit" },
+    // `licensing_briefing` is deliberately absent, and this line is here so
+    // the next person does not read that as an oversight. A school's
+    // licensing enquiry has no screen in the admin portal to open: it is
+    // answered by somebody writing back, and the email that goes out with
+    // the notification carries the whole enquiry — name, role, school,
+    // address, student body and the estimate they were looking at — so
+    // there is nothing an admin would come here to read. The notification
+    // exists to say one arrived. Give it a row the day there is a tab.
   },
 };
 

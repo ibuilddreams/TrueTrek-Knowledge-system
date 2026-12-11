@@ -76,6 +76,7 @@ INSTALLED_APPS = [
     'advisor_onboarding',
     'student_onboarding',
     'products',
+    'partnerships',
 ]
 
 MIDDLEWARE = [
@@ -192,6 +193,12 @@ REST_FRAMEWORK = {
         # behind one address are all one caller as far as this is concerned,
         # so a handful of genuine questions must not lock the form.
         'advisor-inquiry': '20/hour',
+        # A school asking for a licensing briefing. Shaped like
+        # advisor-inquiry above and for the same reason — each request writes
+        # a row and emails every admin — but a little looser, because a
+        # district office is one IP address and two colleagues sending the
+        # same enquiry is ordinary rather than abuse.
+        'licensing-briefing': '30/hour',
         'ai-grading': '20/hour',
         'room-message-send': '60/minute',
         'ai-quiz-regeneration': '10/hour',

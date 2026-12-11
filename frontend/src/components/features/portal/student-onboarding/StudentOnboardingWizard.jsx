@@ -20,10 +20,11 @@ import {
   AGE_OF_MAJORITY,
   MAX_VIDEO_SIZE_MB,
   MIN_ABOUT_LENGTH,
-  MIN_PERSONAL_STATEMENT_LENGTH,
   NOT_IN_SCHOOL,
   ONBOARDING_STEPS,
+  PHONE_NUMBER_DIGITS,
   QUALIFYING_DOCUMENT_TYPES,
+  countPhoneDigits,
 } from "@/constants/studentOnboarding";
 import OnboardingSidebar from "@/components/features/teachers/onboarding/OnboardingSidebar";
 import {
@@ -57,11 +58,11 @@ const STEP_COPY = {
   },
   GUARDIAN: {
     title: "A parent or guardian",
-    subtitle: "A grown-up we can reach about your application.",
+    subtitle: "A grown-up we can reach — and, if you're under 18, who confirms who they are.",
   },
   DOCUMENTS: {
-    title: "Your documents",
-    subtitle: "Something that shows you're at the school you named.",
+    title: "Your ID",
+    subtitle: "One document, and only if you're eighteen or over.",
   },
   VERIFICATION: {
     title: "Check it's really you",
@@ -185,6 +186,13 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       qualifyingCount: documents.filter((entry) =>
         QUALIFYING_DOCUMENT_TYPES.includes(entry.document_type),
       ).length,
+      // An adult who both ticked their confirmation and attached their ID —
+      // the half of a minor's identity evidence the applicant cannot
+      // produce. Either on its own proves nothing, which is why the server
+      // counts the pair and not the two separately.
+      verifiedGuardianCount: guardians.filter(
+        (entry) => entry.is_verified_adult,
+      ).length,
     };
   }, [application.guardians, application.documents]);
 
@@ -193,7 +201,12 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
   // missing guardian or document takes the message away immediately.
   useEffect(() => {
     setErrors((previous) => (previous.step ? { ...previous, step: undefined } : previous));
-  }, [evidence.guardianCount, evidence.documentCount, evidence.qualifyingCount]);
+  }, [
+    evidence.guardianCount,
+    evidence.documentCount,
+    evidence.qualifyingCount,
+    evidence.verifiedGuardianCount,
+  ]);
 
   const updateField = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
@@ -249,6 +262,14 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       if (!form.country.trim()) {
         nextErrors.country = "Say which country you are in.";
       }
+      // Optional, but a number somebody typed has to be one that can be
+      // dialled — in practice this catches one missing its country code.
+      if (
+        form.phone_number.trim() &&
+        countPhoneDigits(form.phone_number) !== PHONE_NUMBER_DIGITS
+      ) {
+        nextErrors.phone_number = `Enter all ${PHONE_NUMBER_DIGITS} digits, including the country code — for example 1 404 555 0137.`;
+      }
     }
 
     if (activeStep.key === "EDUCATION") {
@@ -272,8 +293,8 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       if (form.goals.length === 0) {
         nextErrors.goals = "Add at least one goal.";
       }
-      if (form.personal_statement.trim().length < MIN_PERSONAL_STATEMENT_LENGTH) {
-        nextErrors.personal_statement = `Write at least ${MIN_PERSONAL_STATEMENT_LENGTH} characters.`;
+      if (!form.personal_statement.trim()) {
+        nextErrors.personal_statement = "Choose why you are applying.";
       }
       if (!form.weekly_commitment) {
         nextErrors.weekly_commitment = "Say roughly how much time you can give.";
@@ -285,18 +306,25 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     if (activeStep.key === "GUARDIAN" && isMinor) {
       if (evidence.guardianCount === 0) {
         nextErrors.step = `Add a parent or guardian before you continue — everyone under ${AGE_OF_MAJORITY} needs one on their application.`;
+      } else if (evidence.verifiedGuardianCount === 0) {
+        // The half that replaced the student's own documents: a contact row
+        // alone is not evidence of who is behind the application.
+        nextErrors.step =
+          "Your parent or guardian still needs to tick their confirmation and attach a photo of their ID. Remove the entry and add it again with them, so all of it goes in together.";
       } else if (!form.guardian_consent_accepted) {
         nextErrors.guardian_consent_accepted =
           "Tick the box to confirm they've read this and agree.";
       }
     }
 
-    if (activeStep.key === "DOCUMENTS") {
+    // Asked of an adult applicant and of nobody else — a minor has no
+    // government ID, and the adult on the step before carries that half.
+    if (activeStep.key === "DOCUMENTS" && !isMinor) {
       if (evidence.qualifyingCount === 0) {
         nextErrors.step =
           evidence.documentCount > 0
-            ? "Add proof of enrollment or a transcript. What you have uploaded so far supports your application without standing in for either."
-            : "Upload proof of enrollment or a transcript before you continue. Either one is enough.";
+            ? "Add a photo of your government ID or driver's license. What you have uploaded so far does not stand in for it."
+            : "Upload a photo of your government ID or driver's license before you continue.";
       }
     }
 
@@ -448,7 +476,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
         eyebrow="STUDENT APPLICATION"
         title="Apply to Cool Nerdz."
         intro="Seven short steps. A real person reads every application and checks what you send before your courses open."
-        outro="An admin reads what you sent — your school, your documents, your video and your commitment. We'll email you the decision, and your courses open the moment you're approved."
+        outro="An admin reads what you sent — your school, your ID, your video and your commitment. We'll email you the decision, and your courses open the moment you're approved."
         icon={GraduationCap}
       />
 
@@ -541,6 +569,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
               documents={application.documents}
               queryKey={queryKey}
               disabled={isBusy}
+              isMinor={isMinor}
             />
           )}
           {activeStep.key === "VERIFICATION" && (

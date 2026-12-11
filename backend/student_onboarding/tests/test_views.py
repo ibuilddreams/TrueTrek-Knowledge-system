@@ -145,6 +145,37 @@ class MyApplicationTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_a_phone_number_short_of_its_country_code_is_refused(self):
+        """Optional, but a number somebody typed has to be one that can be
+        dialled — the error is otherwise invisible until a team member tries
+        to ring it."""
+        response = self.client.patch(
+            "/api/student-onboarding/me/",
+            {"phone_number": "404 555 0137"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_a_full_phone_number_is_kept_exactly_as_typed(self):
+        """Brackets and spaces are how people read their own number back, so
+        only the digits are counted — the string is stored as written."""
+        response = self.client.patch(
+            "/api/student-onboarding/me/",
+            {"phone_number": "+1 (404) 555-0137"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["phone_number"], "+1 (404) 555-0137")
+
+    def test_leaving_the_phone_number_blank_is_fine(self):
+        response = self.client.patch(
+            "/api/student-onboarding/me/", {"phone_number": ""}, format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
     def test_a_grade_off_the_catalogs_axis_is_refused(self):
         response = self.client.patch(
             "/api/student-onboarding/me/", {"grade_level": 99}, format="json"
@@ -335,6 +366,47 @@ class GuardianTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_an_adults_own_evidence_travels_with_the_entry(self):
+        """For a minor applicant this row *is* the identity evidence — the
+        adult's tick, their own photo ID and their note — so it has to arrive
+        in one request rather than needing a second one nothing calls."""
+        response = self.client.post(
+            "/api/student-onboarding/me/guardians/",
+            {
+                "full_name": "Dana Rivers",
+                "relationship": StudentGuardian.Relationship.PARENT,
+                "email": "dana.rivers@example.com",
+                "identity_confirmed": "true",
+                "verification_comment": "I am her mother.",
+                "id_document": a_document("dana-license.pdf"),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        entry = response.data["data"]
+        self.assertTrue(entry["identity_confirmed"])
+        self.assertTrue(entry["has_id_document"])
+        self.assertTrue(entry["is_verified_adult"])
+        self.assertEqual(entry["id_document_name"], "dana-license.pdf")
+        self.assertEqual(entry["verification_comment"], "I am her mother.")
+        # Stamped with the moment, because what it is for is being produced
+        # later.
+        self.assertIsNotNone(entry["identity_confirmed_at"])
+
+    def test_a_tick_without_an_id_is_not_evidence(self):
+        """Either half alone proves nothing: a tick with no document is a
+        claim, and a document with no tick may have been uploaded by the
+        applicant."""
+        entry = self._post(identity_confirmed=True).data["data"]
+
+        self.assertTrue(entry["identity_confirmed"])
+        self.assertFalse(entry["is_verified_adult"])
+
+    def test_a_phone_number_short_of_its_country_code_is_refused(self):
+        self.assertEqual(self._post(phone_number="404 555 0137").status_code, 400)
+        self.assertEqual(self._post(phone_number="1 404 555 0137").status_code, 201)
+
     def test_clearing_the_last_primary_hands_the_flag_on(self):
         """An application with guardians and no primary is one where
         "contact the parent" resolves to nobody."""
@@ -362,12 +434,12 @@ class DocumentTests(ApiTestCase):
         self.applicant = self.as_user(make_applicant())
         self.onboarding = start_onboarding_for_signup(self.applicant)
 
-    def test_a_document_uploads(self):
+    def test_a_government_id_uploads(self):
         response = self.client.post(
             "/api/student-onboarding/me/documents/",
             {
-                "document_type": "ENROLLMENT",
-                "title": "School ID card",
+                "document_type": "GOVERNMENT_ID",
+                "title": "Driver's license",
                 "document": a_document(),
             },
             format="multipart",
@@ -446,6 +518,27 @@ class AdminQueueTests(ApiTestCase):
 
         self.assertEqual(row["guardians_count"], 2)
         self.assertEqual(row["documents_count"], 3)
+        # The second adult is verified too, since `add_guardian` attaches an
+        # ID — so this count is also exposed to the same multiplication.
+        self.assertEqual(row["verified_guardians_count"], 2)
+
+    def test_the_queue_counts_only_adults_who_are_actually_evidence(self):
+        """A contact row is not identity evidence, and the queue's chip reads
+        this rather than the plain guardian count."""
+        add_guardian(
+            self.onboarding,
+            full_name="Sam Rivers",
+            email="sam@example.com",
+            is_primary=False,
+            identity_confirmed=False,
+            id_document=None,
+        )
+        self.as_user(self.admin)
+
+        row = self.client.get("/api/student-onboarding/admin/").data["data"]["results"][0]
+
+        self.assertEqual(row["guardians_count"], 2)
+        self.assertEqual(row["verified_guardians_count"], 1)
 
     def test_the_status_filter_takes_several_statuses_at_once(self):
         drafting = make_applicant(email="drafting@example.com")

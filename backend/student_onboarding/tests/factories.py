@@ -23,10 +23,7 @@ from student_onboarding.models import (
     StudentOnboarding,
 )
 from student_onboarding.options import UNDECIDED_INTEREST
-from student_onboarding.services import (
-    MIN_ABOUT_LENGTH,
-    MIN_PERSONAL_STATEMENT_LENGTH,
-)
+from student_onboarding.services import MIN_ABOUT_LENGTH
 
 UserModel = get_user_model()
 
@@ -39,7 +36,6 @@ PERSONAL_STATEMENT = (
 )
 
 assert len(ABOUT) >= MIN_ABOUT_LENGTH
-assert len(PERSONAL_STATEMENT) >= MIN_PERSONAL_STATEMENT_LENGTH
 
 #: An interest every environment can offer, whatever the seeded catalog holds.
 #: `options.interest_options()` ends with this one and it is not a pathway, so
@@ -84,7 +80,7 @@ def make_applicant(email="applicant@example.com", **extra):
 
 # --- Uploads -------------------------------------------------------------
 
-def a_document(name="enrollment.pdf"):
+def a_document(name="government-id.pdf"):
     return SimpleUploadedFile(name, b"%PDF-1.4 fake", content_type="application/pdf")
 
 
@@ -127,11 +123,25 @@ def fill_profile(onboarding, **overrides):
 
 
 def add_guardian(onboarding, **overrides):
+    """One adult behind a minor applicant, **with their own evidence on it**.
+
+    The ID and the tick are part of the default because they are what a
+    minor's application is actually judged on since Dec 2026 — a factory that
+    produced a bare contact row would have `complete_application` quietly stop
+    covering the requirement that replaced the student's own documents. A test
+    that wants the unverified case passes `identity_confirmed=False` or
+    `id_document=None`.
+    """
     fields = {
         "full_name": "Dana Rivers",
         "relationship": StudentGuardian.Relationship.PARENT,
         "email": "dana.rivers@example.com",
         "is_primary": True,
+        "identity_confirmed": True,
+        "identity_confirmed_at": timezone.now(),
+        "id_document": a_document("dana-drivers-license.pdf"),
+        "id_document_name": "dana-drivers-license.pdf",
+        "verification_comment": "I am Esi's mother and I am happy for her to join.",
     }
     fields.update(overrides)
     return StudentGuardian.objects.create(onboarding=onboarding, **fields)
@@ -146,8 +156,8 @@ def accept_guardian_consent(onboarding):
 
 def add_document(onboarding, **overrides):
     fields = {
-        "document_type": StudentDocument.DocumentType.ENROLLMENT,
-        "title": "School ID card",
+        "document_type": StudentDocument.DocumentType.GOVERNMENT_ID,
+        "title": "Driver's license",
         "document": a_document(),
     }
     fields.update(overrides)
@@ -170,9 +180,15 @@ def complete_application(onboarding, **profile_overrides):
     """An application with nothing left on its checklist.
 
     Every kind of evidence the application asks for — the profile, the school,
-    the goals, a guardian and their consent, a qualifying document, the video
-    and both declarations — so a test that only wanted "a complete
+    the goals, a verified guardian and their consent, a government ID, the
+    video and both declarations — so a test that only wanted "a complete
     application" cannot quietly stop covering one of them.
+
+    **Both halves of the age-dependent evidence are attached**, even though a
+    given applicant only needs one: a minor's application ignores the
+    document and an adult's ignores the guardian, so one factory serves both
+    and `complete_application(..., date_of_birth=ADULT_BIRTH_DATE)` stays a
+    one-word change.
     """
     fill_profile(onboarding, **profile_overrides)
     add_guardian(onboarding)

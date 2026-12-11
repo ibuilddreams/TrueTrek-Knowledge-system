@@ -7,6 +7,10 @@ import {
   DEFAULT_LEVEL_ID,
   DEFAULT_SEATS,
   LICENCE_LEVELS,
+  annualFee,
+  effectiveRate,
+  listFee,
+  volumeDiscountFor,
 } from "@/data/schoolLicensing";
 import SchoolsHero from "./SchoolsHero";
 import SchoolsLicence from "./SchoolsLicence";
@@ -22,7 +26,12 @@ import SchoolsBriefing from "./SchoolsBriefing";
 // The estimator's state lives here rather than inside it, because three
 // sections share one answer: the comparison table sets the level ("Estimate
 // Platinum"), the estimator shows the figure, and the briefing form carries it
-// into the message so a reply can start from the same numbers.
+// into the enquiry so a reply can start from the same numbers.
+//
+// The figure itself comes from `data/schoolLicensing.js`, which owns the rates
+// *and* the volume discount — a larger student body buys a lower per-student
+// rate, so the fee is not `seats × rate` and no component may compute it that
+// way.
 export default function Partnerships() {
   const pageRef = useRef(null);
   const estimatorRef = useRef(null);
@@ -32,10 +41,25 @@ export default function Partnerships() {
   const [levelId, setLevelId] = useState(DEFAULT_LEVEL_ID);
   const [ratio, setRatio] = useState(DEFAULT_COUNSELOR_RATIO);
 
-  const { fee, counselors } = useMemo(() => {
+  // One place the figure is worked out, because three sections read it: the
+  // estimator shows it, the comparison table sets the level that feeds it,
+  // and the briefing form carries the sentence it produces into the enquiry.
+  const estimate = useMemo(() => {
     const level = LICENCE_LEVELS.find((item) => item.id === levelId);
+    const rate = level?.rate || 0;
+    const discount = volumeDiscountFor(seats);
+    const perStudent = effectiveRate(rate, seats);
+    const fee = annualFee(rate, seats);
     return {
-      fee: seats * (level?.rate || 0),
+      // The list rate, which is what the comparison table prints, and what
+      // the discount is a discount off.
+      listRate: rate,
+      perStudent,
+      discount,
+      fee,
+      // What the same roster would cost without the discount, so the saving
+      // can be stated rather than left to be inferred from two numbers.
+      saving: Math.round(listFee(rate, seats) - fee),
       // Rounded up: a part-time counselor is still a counselor, and rounding
       // down would understate what the school has to staff.
       counselors: Math.max(1, Math.ceil(seats / ratio)),
@@ -74,14 +98,13 @@ export default function Partnerships() {
         onLevelChange={setLevelId}
         ratio={ratio}
         onRatioChange={setRatio}
-        fee={fee}
-        counselors={counselors}
+        estimate={estimate}
         onRequestBriefing={() => scrollTo(briefingRef)}
       />
       <SchoolsFaq />
       <SchoolsBriefing
         sectionRef={briefingRef}
-        estimate={{ seats, levelId, fee }}
+        estimate={{ seats, levelId, ...estimate }}
       />
     </div>
   );
