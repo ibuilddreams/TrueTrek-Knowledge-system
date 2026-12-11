@@ -3,6 +3,7 @@ import os
 
 from django.http import QueryDict
 from django.db import transaction
+from django.db.models import Count
 from rest_framework import serializers
 
 from common.image import build_absolute_image_url
@@ -11,10 +12,18 @@ from common.ordering import get_next_order
 from courses.models import Course
 from courses.serializers import INTRO_VIDEO_EXTENSIONS, INTRO_VIDEO_MAX_SIZE_MB
 
-from .models import Audience, Pathway, PathwayBundleRule, PathwayCourse, PathwayEnrollment
+from .models import (
+    Audience,
+    Pathway,
+    PathwayBundleRule,
+    PathwayCourse,
+    PathwayEnrollment,
+    PathwayTier,
+)
 from .services import (
     MAX_CUSTOM_PATHWAY_COURSES,
     MIN_CUSTOM_PATHWAY_COURSES,
+    PATHWAY_COURSE_ORDERING,
     is_custom_pathway_purchased,
 )
 
@@ -70,6 +79,92 @@ def serialize_pathway_tiers(pathway):
     ]
 
 
+class PathwayTierSerializer(serializers.ModelSerializer):
+    """One band inside a pathway (Pathway > Tier > Course).
+
+    `course_count` is the number of this pathway's courses filed under the
+    band. It is annotated by the views that list several tiers at once and
+    falls back to a count here, so the serializer still works on its own.
+    """
+
+    course_count = serializers.SerializerMethodField()
+
+    class Meta:
+        model = PathwayTier
+        fields = [
+            "id",
+            "name",
+            "focus_area",
+            "description",
+            "order",
+            "course_count",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = fields
+
+    def get_course_count(self, obj):
+        annotated = getattr(obj, "course_total", None)
+        if annotated is not None:
+            return annotated
+        return obj.tier_courses.count()
+
+
+class PathwayTierWriteSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PathwayTier
+        fields = ["id", "name", "focus_area", "description"]
+        read_only_fields = ["id"]
+
+    def validate_name(self, value):
+        name = " ".join(value.split())
+        if not name:
+            raise serializers.ValidationError("Please give the tier a name.")
+        pathway = self.context["pathway"]
+        queryset = PathwayTier.objects.filter(pathway=pathway, name__iexact=name)
+        if self.instance is not None:
+            queryset = queryset.exclude(pk=self.instance.pk)
+        if queryset.exists():
+            raise serializers.ValidationError(
+                "This pathway already has a tier with this name."
+            )
+        return name
+
+    def create(self, validated_data):
+        pathway = self.context["pathway"]
+        return PathwayTier.objects.create(
+            pathway=pathway,
+            order=get_next_order(PathwayTier.objects.filter(pathway=pathway)),
+            **validated_data,
+        )
+
+
+class PathwayTierOrderEntrySerializer(serializers.Serializer):
+    pathwaytier_id = serializers.IntegerField()
+    order = serializers.IntegerField(min_value=1)
+
+
+def serialize_pathway_course_tiers(pathway, context=None):
+    """The bands *inside* a pathway, in order — the middle level of
+    Pathway > Tier > Course.
+
+    Deliberately not called `tiers`: a pathway payload already carries that
+    key, and it means the rungs of the `tiers` app's ladder the pathway hangs
+    from (`serialize_pathway_tiers` above). These two are different axes with
+    one English word between them, so the API spells this one out.
+    """
+    # A list view prefetches these with their counts
+    # (`services.pathway_tier_prefetch`); honouring that cache is what keeps a
+    # page of pathways from costing a query per row.
+    if "pathway_tiers" in getattr(pathway, "_prefetched_objects_cache", {}):
+        tiers = pathway.pathway_tiers.all()
+    else:
+        tiers = pathway.pathway_tiers.annotate(course_total=Count("tier_courses")).order_by(
+            "order", "id"
+        )
+    return PathwayTierSerializer(tiers, many=True, context=context or {}).data
+
+
 class PathwayCourseCourseSerializer(serializers.ModelSerializer):
     image = serializers.SerializerMethodField()
 
@@ -84,10 +179,15 @@ class PathwayCourseCourseSerializer(serializers.ModelSerializer):
 
 class PathwayCourseSerializer(serializers.ModelSerializer):
     course = PathwayCourseCourseSerializer(read_only=True)
+    # The band this course sits in, as an id into the payload's own
+    # `pathway_tiers` list. Sent flat rather than nesting the courses inside
+    # their tiers so that every existing reader of `courses` keeps working and
+    # a course filed under no tier still has somewhere to appear.
+    tier = serializers.PrimaryKeyRelatedField(read_only=True)
 
     class Meta:
         model = PathwayCourse
-        fields = ["id", "course", "order"]
+        fields = ["id", "course", "tier", "order"]
         read_only_fields = fields
 
 
@@ -95,6 +195,7 @@ class PathwayListSerializer(serializers.ModelSerializer):
     audiences = AudienceSerializer(many=True, read_only=True)
     course_count = serializers.SerializerMethodField()
     tiers = serializers.SerializerMethodField()
+    pathway_tiers = serializers.SerializerMethodField()
 
     class Meta:
         model = Pathway
@@ -108,6 +209,7 @@ class PathwayListSerializer(serializers.ModelSerializer):
             "difficulty",
             "duration_weeks",
             "tiers",
+            "pathway_tiers",
             "audiences",
             "course_count",
             "created_at",
@@ -117,6 +219,9 @@ class PathwayListSerializer(serializers.ModelSerializer):
 
     def get_tiers(self, obj):
         return serialize_pathway_tiers(obj)
+
+    def get_pathway_tiers(self, obj):
+        return serialize_pathway_course_tiers(obj, self.context)
 
     def get_course_count(self, obj):
         if hasattr(obj, "published_course_count"):
@@ -128,6 +233,7 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
     audiences = AudienceSerializer(many=True, read_only=True)
     courses = serializers.SerializerMethodField()
     tiers = serializers.SerializerMethodField()
+    pathway_tiers = serializers.SerializerMethodField()
     course_count = serializers.IntegerField(source="pathway_courses.count", read_only=True)
     # An uploaded introduction travels as a URL the player can open, never as
     # a storage path — the same shape `CourseDetailSerializer.intro_video_file`
@@ -153,6 +259,7 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
             "intro_video_url",
             "intro_video_file",
             "tiers",
+            "pathway_tiers",
             "audiences",
             "course_count",
             "courses",
@@ -165,11 +272,16 @@ class PathwayDetailSerializer(serializers.ModelSerializer):
     def get_tiers(self, obj):
         return serialize_pathway_tiers(obj)
 
+    def get_pathway_tiers(self, obj):
+        return serialize_pathway_course_tiers(obj, self.context)
+
     def get_intro_video_file(self, obj):
         return build_absolute_image_url(self.context.get("request"), obj.intro_video_file)
 
     def get_courses(self, obj):
-        pathway_courses = obj.pathway_courses.select_related("course").order_by("order")
+        pathway_courses = obj.pathway_courses.select_related("course", "tier").order_by(
+            *PATHWAY_COURSE_ORDERING
+        )
         return PathwayCourseSerializer(pathway_courses, many=True, context=self.context).data
 
 
@@ -178,9 +290,9 @@ class PublicPathwayDetailSerializer(PathwayDetailSerializer):
 
     def get_courses(self, obj):
         pathway_courses = (
-            obj.pathway_courses.select_related("course")
+            obj.pathway_courses.select_related("course", "tier")
             .filter(course__status=Status.PUBLISHED)
-            .order_by("order")
+            .order_by(*PATHWAY_COURSE_ORDERING)
         )
         return PathwayCourseSerializer(pathway_courses, many=True, context=self.context).data
 
@@ -347,6 +459,12 @@ class PathwayWriteSerializer(serializers.ModelSerializer):
 
 class PathwayCourseAttachSerializer(serializers.Serializer):
     course = serializers.PrimaryKeyRelatedField(queryset=Course.objects.all())
+    # Optional: attaching a course straight into a band saves the second call
+    # the admin screen would otherwise make. Left out, the course lands in the
+    # pathway unfiled, which is what every attachment did before tiers existed.
+    tier = serializers.PrimaryKeyRelatedField(
+        queryset=PathwayTier.objects.all(), required=False, allow_null=True
+    )
 
     def validate_course(self, value):
         pathway = self.context["pathway"]
@@ -354,11 +472,17 @@ class PathwayCourseAttachSerializer(serializers.Serializer):
             raise serializers.ValidationError("This course is already attached to the pathway.")
         return value
 
+    def validate_tier(self, value):
+        if value is not None and value.pathway_id != self.context["pathway"].pk:
+            raise serializers.ValidationError("That tier belongs to a different pathway.")
+        return value
+
     def create(self, validated_data):
         pathway = self.context["pathway"]
         return PathwayCourse.objects.create(
             pathway=pathway,
             course=validated_data["course"],
+            tier=validated_data.get("tier"),
             order=get_next_order(PathwayCourse.objects.filter(pathway=pathway)),
         )
 

@@ -56,9 +56,9 @@ export default function PathwayPreviewStep({ selectedPathwayIds, onBack, onConti
 
       <div className="grid gap-4">
         {pathways.map((pathway) => {
-          const sortedCourses = [...(pathway.courses || [])].sort(
-            (a, b) => a.order - b.order
-          );
+          // Already sorted band-first by the server
+          // (`pathways.services.PATHWAY_COURSE_ORDERING`).
+          const sortedCourses = pathway.courses || [];
 
           return (
             <div

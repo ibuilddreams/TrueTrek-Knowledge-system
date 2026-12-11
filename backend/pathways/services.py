@@ -2,7 +2,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, F, Prefetch, Q
 from django.utils.text import slugify
 
 from common.models import Status
@@ -10,7 +10,13 @@ from courses.models import Course
 from enrollments.models import Enrollment
 from enrollments.services import assign_teacher_for_course
 
-from .models import Pathway, PathwayBundleRule, PathwayCourse, PathwayEnrollment
+from .models import (
+    Pathway,
+    PathwayBundleRule,
+    PathwayCourse,
+    PathwayEnrollment,
+    PathwayTier,
+)
 
 # A student-built bundle needs at least two courses to be a bundle at all, and
 # the upper bound keeps one checkout (and its enrollment fan-out) bounded.
@@ -18,8 +24,37 @@ MIN_CUSTOM_PATHWAY_COURSES = 2
 MAX_CUSTOM_PATHWAY_COURSES = 20
 
 
+# How a pathway's courses are read out, everywhere: the band they sit in
+# first, then their own position within the pathway. `order` stays
+# pathway-wide and unique rather than becoming per-tier, so the existing
+# reorder endpoint, the checkout fan-out and every reader of a flat course
+# list keep working — the tier only decides which group a course is drawn
+# under. A course filed under no tier sorts last, after every band, which is
+# where an "Other courses" group belongs.
+PATHWAY_COURSE_ORDERING = (F("tier__order").asc(nulls_last=True), "order", "id")
+
+
+def pathway_tier_prefetch():
+    """Prefetch for a pathway list's own tiers, counted in the same query.
+
+    A list serializes `pathway_tiers` per row, so without this a page of
+    pathways costs one query per pathway plus one per tier count. The
+    annotation is `course_total`, which `PathwayTierSerializer` reads back.
+    """
+    return Prefetch(
+        "pathway_tiers",
+        queryset=PathwayTier.objects.annotate(course_total=Count("tier_courses")).order_by(
+            "order", "id"
+        ),
+    )
+
+
 class PathwayReorderError(Exception):
     pass
+
+
+class PathwayTierError(Exception):
+    """A tier couldn't be created, changed or assigned as asked (a 400)."""
 
 
 class CustomPathwayError(Exception):
@@ -208,10 +243,83 @@ def reorder_pathway_courses(pathway_id, entries):
             )
 
     return (
-        PathwayCourse.objects.select_related("course")
+        PathwayCourse.objects.select_related("course", "tier")
         .filter(pathway_id=pathway_id)
-        .order_by("order")
+        .order_by(*PATHWAY_COURSE_ORDERING)
     )
+
+
+def reorder_pathway_tiers(pathway_id, entries):
+    """Reorders the bands inside one pathway.
+
+    The same staged-offset shape `reorder_pathway_courses` uses, and for the
+    same reason: `(pathway, order)` on PathwayTier is a non-deferrable unique
+    index, so writing the final values in one pass collides the moment two
+    tiers swap places.
+    """
+    tier_ids = [entry["pathwaytier_id"] for entry in entries]
+
+    if len(tier_ids) != len(set(tier_ids)):
+        raise PathwayReorderError("Duplicate pathway tier ids are not allowed.")
+
+    orders = [entry["order"] for entry in entries]
+    if len(orders) != len(set(orders)):
+        raise PathwayReorderError("Duplicate order values are not allowed.")
+
+    existing_ids = set(
+        PathwayTier.objects.filter(pathway_id=pathway_id).values_list("id", flat=True)
+    )
+    if set(tier_ids) != existing_ids:
+        raise PathwayReorderError(
+            "Submitted ids must exactly match the tiers in this pathway."
+        )
+
+    temp_offset = max(orders) + 1
+    with transaction.atomic():
+        for index, entry in enumerate(entries):
+            PathwayTier.objects.filter(
+                pk=entry["pathwaytier_id"], pathway_id=pathway_id
+            ).update(order=temp_offset + index)
+        for entry in entries:
+            PathwayTier.objects.filter(
+                pk=entry["pathwaytier_id"], pathway_id=pathway_id
+            ).update(order=entry["order"])
+
+    return PathwayTier.objects.filter(pathway_id=pathway_id).order_by("order", "id")
+
+
+def assign_course_to_tier(pathway, pathway_course, tier_id):
+    """Files one attached course under a band of its own pathway, or under none.
+
+    `tier_id` of None takes the course out of every band without detaching it
+    from the pathway — a bundle somebody bought must not lose a course because
+    an admin was tidying its structure.
+    """
+    if pathway_course.pathway_id != pathway.pk:
+        raise PathwayTierError("That course is not attached to this pathway.")
+
+    if tier_id is None:
+        tier = None
+    else:
+        tier = PathwayTier.objects.filter(pk=tier_id, pathway=pathway).first()
+        if tier is None:
+            raise PathwayTierError("That tier belongs to a different pathway.")
+
+    pathway_course.tier = tier
+    pathway_course.save(update_fields=["tier", "updated_at"])
+    return pathway_course
+
+
+def delete_pathway_tier(tier):
+    """Removes a band, leaving its courses attached to the pathway.
+
+    Said in the response rather than inferred, because "delete the tier" and
+    "delete the courses in it" are two very different things to an admin
+    looking at a fifty-course bundle.
+    """
+    freed = tier.tier_courses.count()
+    tier.delete()
+    return freed
 
 
 def _generate_custom_pathway_slug(name):

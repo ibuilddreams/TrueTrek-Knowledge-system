@@ -24,7 +24,7 @@ from instructors.models import InstructorFeedback
 from lessons.models import Lesson
 from modules.models import Module
 from onboarding.models import Question as OnboardingQuestion
-from pathways.models import Pathway, PathwayCourse
+from pathways.models import Pathway, PathwayCourse, PathwayTier
 from products.models import Product, ProductCategory, ProductImage, ProductVariant
 from live_sessions.models import LiveSession, SessionSpeaker
 from quests.models import DailyQuestAssignment, Quest
@@ -388,6 +388,136 @@ class SeedDataCommandTests(TestCase):
                 TierPathway.objects.filter(tier=tier).values_list("order", flat=True)
             )
             self.assertEqual(orders, list(range(1, len(orders) + 1)), tier.name)
+
+    def test_every_pathway_is_banded_into_its_own_tiers(self):
+        """Pathway > Tier > Course, for the whole catalog.
+
+        Bands are derived from each course def's `subject`, so this also pins
+        that every pathway's `course_codes` list stays grouped by level — a
+        code list that interleaves two levels would open the same band twice
+        and collide on `(pathway, name)`.
+        """
+        seed_offline()
+
+        for pathway in Pathway.objects.filter(is_custom=False):
+            tiers = list(pathway.pathway_tiers.order_by("order"))
+            self.assertTrue(tiers, pathway.name)
+            self.assertEqual(
+                [tier.order for tier in tiers],
+                list(range(1, len(tiers) + 1)),
+                pathway.name,
+            )
+            # Nothing is left unfiled: every seeded course sits in a band.
+            self.assertFalse(
+                pathway.pathway_courses.filter(tier__isnull=True).exists(), pathway.name
+            )
+            # ...and never in another pathway's band.
+            for pathway_course in pathway.pathway_courses.select_related("tier"):
+                self.assertEqual(pathway_course.tier.pathway_id, pathway.pk)
+
+    def test_coaching_pathway_matches_the_clients_tier_sheet(self):
+        """The client's Coaching & Leadership master curriculum, verbatim.
+
+        Four Developmental Tiers splitting 50 courses 11/10/13/16, in the
+        sheet's own running order. The sheet numbers these CN-101…CN-416 and
+        the catalog keeps its COH codes, because CN-101…CN-655 is already the
+        Cool Nerds academy block.
+        """
+        seed_offline()
+
+        pathway = Pathway.objects.get(name="The Coaching Pathway")
+        tiers = list(pathway.pathway_tiers.order_by("order"))
+        self.assertEqual(
+            [(tier.name, tier.focus_area, tier.tier_courses.count()) for tier in tiers],
+            [
+                ("Tier 1: Foundations", "Self-Mastery & Core Philosophy", 11),
+                (
+                    "Tier 2: Tactical & Roster Management",
+                    "Day-to-Day Coaching & Team Dynamics",
+                    10,
+                ),
+                (
+                    "Tier 3: Systems & Specialized Strategy",
+                    "Program Architecture & Modern Variables",
+                    13,
+                ),
+                (
+                    "Tier 4: Executive & Program Leadership",
+                    "Head Coach & Institutional Mastery",
+                    16,
+                ),
+            ],
+        )
+
+        ordered = pathway.pathway_courses.select_related("course").order_by("order")
+        self.assertEqual(
+            [pathway_course.course.code for pathway_course in ordered],
+            seed.PATHWAY_DEFS[-1]["course_codes"],
+        )
+        # The sheet opens on COH-101 (its CN-101) and closes on COH-412 (CN-416).
+        self.assertEqual(ordered.first().course.code, "COH-101")
+        self.assertEqual(ordered.last().course.code, "COH-412")
+
+    def test_reseeding_leaves_an_admins_own_tier_filing_alone(self):
+        seed_offline()
+        pathway = Pathway.objects.get(name="The Coaching Pathway")
+        executive = pathway.pathway_tiers.get(name="Tier 4: Executive & Program Leadership")
+        moved = pathway.pathway_courses.select_related("course").get(
+            course__code="COH-101"
+        )
+        moved.tier = executive
+        moved.save(update_fields=["tier"])
+
+        # An admin's own band, and one they added, both survive a reseed.
+        extra = PathwayTier.objects.create(
+            pathway=pathway, name="Tier 5: Our own additions", order=5
+        )
+        seed_offline()
+
+        moved.refresh_from_db()
+        self.assertEqual(moved.tier, executive)
+        self.assertTrue(PathwayTier.objects.filter(pk=extra.pk).exists())
+
+    def test_reseeding_moves_a_rebanded_course_onto_its_new_band(self):
+        """`_relabel_course_band`: a course the client re-bands between
+        deliveries has to follow, on environments that already hold it."""
+        seed_offline()
+        course = Course.objects.get(code="COH-410")
+        stale_label = "Level 4: Advanced Legacy, Career Progression, & Multi-Sport Mastery"
+        course.description = course.description.replace(
+            "Tier 1: Foundations", stale_label
+        )
+        course.learning_outcomes = [
+            outcome.replace("Tier 1: Foundations", stale_label)
+            for outcome in course.learning_outcomes
+        ]
+        course.difficulty = Course.Difficulty.ADVANCED
+        course.save()
+
+        seed_offline()
+
+        course.refresh_from_db()
+        self.assertIn("Tier 1: Foundations", course.description)
+        self.assertNotIn(stale_label, course.description)
+        self.assertIn(
+            "Sits in Tier 1: Foundations of The Coaching Pathway",
+            course.learning_outcomes,
+        )
+        self.assertEqual(course.difficulty, Course.Difficulty.BEGINNER)
+        self.assertIn("Tier 1: Foundations", [tag.name for tag in course.tags.all()])
+        self.assertNotIn(stale_label, [tag.name for tag in course.tags.all()])
+
+    def test_reseeding_leaves_an_admins_own_course_copy_alone(self):
+        """The relabel only fires when the band label is the one difference."""
+        seed_offline()
+        course = Course.objects.get(code="COH-410")
+        course.description = "Our own rewrite of this course."
+        course.save(update_fields=["description"])
+
+        seed_offline()
+
+        course.refresh_from_db()
+        self.assertEqual(course.description, "Our own rewrite of this course.")
 
     def test_reseeding_preserves_existing_tiers_and_categories(self):
         # Unrelated tiers and their protected categories must survive.

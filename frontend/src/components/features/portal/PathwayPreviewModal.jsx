@@ -22,10 +22,10 @@ export default function PathwayPreviewModal({ pathway, isOpen, onClose, onPurcha
     enabled: isOpen && Boolean(pathwayId),
   });
 
-  const courses = (data?.courses || [])
-    .slice()
-    .sort((a, b) => a.order - b.order)
-    .filter((entry) => entry.course);
+  // Left in the order the server sent: `courses` arrives sorted band-first
+  // (`pathways.services.PATHWAY_COURSE_ORDERING`), and re-sorting on `order`
+  // alone would quietly disagree with it.
+  const courses = (data?.courses || []).filter((entry) => entry.course);
   const description = data?.description || data?.summary || pathway?.summary;
 
   const bundlePrice = Number(data?.base_price ?? pathway?.base_price) || 0;
