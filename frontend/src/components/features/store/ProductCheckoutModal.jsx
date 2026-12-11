@@ -4,8 +4,17 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, Lock, ShoppingBag } from "lucide-react";
+import AddressAutocompleteField from "@/components/features/store/AddressAutocompleteField";
 import Modal from "@/components/ui/Modal";
+import { CHECKOUT_NO_CARD_NOTE } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
+import {
+  US_COUNTRY_NAME,
+  countryOptions,
+  normalizeCountry,
+  normalizeUsState,
+  stateOptions,
+} from "@/data/usStates";
 import { useAuth } from "@/hooks/useAuth";
 import { useProductCart } from "@/hooks/useProductCart";
 import { getApiErrorMessage } from "@/lib/apiErrors";
@@ -30,7 +39,10 @@ const INITIAL_FORM = {
   city: "",
   state: "",
   postal_code: "",
-  country: "",
+  // The one country this shop ships from, filled in rather than asked for:
+  // it is the only option the select offers, and an empty required field a
+  // buyer can only answer one way is a step that exists to be stepped over.
+  country: US_COUNTRY_NAME,
   notes: "",
 };
 
@@ -45,7 +57,8 @@ const REQUIRED_FIELDS = [
   ["address_line1", "Please enter a street address."],
   ["city", "Please enter a city."],
   ["postal_code", "Please enter a postal or ZIP code."],
-  ["country", "Please enter a country."],
+  ["state", "Please choose a state."],
+  ["country", "Please choose a country."],
 ];
 
 function Field({ label, name, form, errors, onChange, disabled, ...rest }) {
@@ -63,6 +76,59 @@ function Field({ label, name, form, errors, onChange, disabled, ...rest }) {
         className={FIELD}
         {...rest}
       />
+      {errors[name] && <p className={ERROR}>{errors[name]}</p>}
+    </div>
+  );
+}
+
+// What a geocoder's answer becomes before it reaches one of the selects: a
+// region as its two-letter code ("Georgia" and "GA" are the same option), a
+// country under this app's one spelling of it ("USA" is "United States"). An
+// answer neither select knows is kept exactly as it came rather than dropped —
+// `stateOptions`/`countryOptions` show it, and the buyer can correct it.
+function normalizeResolved(key, value) {
+  const trimmed = String(value || "").trim();
+  if (key === "country") return normalizeCountry(trimmed);
+  if (key === "state") return normalizeUsState(trimmed) || trimmed;
+  return trimmed;
+}
+
+// The same field, as a native select. `options` is `{value, label}` from
+// `data/usStates`, which is also what carries a stored answer that is not on
+// the list through as its own option — so a geocoder that resolved an address
+// outside the US fills these two in rather than being thrown away.
+function SelectField({
+  label,
+  name,
+  form,
+  errors,
+  onChange,
+  disabled,
+  options,
+  placeholder,
+  autoComplete,
+}) {
+  return (
+    <div>
+      <label className={LABEL} htmlFor={`checkout-${name}`}>
+        {label}
+      </label>
+      <select
+        id={`checkout-${name}`}
+        name={name}
+        value={form[name]}
+        onChange={onChange}
+        disabled={disabled}
+        autoComplete={autoComplete}
+        className={`${FIELD} cn-select`}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
       {errors[name] && <p className={ERROR}>{errors[name]}</p>}
     </div>
   );
@@ -100,6 +166,31 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
     const { name, value } = event.target;
     setForm((previous) => ({ ...previous, [name]: value }));
     setErrors((previous) => ({ ...previous, [name]: null }));
+  };
+
+  // What a picked suggestion fills in. Only the parts the geocoder actually
+  // knew are written: a record missing a region must not wipe one the buyer
+  // typed correctly, and an apartment number is theirs rather than the
+  // geocoder's. The fields all stay editable afterwards.
+  const handleAddressResolved = (fields) => {
+    const filled = Object.entries(fields || {}).filter(
+      ([key, resolved]) => key !== "address_line1" && String(resolved || "").trim(),
+    );
+    if (filled.length === 0) return;
+    setForm((previous) => {
+      const next = { ...previous };
+      filled.forEach(([key, resolved]) => {
+        next[key] = normalizeResolved(key, resolved);
+      });
+      return next;
+    });
+    setErrors((previous) => {
+      const next = { ...previous };
+      filled.forEach(([key]) => {
+        next[key] = null;
+      });
+      return next;
+    });
   };
 
   const handleClose = () => {
@@ -265,15 +356,18 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
           placeholder="For delivery questions only"
         />
 
-        <Field
+        <AddressAutocompleteField
           label="Street address"
           name="address_line1"
-          form={form}
-          errors={errors}
+          value={form.address_line1}
+          error={errors.address_line1}
           onChange={handleChange}
+          onResolved={handleAddressResolved}
           disabled={isSubmitting}
-          autoComplete="address-line1"
-          placeholder="14 Peachtree Street"
+          placeholder="Start typing — 14 Peachtree Street"
+          fieldClassName={FIELD}
+          labelClassName={LABEL}
+          errorClassName={ERROR}
         />
 
         <Field
@@ -296,13 +390,18 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
             disabled={isSubmitting}
             autoComplete="address-level2"
           />
-          <Field
-            label="State / region"
+          <SelectField
+            label="State"
             name="state"
             form={form}
             errors={errors}
             onChange={handleChange}
             disabled={isSubmitting}
+            options={stateOptions(form.state)}
+            placeholder="Choose a state"
+            // The browser's own address autofill writes the USPS code here,
+            // which is what these options are keyed by, so a saved address
+            // lands on a real option rather than on nothing.
             autoComplete="address-level1"
           />
           <Field
@@ -316,15 +415,16 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
           />
         </div>
 
-        <Field
+        <SelectField
           label="Country"
           name="country"
           form={form}
           errors={errors}
           onChange={handleChange}
           disabled={isSubmitting}
+          options={countryOptions(form.country)}
+          placeholder="Choose a country"
           autoComplete="country-name"
-          placeholder="United States"
         />
 
         <div>
@@ -343,11 +443,17 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
           />
         </div>
 
-        <p className="flex items-start gap-2 rounded-cn bg-cn-paper-2 p-4 text-cn-sm leading-relaxed text-cn-ink-2">
+        <div className="flex items-start gap-3 rounded-cn border border-cn-rule bg-cn-paper-2 p-4">
           <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-cn-accent" />
-          No card is taken here. Placing the order reserves it — we email you to
-          confirm postage and take payment before anything is sent.
-        </p>
+          <div>
+            <p className="text-cn-sm font-semibold text-cn-ink">
+              No card details are taken here
+            </p>
+            <p className="mt-1 text-cn-sm leading-relaxed text-cn-ink-2">
+              {CHECKOUT_NO_CARD_NOTE}
+            </p>
+          </div>
+        </div>
 
         <div className="flex flex-col-reverse gap-3 border-t border-cn-rule pt-5 sm:flex-row sm:justify-end">
           <button

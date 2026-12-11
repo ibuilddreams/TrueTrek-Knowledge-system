@@ -124,11 +124,19 @@ export default function PathwaysTab() {
           <div className="flex flex-wrap gap-1.5">
             {pathway.audiences.map((audience) => {
               const { code, name } = getAudienceLabel(audience);
+              // The card this pathway was written for is the one that leads
+              // with it, so it is filled in rather than outlined — the order
+              // of the chips is the API's and means nothing.
+              const isLead = audience.slug === pathway.primary_audience?.slug;
               return (
                 <abbr
                   key={audience.slug}
-                  title={name}
-                  className="rounded-full bg-cn-p-ok-bg px-2.5 py-1 font-sans text-[10px] font-semibold text-cn-p-accent no-underline"
+                  title={isLead ? `${name} — written for, listed first` : name}
+                  className={`rounded-full px-2.5 py-1 font-sans text-[10px] font-semibold no-underline ${
+                    isLead
+                      ? "bg-cn-p-accent text-white"
+                      : "bg-cn-p-ok-bg text-cn-p-accent"
+                  }`}
                 >
                   {code}
                 </abbr>
@@ -259,7 +267,8 @@ export default function PathwaysTab() {
           Audience codes show which audience pages list a pathway — hover one for
           its full name. Change them under{" "}
           <strong className="font-medium text-cn-p-ink">Edit Pathway → Audience cards</strong>;
-          a pathway can belong to more than one audience.
+          a pathway can belong to more than one audience. The filled code is the
+          one it was written for, and that page lists it first.
         </p>
         <div className="flex flex-col gap-3 rounded-cn-p border border-cn-p-line bg-cn-p-card p-4 sm:flex-row sm:items-center sm:justify-between">
           <SearchBar tone="cobalt" size="lg" value={searchInput} onChange={setSearchInput} placeholder="Search pathways by name..." />

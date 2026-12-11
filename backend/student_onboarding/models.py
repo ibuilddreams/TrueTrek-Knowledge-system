@@ -190,6 +190,18 @@ class StudentOnboarding(BaseModel):
     date_of_birth = models.DateField(null=True, blank=True)
     phone_number = models.CharField(max_length=20, blank=True)
     city = models.CharField(max_length=100, blank=True)
+    # The two-letter USPS code ("GA"), not the spelled-out name: the browser
+    # offers `frontend/src/data/usStates.js`' list and stores its `code`, which
+    # is the same thing the store checkout keeps and what the address lookup
+    # already resolves a region to. Short so the column cannot quietly become
+    # a second place somebody writes a country.
+    #
+    # Optional, like `city` and unlike `country`: `missing_requirements` asks
+    # for the country because what a young person is pointed at about money,
+    # school and work turns on it, while a state narrows that and blocks
+    # nobody — an application drafted before this field existed must not stop
+    # being submittable because a column was added underneath it.
+    state = models.CharField(max_length=2, blank=True)
     country = models.CharField(max_length=100, blank=True)
     # Their own words about themselves. Short on purpose compared with a
     # teacher's bio — this may be a nine-year-old writing.

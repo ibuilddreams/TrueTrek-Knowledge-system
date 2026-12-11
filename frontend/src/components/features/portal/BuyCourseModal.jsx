@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { CHECKOUT_NO_CARD_STORED_NOTE } from "@/constants/checkout";
 import { formatCoursePrice } from "@/lib/store";
 
 // The portal's "Buy course" dialog, as the design draws it: the course and its
@@ -122,6 +123,11 @@ export default function BuyCourseModal({
               <p className="text-cn-sm text-cn-muted">
                 Prototype checkout: no payment is taken. The course is added to
                 My courses straight away.
+              </p>
+
+              <p className="flex items-start gap-2 rounded-cn border border-cn-rule bg-cn-paper-2 p-3 text-cn-sm leading-relaxed text-cn-ink-2">
+                <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-cn-accent" />
+                {CHECKOUT_NO_CARD_STORED_NOTE}
               </p>
             </div>
 

@@ -408,6 +408,7 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
             "is_minor",
             "phone_number",
             "city",
+            "state",
             "country",
             "about",
             "school_name",
@@ -504,6 +505,7 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
             "date_of_birth",
             "phone_number",
             "city",
+            "state",
             "country",
             "about",
             "school_name",
@@ -525,6 +527,7 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
             "date_of_birth": {"required": False, "allow_null": True},
             "phone_number": {"required": False, "allow_blank": True},
             "city": {"required": False, "allow_blank": True},
+            "state": {"required": False, "allow_blank": True},
             "country": {"required": False, "allow_blank": True},
             "about": {"required": False, "allow_blank": True},
             "school_name": {"required": False, "allow_blank": True},
@@ -542,6 +545,18 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
 
     def validate_phone_number(self, value):
         return _validated_phone(value)
+
+    def validate_state(self, value):
+        """The USPS code, in the one case it is written in.
+
+        Not checked against a list of the fifty, deliberately: the list the
+        browser offers lives in `frontend/src/data/usStates.js` beside the
+        country it belongs to, and a second copy here is the kind of pair that
+        drifts — a column two characters wide already refuses everything a
+        state is not. Upper-casing is what stops "ga" and "GA" reading as two
+        different places in a reviewer's queue.
+        """
+        return value.strip().upper()
 
     def validate_personal_statement(self, value):
         return value.strip()[:MAX_PERSONAL_STATEMENT_LENGTH]

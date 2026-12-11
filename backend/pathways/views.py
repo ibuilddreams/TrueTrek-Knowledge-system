@@ -1,4 +1,11 @@
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import (
+    BooleanField,
+    Count,
+    Exists,
+    ExpressionWrapper,
+    OuterRef,
+    Q,
+)
 from rest_framework import generics
 from rest_framework.permissions import AllowAny, IsAuthenticated
 
@@ -62,16 +69,38 @@ class PublicPathwayListView(generics.ListAPIView):
     pagination_class = Pagination
 
     def get_queryset(self):
-        queryset = super().get_queryset().prefetch_related(
-            "audiences", pathway_tier_prefetch()
+        queryset = (
+            super()
+            .get_queryset()
+            .select_related("primary_audience")
+            .prefetch_related("audiences", pathway_tier_prefetch())
         )
 
         # `?audience=<slug>` powers the per-audience pages (/audiences/<slug>).
         # An unrecognised slug narrows to nothing rather than 404-ing, matching
         # how PublicCourseListView treats its own unknown filter values.
+        #
+        # A card's own pathways lead. `audiences` is deliberately generous
+        # about who may read a bundle -- a parent really does use the
+        # recruiting curriculum, a coach the mental-toughness one -- so without
+        # this the newest pathway led every card, and a parent arriving on the
+        # Parents page was shown the Cool Nerds bundle above The Parent
+        # Pathway. `Pathway.primary_audience` is which card a bundle was
+        # written for, so sorting on it puts the bundle addressed to this
+        # visitor first and leaves everything they can also use below it, in
+        # the order it already had.
+        #
+        # Only applied when a card is actually asking: the unfiltered list has
+        # no audience to be written for and stays newest-first.
+        ordering = ["-created_at", "-pk"]
         audience = self.request.query_params.get("audience")
         if audience:
-            queryset = queryset.filter(audiences__slug=audience)
+            queryset = queryset.filter(audiences__slug=audience).annotate(
+                is_written_for_audience=ExpressionWrapper(
+                    Q(primary_audience__slug=audience), output_field=BooleanField()
+                )
+            )
+            ordering = ["-is_written_for_audience", *ordering]
 
         search = self.request.query_params.get("search", "").strip()
         if search:
@@ -85,7 +114,7 @@ class PublicPathwayListView(generics.ListAPIView):
                 filter=Q(pathway_courses__course__status=Status.PUBLISHED),
                 distinct=True,
             )
-        ).order_by("-created_at", "-pk")
+        ).order_by(*ordering)
 
     def list(self, request, *args, **kwargs):
         pathways = self.filter_queryset(self.get_queryset())
@@ -155,7 +184,11 @@ class PublicPathwayDetailBySlugView(generics.GenericAPIView):
 
 
 class PathwayListCreateView(generics.ListCreateAPIView):
-    queryset = catalog_pathways().prefetch_related("audiences", pathway_tier_prefetch())
+    queryset = (
+        catalog_pathways()
+        .select_related("primary_audience")
+        .prefetch_related("audiences", pathway_tier_prefetch())
+    )
     pagination_class = Pagination
 
     def get_permissions(self):

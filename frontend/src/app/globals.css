@@ -883,8 +883,16 @@ details[open] > summary .cn-accordion-plus {
    Written here rather than as utilities because the chevron is a background
    image whose data URI does not survive a Tailwind arbitrary value cleanly,
    and because `appearance: none` has to come with a replacement arrow or the
-   control loses its only affordance. */
-.cn-p-select {
+   control loses its only affordance.
+
+   `.cn-select` is the same rule under the public site's own prefix, because
+   what it draws -- a neutral grey chevron over whatever field styling the
+   caller passed -- carries no palette of its own and the store checkout's
+   country and state selects have to sit in a column of `cn-*` inputs without
+   looking like a different control. The two names are kept apart so a skin
+   that later wants its own arrow has somewhere to put it. */
+.cn-p-select,
+.cn-select {
   appearance: none;
   padding-right: 34px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234B5563' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");

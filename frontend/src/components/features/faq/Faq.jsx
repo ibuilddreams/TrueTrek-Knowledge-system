@@ -236,8 +236,8 @@ export default function Faq() {
                   Still have a question?
                 </h2>
                 <p className="mt-4 text-cn-lg leading-[1.55] text-cn-on-ink-2">
-                  Ask an advisor and get a reply in your Cool Nerdz Portal
-                  within one business day.
+                  Send the team a question and get a reply in your Cool Nerdz
+                  Portal within 24 hours.
                 </p>
               </div>
 

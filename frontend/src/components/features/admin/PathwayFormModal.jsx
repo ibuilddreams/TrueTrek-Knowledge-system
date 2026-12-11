@@ -52,6 +52,7 @@ const INITIAL_FORM = {
   difficulty: "BEGINNER",
   duration_weeks: "0",
   audience_slugs: [],
+  primary_audience_slug: "",
 };
 
 // The three bullet lists shown on the public pathway page, kept outside `form`
@@ -211,6 +212,7 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
       duration_weeks: String(detail.duration_weeks ?? 0),
       intro_video_url: detail.intro_video_url || "",
       audience_slugs: (detail.audiences || []).map((audience) => audience.slug),
+      primary_audience_slug: detail.primary_audience?.slug || "",
     });
     setBullets({
       learning_outcomes: detail.learning_outcomes || [],
@@ -359,6 +361,10 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
       } else {
         form.audience_slugs.forEach((slug) => payload.append("audience_slugs", slug));
       }
+      // Sent on the same condition and for the same reason: an empty value is
+      // "written for no card in particular", which the serializer reads as
+      // null, while omitting the key leaves the existing lead alone.
+      payload.append("primary_audience_slug", form.primary_audience_slug);
     }
 
     try {
@@ -526,8 +532,22 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
             options={audienceOptions}
             values={form.audience_slugs}
             onChange={(slugs) => {
-              setForm((prev) => ({ ...prev, audience_slugs: slugs }));
-              setFieldErrors((prev) => ({ ...prev, audience_slugs: null }));
+              setForm((prev) => ({
+                ...prev,
+                audience_slugs: slugs,
+                // Unticking the card a pathway leads drops the lead with it.
+                // The server refuses that pair outright, and clearing it here
+                // means the commoner order of events — "it isn't for parents
+                // after all" — is one edit rather than an error.
+                primary_audience_slug: slugs.includes(prev.primary_audience_slug)
+                  ? prev.primary_audience_slug
+                  : "",
+              }));
+              setFieldErrors((prev) => ({
+                ...prev,
+                audience_slugs: null,
+                primary_audience_slug: null,
+              }));
             }}
             loading={audienceQuery.isPending}
             disabled={isBusy || !audienceQuery.isSuccess}
@@ -536,6 +556,44 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
           {fieldErrors.audience_slugs && (
             <p className={ERROR_CLASS}>{fieldErrors.audience_slugs}</p>
           )}
+
+          {/* Which of those cards leads with it. Offered only from the ones
+              ticked above, because a card that does not list a pathway can
+              never lead with it — the server refuses that pair. */}
+          <div className="mt-4">
+            <label className={LABEL_CLASS} htmlFor="pathway-primary-audience">
+              Written for
+            </label>
+            <select
+              id="pathway-primary-audience"
+              value={form.primary_audience_slug}
+              onChange={(event) => {
+                const slug = event.target.value;
+                setForm((prev) => ({ ...prev, primary_audience_slug: slug }));
+                setFieldErrors((prev) => ({ ...prev, primary_audience_slug: null }));
+              }}
+              disabled={
+                isBusy || !audienceQuery.isSuccess || form.audience_slugs.length === 0
+              }
+              className={`${FIELD_CLASS} cn-p-select`}
+            >
+              <option value="">No one card in particular</option>
+              {audienceOptions
+                .filter((option) => form.audience_slugs.includes(option.value))
+                .map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+            </select>
+            <p className="mt-1.5 text-[12px] text-cn-p-muted">
+              That audience&apos;s page lists this pathway first. The others
+              still list it, below the ones written for them.
+            </p>
+            {fieldErrors.primary_audience_slug && (
+              <p className={ERROR_CLASS}>{fieldErrors.primary_audience_slug}</p>
+            )}
+          </div>
           {audienceQuery.isError && (
             <p role="alert" className={ERROR_CLASS}>
               Unable to load audiences — this pathway&apos;s existing audiences

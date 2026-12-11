@@ -274,21 +274,22 @@ export const MAX_GUARDIANS = 4;
  */
 
 /**
- * The countries the application may be filled in from.
+ * The countries the application may be filled in from, and the states inside
+ * the one it offers — both from **`data/usStates.js`**, which is where they
+ * now live, because the store checkout asks the same two questions and two
+ * lists of the United States would be two lists to keep in step.
  *
- * **One, for now, and deliberately a list rather than a constant.** The
- * programme licenses to US schools and every surface here — the clock
- * (`lib/datetime.js`), the phone rule above, the licensing page — is written
- * for that one country, so offering a hundred would collect answers nothing
- * downstream is ready for. It stays an array because the honest change later
- * is adding a line here, not unpicking a hard-coded string from a form.
+ * Re-exported here rather than moved outright so the steps and the summary
+ * keep importing their answers from one module. That file also owns the rule
+ * these selects follow about an answer that is no longer on the list: it is
+ * carried through as its own option rather than leaving a select silently
+ * showing nothing over a country or a state the application really holds —
+ * the same rule the grade and pathway selects follow.
  *
- * The server still stores free text, so an application filled in before this
- * dropdown existed keeps the country it was given — the steps offer a saved
- * answer that is not on the list rather than silently showing nothing
- * selected, the same rule the grade and pathway selects follow.
+ * A state is stored as its two-letter code ("GA"); `usStateName` is what
+ * turns it back into something a reviewer reads.
  */
-export const COUNTRY_OPTIONS = ["United States"];
+export { COUNTRY_OPTIONS, stateOptions, usStateName } from "@/data/usStates";
 
 /**
  * How far ahead "when you expect to finish" may be, from this year.
