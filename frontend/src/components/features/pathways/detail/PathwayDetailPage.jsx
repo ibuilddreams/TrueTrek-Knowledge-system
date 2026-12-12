@@ -7,6 +7,7 @@ import { ROUTES } from "@/constants/routes";
 import { getPublicPathwayBySlug } from "@/services/pathwaysService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toPathwayParagraphs } from "@/lib/pathwayDescription";
+import { pathwayImage } from "@/data/pathwayImages";
 import Loader from "@/components/ui/Loader";
 import PathwayCheckoutModal from "../PathwayCheckoutModal";
 import SignInToSelectModal from "../SignInToSelectModal";
@@ -33,6 +34,18 @@ const H2 = "text-cn-2xl font-extrabold tracking-[-0.02em] text-cn-ink";
  * through `VideoLessonPlayer`, the player every video lesson already uses, so
  * a YouTube/Vimeo link, an uploaded file and a pasted embed all behave here
  * exactly as they do inside a lesson.
+ *
+ * It is the one player in the app that loads **nothing** until it is asked
+ * to (`preload="none"`), and the reason is where it sits rather than what it
+ * holds. A lesson's video is the thing the student opened the page for; this
+ * one is a section on a sales page, below a price and a course list that have
+ * to render first, and an uploaded introduction is tens of megabytes served
+ * from our own box. Left to the browser's own default it starts downloading
+ * on render and takes the bandwidth the rest of the page is still waiting
+ * for — so the page crawls for every visitor in order to buffer a video most
+ * of them never play. The pathway's own photograph stands in as the poster,
+ * which is already on this page behind the buy card and so costs nothing
+ * twice.
  */
 function PathwayIntroVideo({ pathway }) {
   const url = pathway?.intro_video_url;
@@ -50,6 +63,8 @@ function PathwayIntroVideo({ pathway }) {
           video_url: url,
           file,
         }}
+        poster={pathwayImage(pathway.slug)}
+        preload="none"
       />
     </section>
   );
