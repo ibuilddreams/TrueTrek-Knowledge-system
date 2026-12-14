@@ -1,7 +1,7 @@
-"""ENT-105: Lean Startup Methodology. Entrepreneur Pathway, Level 1.
+"""ENT-105: Lean Startup Methodology. Entrepreneur Pathway, Tier 1.
 Build-measure-learn, minimum viable products, rapid prototyping.
 
-Closes Level 1 of the Entrepreneur Pathway. Same founder audience as ENT-101.
+Closes Tier 1 of the Entrepreneur Pathway. Same founder audience as ENT-101.
 ENT-102 covers validation before building — interviews, assumptions, the ask
 for money; this course picks up at the point where the evidence supports making
 something, and covers the build loop, what an MVP actually is, measurement and
@@ -889,7 +889,7 @@ That judgement transfers to everything afterwards, including to a job,
 and it is the thing that makes a second attempt materially better
 (ENT-103).
 
-## Closing Level 1
+## Closing Tier 1
 
 Across these five courses:
 
@@ -937,7 +937,7 @@ betting anything you cannot afford to lose.**
                 "them.\n"
                 "8. How you would tell existing customers and anybody who backed you.\n"
                 "9. A written pivot record covering all five questions.\n"
-                "10. The Level 1 summary in your own words: the one sentence that "
+                "10. The Tier 1 summary in your own words: the one sentence that "
                 "connects ENT-101 to ENT-105, and the ten-point summary with the two "
                 "you find hardest.\n\n"
                 "Graded on part 1 being written in advance, part 2 being real data, and "

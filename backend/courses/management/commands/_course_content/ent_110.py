@@ -1,4 +1,4 @@
-"""ENT-110: Designing a Business Model. Entrepreneur Pathway, Level 1.
+"""ENT-110: Designing a Business Model. Entrepreneur Pathway, Tier 1.
 Subscription, transactional, freemium and licensing models.
 
 Founder audience, as ENT-101. Boundary: ENT-102 decides what problem and for

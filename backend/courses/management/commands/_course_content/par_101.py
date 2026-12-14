@@ -1,6 +1,6 @@
 """PAR-101: The Blueprint for Building a Great Student-Athlete.
 
-Level 1: The Foundation, and the opening course of The Parent Pathway. Written
+Tier 1: The Foundation, and the opening course of The Parent Pathway. Written
 against the course's focus (baseline routines for academic and athletic
 success) and its core competencies: time-management support, academic
 accountability, and nutrition and sleep baselines.

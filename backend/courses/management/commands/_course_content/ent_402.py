@@ -1,4 +1,4 @@
-"""ENT-402: Delegating & Management. Entrepreneur Pathway, Level 4.
+"""ENT-402: Delegating & Management. Entrepreneur Pathway, Tier 4.
 Moving from operator to owner: trusting your team, setting measures, giving
 constructive feedback.
 

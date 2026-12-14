@@ -1,4 +1,4 @@
-"""ENT-310: Inventory Management. Entrepreneur Pathway, Level 3.
+"""ENT-310: Inventory Management. Entrepreneur Pathway, Tier 3.
 Just-in-time thinking, forecasting demand, warehousing basics.
 
 Founder audience, as ENT-101. Boundary: ENT-306 is the supply chain — finding

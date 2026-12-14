@@ -1,4 +1,4 @@
-"""ENT-102: Idea Generation & Validation. Entrepreneur Pathway, Level 1.
+"""ENT-102: Idea Generation & Validation. Entrepreneur Pathway, Tier 1.
 Brainstorming frameworks, pain-point analysis, testing assumptions.
 
 Same founder audience as ENT-101. Boundary with STU-303: that course covers the

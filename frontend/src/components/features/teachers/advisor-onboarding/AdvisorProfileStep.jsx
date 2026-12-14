@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -7,9 +8,11 @@ import {
   LABEL_CLASS,
 } from "../onboarding/fieldStyles";
 import {
+  COUNTRY_OPTIONS,
   MAX_BIO_LENGTH,
   MIN_BIO_LENGTH,
   QUALIFICATION_OPTIONS,
+  stateOptions,
 } from "@/constants/advisorOnboarding";
 
 /**
@@ -20,9 +23,28 @@ import {
  * and **where**. A reviewer reads those against the practice entries on step
  * three, and an applicant whose headline says "Partner" while no current
  * practice can be looked up is the application to read twice.
+ *
+ * The country and state come from the same list the student and teacher
+ * applications use (`data/usStates.js`) — country required, state optional,
+ * and a saved answer that is no longer on either list still offered.
+ *
+ * **Neither of them is a timezone**, which matters more on this application
+ * than on the other two: an advisor sets availability windows, and those are
+ * wall-clock times on the programme's one clock, US Eastern
+ * (`lib/datetime.js`). An advisor and the student booking them always read
+ * the same number for the same half hour, whatever country either is in — so
+ * the hint under the country says plainly which clock their hours are in
+ * rather than leaving them to assume it is their own.
  */
 export default function AdvisorProfileStep({ form, errors, onChange, disabled }) {
   const bioLength = form.bio.trim().length;
+
+  // A saved answer is always offered, even one no longer on the list — the
+  // alternative is a select silently showing nothing over a country the
+  // application really holds.
+  const countries = COUNTRY_OPTIONS.includes(form.country)
+    ? COUNTRY_OPTIONS
+    : [form.country, ...COUNTRY_OPTIONS].filter(Boolean);
 
   return (
     <div className="space-y-5">
@@ -109,6 +131,61 @@ export default function AdvisorProfileStep({ form, errors, onChange, disabled })
           />
           {errors.current_organization && (
             <p className={ERROR_CLASS}>{errors.current_organization}</p>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="advisor-onboarding-country" className={LABEL_CLASS}>
+            Country <span className="text-cn-p-warn">*</span>
+          </label>
+          <select
+            id="advisor-onboarding-country"
+            value={form.country}
+            onChange={(event) => onChange("country", event.target.value)}
+            disabled={disabled}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Choose your country</option>
+            {countries.map((country) => (
+              <option key={country} value={country}>
+                {country}
+              </option>
+            ))}
+          </select>
+          {errors.country ? (
+            <p className={ERROR_CLASS}>{errors.country}</p>
+          ) : (
+            <p className={HINT_CLASS}>
+              So the team knows where you are. The hours you offer students are
+              always Eastern ({APP_TIME_ZONE_LABEL}) whatever you answer here.
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="advisor-onboarding-state" className={LABEL_CLASS}>
+            State
+          </label>
+          <select
+            id="advisor-onboarding-state"
+            value={form.state}
+            onChange={(event) => onChange("state", event.target.value)}
+            disabled={disabled}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Choose your state</option>
+            {stateOptions(form.state).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          {errors.state ? (
+            <p className={ERROR_CLASS}>{errors.state}</p>
+          ) : (
+            <p className={HINT_CLASS}>Optional.</p>
           )}
         </div>
       </div>

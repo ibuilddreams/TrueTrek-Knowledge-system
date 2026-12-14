@@ -1,6 +1,6 @@
 """PAR-105: Managing Your Kids.
 
-Level 1: The Foundation. Written against the course's focus (supporting a
+Tier 1: The Foundation. Written against the course's focus (supporting a
 child's emotional and physical development without overstepping) and its core
 competencies: active listening, recognising burnout, and balancing the parent
 versus coach dynamic.

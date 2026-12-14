@@ -1,4 +1,4 @@
-"""ENT-406: Crisis Management for CEOs. Entrepreneur Pathway, Level 4.
+"""ENT-406: Crisis Management for CEOs. Entrepreneur Pathway, Tier 4.
 Navigating PR disasters and cash crunches: emergency cash reserves,
 transparent communication, disaster recovery.
 
@@ -832,7 +832,7 @@ Sometimes a crisis reveals something structural: a model that does not
 work, a dependency that should never have been accepted, a market that
 was wrong (ENT-110, ENT-405).
 
-If so, the real response is not recovery but change. That is a Level 1
+If so, the real response is not recovery but change. That is a Tier 1
 question asked again with better information (ENT-105, ENT-113).
 """,
             },

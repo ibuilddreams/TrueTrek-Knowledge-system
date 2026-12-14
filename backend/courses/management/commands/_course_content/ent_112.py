@@ -1,4 +1,4 @@
-"""ENT-112: The Hustle Fallacy. Entrepreneur Pathway, Level 1.
+"""ENT-112: The Hustle Fallacy. Entrepreneur Pathway, Tier 1.
 Boundary setting, recognising diminishing returns, sustainable growth.
 
 Founder audience, as ENT-101. Boundary with ENT-104: that course is time

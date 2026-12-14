@@ -1,4 +1,4 @@
-"""ENT-312: E-commerce Fundamentals. Entrepreneur Pathway, Level 3.
+"""ENT-312: E-commerce Fundamentals. Entrepreneur Pathway, Tier 3.
 Store setup, payment gateways, conversion rate optimisation.
 
 Founder audience, as ENT-101. Boundary: ENT-306 and ENT-310 cover the goods

@@ -1,4 +1,4 @@
-"""ENT-311: Risk Management & Insurance. Entrepreneur Pathway, Level 3.
+"""ENT-311: Risk Management & Insurance. Entrepreneur Pathway, Tier 3.
 General liability, cyber cover, risk mitigation.
 
 Founder audience, as ENT-101. Same disclaimer discipline as the rest of Level

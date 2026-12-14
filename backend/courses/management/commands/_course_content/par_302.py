@@ -1,6 +1,6 @@
 """PAR-302: Managing the Deals for Your Kids.
 
-Level 3: Business & Leverage. Written against the course's focus (overseeing
+Tier 3: Business & Leverage. Written against the course's focus (overseeing
 early brand deals, sponsorships and business inquiries) and its core
 competencies: reviewing contract terms, financial shielding, and protecting the
 athlete from predatory agreements.

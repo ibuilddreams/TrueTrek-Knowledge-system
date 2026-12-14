@@ -1,6 +1,6 @@
 """BM-101: The Digital Footprint & Reputation Audit.
 
-Level 1: Digital Architecture — the first course of The Branding & Marketing
+Tier 1: Digital Architecture — the first course of The Branding & Marketing
 Pathway. Written against the course's focus (cleaning up the past to prepare
 for the future) and its core competencies: a deep clean of existing social
 media, the permanence of digital actions, and what college coaches look for and

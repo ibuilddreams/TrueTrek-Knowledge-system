@@ -1,4 +1,4 @@
-"""ENT-213: The Perfect Pitch Deck. Entrepreneur Pathway, Level 2.
+"""ENT-213: The Perfect Pitch Deck. Entrepreneur Pathway, Tier 2.
 Deck structure, financial projections, presenting the ask.
 
 Founder audience, as ENT-101. Boundary: ENT-202 is narrative craft, ENT-205 is

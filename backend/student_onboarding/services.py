@@ -17,6 +17,11 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
+from common.phone import (  # noqa: F401  (re-exported; see PHONE_NUMBER_DIGITS below)
+    PHONE_NUMBER_DIGITS,
+    US_COUNTRY_CODE,
+    normalize_phone_number,
+)
 from notifications.services import create_notifications_for_users
 
 from .models import AGE_OF_MAJORITY, StudentDocument, StudentOnboarding
@@ -44,14 +49,16 @@ MIN_ABOUT_LENGTH = 60
 #: **Nobody is ever asked to supply that leading `1`.** The browser renders
 #: `+1` beside the box, takes ten digits and no more, and assembles the
 #: stored string (`frontend/src/lib/phone.js`,
-#: `.../student-onboarding/PhoneNumberField.jsx`). This is the same rule
+#: `components/ui/PhoneNumberField.jsx`). This is the same rule
 #: counted from the other end, and it is what stands between the database and
 #: a hand-built request — a form cannot be the enforcement, because it is not
 #: the only way in.
-PHONE_NUMBER_DIGITS = 11
-
-#: The country code every stored number carries, as a digit.
-US_COUNTRY_CODE = "1"
+#:
+#: Re-exported from `common.phone`, which owns the rule now that the store
+#: checkout collects a number under it too — one definition rather than two
+#: fields on one site disagreeing about what a phone number is. The names stay
+#: importable from here because this app's serializers and its prose have
+#: always pointed at them.
 
 MAX_ABOUT_LENGTH = 2000
 MAX_PERSONAL_STATEMENT_LENGTH = 2000
@@ -306,22 +313,6 @@ def verified_guardians(onboarding):
         .exclude(id_document="")
         .exclude(id_document__isnull=True)
     )
-
-
-def normalize_phone_number(value):
-    """A phone number as typed, beside the bare digits in it.
-
-    Returns `(cleaned, digits)`, where `digits` is a **string** rather than a
-    count: both of the rules in `serializers._validated_phone` read it — how
-    many there are, and whether they begin with `US_COUNTRY_CODE` — and a
-    count can only answer the first.
-
-    `cleaned` is kept exactly as the applicant wrote it, because `+1
-    404-555-0137` is a number a reviewer can dial off a queue while
-    `14045550137` is a string they have to parse in their head.
-    """
-    cleaned = (value or "").strip()
-    return cleaned, "".join(character for character in cleaned if character.isdigit())
 
 
 def verification_video_url(onboarding, request=None):
@@ -676,9 +667,9 @@ def _confirm_submission_to_student(onboarding):
     """
     subject = "We've got your Cool Nerdz application"
     opening = (
-        "Thanks — your application is with the review team. A real person reads "
-        "every one, so this isn't instant. We'll email you as soon as there's a "
-        "decision, and you'll find it in your portal too."
+        "Thanks — your application is with the review team. Reviewing it takes "
+        "a little time, so this isn't instant. We'll email you as soon as "
+        "there's a decision, and you'll find it in your portal too."
     )
 
     create_notifications_for_users(

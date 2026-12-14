@@ -22,14 +22,23 @@ signs in. Both are wrong here: a confirmation link has to survive everything
 an account does between being mailed and being clicked — and signup signs
 the new account in, so the very first thing it has to survive is a
 `last_login` written seconds after it was minted. This
-hashes the primary key and the address being proved — so a link survives both,
-and stops working when the address is changed to a different one or when it
-expires.
+hashes the primary key, the address being proved, and a counter that every
+send bumps — so a link survives both, and stops working when the address is
+changed to a different one, when a newer link is sent, or when it expires.
+
+**Sending a new link retires the old one.** That is what
+`CustomUser.verification_token_version` is for. Somebody who asks for a
+replacement is usually doing so because they think the first went astray, and
+leaving both live means an address can still be confirmed from a mail that may
+have gone somewhere it should not have — so the counter goes up before the
+link is built and every link issued under the previous number stops
+validating.
 
 Lifetime is Django's `PASSWORD_RESET_TIMEOUT` (three days unless the project
 sets otherwise), which `PasswordResetTokenGenerator.check_token` reads. An
-expired link is not a dead end: `ResendVerificationEmailView` issues a fresh
-one to whoever is signed in.
+expired or superseded link is not a dead end: `ResendVerificationEmailView`
+issues a fresh one to whoever is signed in, and
+`PublicResendVerificationEmailView` to somebody with no session.
 """
 
 import logging
@@ -49,33 +58,62 @@ UserModel = get_user_model()
 class EmailVerificationTokenGenerator(PasswordResetTokenGenerator):
     """A signed, expiring token that proves one address.
 
-    The hash is the primary key and the address, and deliberately **not**
-    `is_verified`. Putting the flag in would make the link single-use, which
-    sounds stricter and is worse: the second click — somebody re-opening the
-    mail, a client prefetching the link, a browser restoring the tab — would
-    fail the signature, and the only way to tell that apart from a forged
-    token would be to answer before checking it, which leaks whether an
-    account exists for a guessable id. Replay buys an attacker nothing here,
+    The hash is the primary key, the address and
+    `verification_token_version`, and deliberately **not** `is_verified`.
+    Putting the flag in would make the link single-use, which sounds stricter
+    and is worse: the second click — somebody re-opening the mail, a client
+    prefetching the link, a browser restoring the tab — would fail the
+    signature, and the only way to tell that apart from a forged token would
+    be to answer before checking it, which leaks whether an account exists
+    for a guessable id. Replay of *the newest link* buys an attacker nothing,
     because the action is idempotent and its entire effect is setting a flag
     that is already set.
 
     The address *is* in the hash, so a link issued for one address can never
     verify a different one; changing the email invalidates every link
     outstanding for the old one.
+
+    The version is in it for the same reason, counted from the other end:
+    `send_verification_email` bumps it, so the newest link is the only one
+    that works and a replacement genuinely replaces. The two fields separate
+    the two kinds of staleness a reader can hit — a link for an address that
+    has moved on, and a link that a later one superseded — and both land on
+    the same "ask for a new one" screen.
     """
 
     def _make_hash_value(self, user, timestamp):
-        return f"{user.pk}{user.email}{timestamp}"
+        return (
+            f"{user.pk}{user.email}{user.verification_token_version}{timestamp}"
+        )
 
 
 email_verification_token_generator = EmailVerificationTokenGenerator()
 
 
 def build_verification_link(user):
-    """The URL in the email: the frontend page that posts the pair back."""
+    """The URL in the email: the frontend page that posts the pair back.
+
+    Reads `verification_token_version` as it stands; the bump that retires
+    the previous link belongs to `send_verification_email`, so that a caller
+    building a link for inspection — a test, a shell — does not silently
+    invalidate the one somebody is holding.
+    """
     uid = urlsafe_base64_encode(force_bytes(user.pk))
     token = email_verification_token_generator.make_token(user)
     return f"{settings.FRONTEND_URL}/verify-email?uid={uid}&token={token}"
+
+
+def _retire_outstanding_links(user):
+    """Bumps the counter hashed into every link, killing the ones already out.
+
+    Called **before** the new link is built, so the mail that goes out is the
+    only one that works. It is deliberately not undone when the send then
+    fails: the alternative is leaving an older link live on the strength of a
+    message we could not deliver, and the caller is told the send failed so
+    the screen can say so and offer another try.
+    """
+    user.verification_token_version = (user.verification_token_version or 0) + 1
+    user.save(update_fields=["verification_token_version", "updated_at"])
 
 
 def send_verification_email(user):
@@ -94,10 +132,14 @@ def send_verification_email(user):
     produces a cheerful "check your inbox" and no trace anywhere. The caller
     is told the truth so the screen can be, and signing up still never fails
     over mail — which is what `fail_silently` was protecting.
+
+    **Every send retires the links sent before it** (`_retire_outstanding_links`),
+    so the newest email is always the only one that works.
     """
     if user.is_verified:
         return False
 
+    _retire_outstanding_links(user)
     link = build_verification_link(user)
     first_name = (user.first_name or user.name or "").strip()
     greeting = f"Hi {first_name}," if first_name else "Hi,"
@@ -111,8 +153,10 @@ def send_verification_email(user):
                 "this is where your account's notifications, and any decision on a "
                 "teacher application, will be sent.\n\n"
                 f"Confirm your address:\n{link}\n\n"
-                "The link works for a few days. If it has expired, sign in and ask "
-                "for a new one from Profile & settings.\n\n"
+                "The link works for a few days, and asking for a new one "
+                "replaces it — so always use the most recent email. If your "
+                "link no longer works, sign in and ask for another from "
+                "Profile & settings.\n\n"
                 "If you did not create a Cool Nerds account, you can ignore this "
                 "email and nothing further will happen."
             ),

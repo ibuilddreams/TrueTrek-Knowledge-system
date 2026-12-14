@@ -1,6 +1,6 @@
 """PAR-306: Networking.
 
-Level 3: Business & Leverage. Written against the course's focus (building
+Tier 3: Business & Leverage. Written against the course's focus (building
 professional relationships with recruiters, coaches and sponsors) and its core
 competencies: the parent elevator pitch, appropriate follow-ups, and long-term
 relationship management.

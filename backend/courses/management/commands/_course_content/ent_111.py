@@ -1,4 +1,4 @@
-"""ENT-111: Competitive Analysis. Entrepreneur Pathway, Level 1.
+"""ENT-111: Competitive Analysis. Entrepreneur Pathway, Tier 1.
 SWOT, finding market gaps, differentiation.
 
 Founder audience, as ENT-101. Boundary: ENT-106 teaches research method and

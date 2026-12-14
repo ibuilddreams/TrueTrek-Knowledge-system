@@ -314,6 +314,8 @@ class AdvisorOnboardingSerializer(serializers.ModelSerializer):
             "bio",
             "current_role",
             "current_organization",
+            "country",
+            "state",
             "highest_qualification",
             "highest_qualification_display",
             "years_of_experience",
@@ -394,6 +396,8 @@ class AdvisorOnboardingUpdateSerializer(serializers.ModelSerializer):
             "bio",
             "current_role",
             "current_organization",
+            "country",
+            "state",
             "highest_qualification",
             "years_of_experience",
             "linkedin_url",
@@ -413,6 +417,8 @@ class AdvisorOnboardingUpdateSerializer(serializers.ModelSerializer):
             "bio": {"required": False, "allow_blank": True},
             "current_role": {"required": False, "allow_blank": True},
             "current_organization": {"required": False, "allow_blank": True},
+            "country": {"required": False, "allow_blank": True},
+            "state": {"required": False, "allow_blank": True},
             "highest_qualification": {"required": False, "allow_blank": True},
             "linkedin_url": {"required": False, "allow_blank": True},
             "portfolio_url": {"required": False, "allow_blank": True},
@@ -421,6 +427,23 @@ class AdvisorOnboardingUpdateSerializer(serializers.ModelSerializer):
             "advisory_statement": {"required": False, "allow_blank": True},
             "availability": {"required": False, "allow_blank": True},
         }
+
+    def validate_state(self, value):
+        """The USPS code, in the one case it is written in.
+
+        Not checked against a list of the fifty, deliberately: the list the
+        browser offers lives in `frontend/src/data/usStates.js` beside the
+        country it belongs to, and a second copy here is the kind of pair that
+        drifts — a column two characters wide already refuses everything a
+        state is not. Upper-casing is what stops "ga" and "GA" reading as two
+        different places in a reviewer's queue. The rule
+        `student_onboarding` already follows, so the three queues sort the
+        same way.
+        """
+        return value.strip().upper()
+
+    def validate_country(self, value):
+        return value.strip()
 
     def validate_bio(self, value):
         return value.strip()[:MAX_BIO_LENGTH]

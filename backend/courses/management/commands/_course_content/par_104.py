@@ -1,6 +1,6 @@
 """PAR-104: How to Silence the Noise.
 
-Level 1: The Foundation. Written against the course's focus (ignoring external
+Tier 1: The Foundation. Written against the course's focus (ignoring external
 pressure from other parents, rankings and social media) and its core
 competencies: focusing on the process, avoiding the comparison trap, and
 managing social media consumption.

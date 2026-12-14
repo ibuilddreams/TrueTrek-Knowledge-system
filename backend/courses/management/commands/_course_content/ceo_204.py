@@ -1,6 +1,6 @@
 """CEO-204: Media Strategy, Public Relations & Crisis Governance.
 
-Level 2: Business Operations, Branding & Compliance. Written against the
+Tier 2: Business Operations, Branding & Compliance. Written against the
 course's focus (live press conferences, podcasting and managing public
 narrative) and its core competencies: the 3-Message House framework for
 interviews, handling high-pressure media questions, crisis response protocols,
@@ -1053,7 +1053,7 @@ Once a year, beside the season retrospective:
 ## Closing the pathway's first half
 
 CEO-101 gave you governance, CEO-102 eligibility, CEO-201 the brand, CEO-202
-the legal floor, CEO-203 the money and CEO-204 the voice. From here the Level 3
+the legal floor, CEO-203 the money and CEO-204 the voice. From here the Tier 3
 courses — deals, health, relationships and the capstone — are all built on the
 assumption that these six exist in writing. Which is why this module ends with
 you assembling them.

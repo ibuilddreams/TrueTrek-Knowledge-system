@@ -1,6 +1,6 @@
 """BM-302: Media Training & Interview Mastery.
 
-Level 3: Monetization & Public Relations. Written against the course's focus
+Tier 3: Monetization & Public Relations. Written against the course's focus
 (controlling the narrative when the microphone is on) and its core
 competencies: the "bridging" technique, the post-game interview, and speaking
 on podcasts.

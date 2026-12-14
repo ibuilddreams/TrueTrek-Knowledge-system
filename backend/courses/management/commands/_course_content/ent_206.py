@@ -1,4 +1,4 @@
-"""ENT-206: B2B vs. B2C Strategies. Entrepreneur Pathway, Level 2.
+"""ENT-206: B2B vs. B2C Strategies. Entrepreneur Pathway, Tier 2.
 Sales cycles, procurement processes, consumer psychology.
 
 Founder audience, as ENT-101. Boundary: ENT-205 is the sales conversation

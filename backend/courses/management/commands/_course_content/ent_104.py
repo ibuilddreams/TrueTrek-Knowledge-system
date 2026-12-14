@@ -1,4 +1,4 @@
-"""ENT-104: Time Capital. Entrepreneur Pathway, Level 1.
+"""ENT-104: Time Capital. Entrepreneur Pathway, Tier 1.
 Auditing time, prioritising high-leverage tasks, consistency over intensity.
 
 Same founder audience as ENT-101. Boundary with STU-101, which teaches a

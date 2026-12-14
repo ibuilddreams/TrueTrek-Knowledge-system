@@ -1,4 +1,4 @@
-"""STU-306: Leadership is King. Cool Nerds Pathway, Level 3.
+"""STU-306: Leadership is King. Cool Nerds Pathway, Tier 3.
 Student-facing. Leading by example, decision-making, inspiring others, servant
 leadership.
 

@@ -1,6 +1,6 @@
 """MT-101: Identity Beyond the Jersey.
 
-Level 1: Psychological Foundations (Awareness & Identity) — the first course of
+Tier 1: Psychological Foundations (Awareness & Identity) — the first course of
 The Mental Toughness Pathway. Written against the course's focus (decoupling
 self-worth from athletic performance) and its core competencies: the "Who Am I?"
 audit, the danger of a singular athletic identity, and building psychological

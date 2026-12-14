@@ -1,4 +1,4 @@
-"""ENT-407: The Psychology of Leadership. Entrepreneur Pathway, Level 4.
+"""ENT-407: The Psychology of Leadership. Entrepreneur Pathway, Tier 4.
 Inspiring a team during tough times: emotional intelligence, conflict
 resolution at the executive level.
 

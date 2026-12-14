@@ -1,5 +1,5 @@
-"""ENT-114: Athlete-Founder Case Studies. Entrepreneur Pathway, Level 1.
-Closes Level 1. Analysing athletes who built businesses after or alongside sport.
+"""ENT-114: Athlete-Founder Case Studies. Entrepreneur Pathway, Tier 1.
+Closes Tier 1. Analysing athletes who built businesses after or alongside sport.
 
 Founder audience, as ENT-101. This is the only course in the catalog that
 discusses **named real people**, so two rules govern it and must survive any
@@ -543,7 +543,7 @@ That is a good outcome. Measuring yourself against three of the most
 successful examples in the world is a way of making a genuine success
 feel like a failure (ENT-101).
 
-## Closing Level 1
+## Closing Tier 1
 
 Across these fourteen courses: find a real problem, test it before
 building, take survivable risks, invest your time deliberately, build
@@ -736,7 +736,7 @@ student who believes success is the normal outcome will:
 
 ## What improves the odds
 
-Genuinely, and all of it is in this level:
+Genuinely, and all of it is in this tier:
 
 - Validating before building (ENT-102).
 - Starting from a real advantage (Module 2).
@@ -786,7 +786,7 @@ that it will work**, which is what produces the serious damage.
             },
             {
                 "title": "Writing Your Own Case Study",
-                "description": "The exercise that closes Level 1.",
+                "description": "The exercise that closes Tier 1.",
                 "type": "TEXT",
                 "minutes": 9,
                 "body": """## The exercise
@@ -889,7 +889,7 @@ Everything else is biography.
                 "including the sensible-failure version.\n"
                 "9. The date you will reread it, in your calendar.\n"
                 "10. The ten-point summary in your own words, and the one thing from "
-                "all of Level 1 you will act on this week.\n\n"
+                "all of Tier 1 you will act on this week.\n\n"
                 "Graded on part 5 citing a dated source, part 7 being specific, and "
                 "part 8 including the failure version."
             ),

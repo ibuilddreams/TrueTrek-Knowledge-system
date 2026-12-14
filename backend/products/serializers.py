@@ -5,6 +5,7 @@ from rest_framework import serializers
 from common.image import build_absolute_image_url
 from common.models import Status
 from common.ordering import get_next_order
+from common.phone import validate_us_phone_number
 
 from .models import (
     Product,
@@ -530,6 +531,16 @@ class ProductOrderCreateSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=200)
     email = serializers.EmailField()
     phone = serializers.CharField(max_length=40, required=False, allow_blank=True)
+
+    def validate_phone(self, value):
+        """The same US number the rest of the site collects (`common.phone`).
+
+        This used to take anything forty characters long, letters included, so
+        the one phone number attached to a parcel was the laxest field on the
+        site. Optional still — a buyer who leaves it blank still gets their
+        order, and it only ever exists for a delivery question.
+        """
+        return validate_us_phone_number(value)
 
     address_line1 = serializers.CharField(max_length=255)
     address_line2 = serializers.CharField(max_length=255, required=False, allow_blank=True)

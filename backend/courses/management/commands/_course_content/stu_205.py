@@ -1,4 +1,4 @@
-"""STU-205: Learning Up Skills. Cool Nerds Pathway, Level 2.
+"""STU-205: Learning Up Skills. Cool Nerds Pathway, Tier 2.
 Student-facing. Self-guided learning, certification tracking, skill stacking.
 
 STU-101 teaches how to study material somebody else set. This course is about

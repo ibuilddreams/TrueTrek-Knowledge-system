@@ -1,5 +1,5 @@
 """ENT-314: Healthcare & Wellness Entrepreneurship. Entrepreneur Pathway,
-Level 3. Operating outpatient health centres, physiotherapy clinics and
+Tier 3. Operating outpatient health centres, physiotherapy clinics and
 training facilities: health records, regulatory compliance, facility
 management.
 

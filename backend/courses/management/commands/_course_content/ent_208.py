@@ -1,4 +1,4 @@
-"""ENT-208: Customer Acquisition & Lifetime Value. Entrepreneur Pathway, Level 2.
+"""ENT-208: Customer Acquisition & Lifetime Value. Entrepreneur Pathway, Tier 2.
 Calculating acquisition cost and lifetime value, optimising spend, retention.
 
 Founder audience, as ENT-101. Boundary: ENT-110 introduces unit economics as

@@ -1,4 +1,4 @@
-"""ENT-107: Value Proposition Design. Entrepreneur Pathway, Level 1.
+"""ENT-107: Value Proposition Design. Entrepreneur Pathway, Tier 1.
 Feature versus benefit analysis, solving acute pain points.
 
 Founder audience, as ENT-101. Boundary: ENT-102 decides *which problem*, ENT-106

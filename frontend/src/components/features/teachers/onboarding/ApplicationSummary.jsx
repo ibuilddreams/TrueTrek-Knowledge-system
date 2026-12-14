@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   QUALIFICATION_OPTIONS,
+  usStateName,
   verificationScript,
 } from "@/constants/teacherOnboarding";
 import { formatDateTime } from "@/lib/adminFormatters";
@@ -112,6 +113,11 @@ export default function ApplicationSummary({ application }) {
           </Fact>
           <Fact label="About" wide>
             {application.bio || "—"}
+          </Fact>
+          <Fact label="Where they are">
+            {[usStateName(application.state), application.country]
+              .filter(Boolean)
+              .join(", ") || "—"}
           </Fact>
           <Fact label="Highest qualification">
             {qualificationLabel(application.highest_qualification)}

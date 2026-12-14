@@ -68,6 +68,8 @@ function toForm(application) {
     bio: application.bio || "",
     current_role: application.current_role || "",
     current_organization: application.current_organization || "",
+    country: application.country || "",
+    state: application.state || "",
     highest_qualification: application.highest_qualification || "",
     years_of_experience:
       application.years_of_experience === null ||
@@ -207,6 +209,9 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
       if (!form.current_organization.trim()) {
         nextErrors.current_organization = "Name where you are now.";
       }
+      if (!form.country.trim()) {
+        nextErrors.country = "Say which country you are in.";
+      }
       const years = Number(form.years_of_experience);
       if (
         form.years_of_experience === "" ||
@@ -291,6 +296,8 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
         bio: form.bio.trim(),
         current_role: form.current_role.trim(),
         current_organization: form.current_organization.trim(),
+        country: form.country.trim(),
+        state: form.state.trim(),
         highest_qualification: form.highest_qualification,
         years_of_experience: Number(form.years_of_experience),
         linkedin_url: form.linkedin_url.trim(),

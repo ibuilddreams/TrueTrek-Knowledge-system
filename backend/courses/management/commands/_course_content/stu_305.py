@@ -1,4 +1,4 @@
-"""STU-305: Strategic Planning Pathway. Cool Nerds Pathway, Level 3.
+"""STU-305: Strategic Planning Pathway. Cool Nerds Pathway, Tier 3.
 Student-facing. OKRs, reverse-engineering goals, pivot strategies.
 
 STU-101 is the weekly operating system — deep work, procrastination, study

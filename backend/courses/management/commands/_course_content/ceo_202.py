@@ -1,6 +1,6 @@
 """CEO-202: NIL Compliance, Contracts & Legal Literacy.
 
-Level 2: Business Operations, Branding & Compliance. Written against the
+Tier 2: Business Operations, Branding & Compliance. Written against the
 course's focus (protecting amateur eligibility while navigating local, state and
 collegiate NIL bylaws) and its core competencies: state-by-state high school NIL
 restrictions, identifying predatory contract terms such as exclusivity, royalty

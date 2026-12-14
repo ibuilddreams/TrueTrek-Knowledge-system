@@ -232,3 +232,18 @@ export const SAFEGUARDING_COMMITMENTS = [
 /** The line the applicant ticks under the commitments above. */
 export const SAFEGUARDING_DECLARATION =
   "I have read these commitments and I agree to work this way with every student I meet.";
+
+/**
+ * Where somebody is, asked the same way on all three applications.
+ *
+ * Re-exported from `data/usStates.js` rather than listed again, so one
+ * spelling of the country and one list of states serve the student, teacher
+ * and advisor forms and an admin reads the same values across three queues.
+ *
+ * **None of this is a timezone**, and on this application that distinction is
+ * the one worth keeping: an advisor's availability windows are wall-clock
+ * times on the programme's single clock (`lib/datetime.js`, US Eastern), so
+ * the country tells a reviewer whereabouts somebody is and decides nothing
+ * about how their hours are read. See `advisor.models.AdvisorAvailability`.
+ */
+export { COUNTRY_OPTIONS, stateOptions, usStateName } from "@/data/usStates";

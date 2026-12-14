@@ -1,4 +1,4 @@
-"""ENT-106: Market Research 101. Entrepreneur Pathway, Level 1.
+"""ENT-106: Market Research 101. Entrepreneur Pathway, Tier 1.
 Competitor analysis, customer interviews, demographic mapping.
 
 Founder audience, as ENT-101. Boundary with ENT-102: that course is about

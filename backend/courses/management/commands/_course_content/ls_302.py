@@ -1,6 +1,6 @@
 """LS-302: The Power of "No" & Boundary Setting.
 
-Level 3: Relationship Governance & Dynamics. Written against the course's focus
+Tier 3: Relationship Governance & Dynamics. Written against the course's focus
 (declining effectively without burning bridges) and its core competencies:
 tactical scripts for declining requests, separating guilt from responsibility,
 and enforcing physical and financial boundaries.

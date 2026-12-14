@@ -1,4 +1,4 @@
-"""ENT-306: Supply Chain & Logistics. Entrepreneur Pathway, Level 3.
+"""ENT-306: Supply Chain & Logistics. Entrepreneur Pathway, Tier 3.
 Sourcing vendors, dropshipping versus holding inventory, shipping logistics.
 
 Founder audience, as ENT-101. Boundary: ENT-310 is inventory management as a

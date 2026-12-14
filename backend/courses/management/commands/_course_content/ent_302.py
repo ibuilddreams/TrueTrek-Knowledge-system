@@ -1,4 +1,4 @@
-"""ENT-302: Protecting Your IP. Entrepreneur Pathway, Level 3.
+"""ENT-302: Protecting Your IP. Entrepreneur Pathway, Tier 3.
 Trademarks, copyrights and patents; identifying intellectual property, filing
 basics, avoiding infringement.
 

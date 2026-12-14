@@ -1,6 +1,6 @@
 """LS-205: The Executive Communicator.
 
-Level 2: Wealth & Network Architecture. Written against the course's focus
+Tier 2: Wealth & Network Architecture. Written against the course's focus
 (speaking effectively in boardrooms, networking events and business settings)
 and its core competencies: active listening, non-verbal communication, email
 etiquette, and public speaking off the field.
@@ -907,7 +907,7 @@ year of a career.
 
 ## Where this goes
 
-Level 3 is the hardest part of this pathway — family, saying no, and becoming
+Tier 3 is the hardest part of this pathway — family, saying no, and becoming
 the person other people rely on. Every one of those is a conversation with
 somebody you love, under pressure, where you have something to lose.
 

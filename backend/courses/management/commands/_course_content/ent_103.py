@@ -1,4 +1,4 @@
-"""ENT-103: Embracing Risk & Failure. Entrepreneur Pathway, Level 1.
+"""ENT-103: Embracing Risk & Failure. Entrepreneur Pathway, Tier 1.
 Risk tolerance mapping, failing fast, reframing setbacks.
 
 Same founder audience as ENT-101. This course is the one most likely to be

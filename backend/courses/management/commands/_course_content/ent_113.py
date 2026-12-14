@@ -1,4 +1,4 @@
-"""ENT-113: The Art of the Pivot. Entrepreneur Pathway, Level 1.
+"""ENT-113: The Art of the Pivot. Entrepreneur Pathway, Tier 1.
 Recognising product-market fit failure, adapting without starting over.
 
 Founder audience, as ENT-101. Boundary with ENT-105: that course's third module

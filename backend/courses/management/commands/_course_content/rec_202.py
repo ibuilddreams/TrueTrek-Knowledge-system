@@ -1,6 +1,6 @@
 """REC-202: Showcase, Combine & Camp ROI.
 
-Level 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
+Tier 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
 course's focus (maximising exposure while minimising wasted money) and its core
 competencies: telling a genuine "invite-only" camp from a money-grab, setting
 goals for regional combines, and introducing yourself to a coach on the

@@ -1,4 +1,4 @@
-"""ENT-307: Automation & AI Tools. Entrepreneur Pathway, Level 3.
+"""ENT-307: Automation & AI Tools. Entrepreneur Pathway, Tier 3.
 CRM automation, workflow triggers, using AI in a business.
 
 Founder audience, as ENT-101. Boundary: ENT-104 argues for documenting

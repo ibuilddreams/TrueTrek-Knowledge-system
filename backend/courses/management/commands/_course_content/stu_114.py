@@ -1,4 +1,4 @@
-"""STU-114: Don't Be Afraid to Do the Work. Cool Nerds Pathway, Level 1.
+"""STU-114: Don't Be Afraid to Do the Work. Cool Nerds Pathway, Tier 1.
 Student-facing. Work ethic, delayed gratification, persistence and process.
 """
 

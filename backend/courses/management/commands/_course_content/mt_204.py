@@ -1,6 +1,6 @@
 """MT-204: Post-Game Decompression & Recovery.
 
-Level 2: The Tactical Arsenal (Performance Under Fire). Written against the
+Tier 2: The Tactical Arsenal (Performance Under Fire). Written against the
 course's focus (healthy processing of wins and losses before returning to daily
 life) and its core competencies: the 24-hour rule for emotional reactions,
 managing the car ride home with parents, and preventing one bad performance
@@ -1112,7 +1112,7 @@ With the MT-102 baseline, the MT-103 self-talk system, the MT-201 pre-game
 protocol and the MT-203 reset protocol. Five documents, each one page, covering
 before, during and after.
 
-That set is what the Level 2 courses were building, and MT-301 and MT-303 both
+That set is what the Tier 2 courses were building, and MT-301 and MT-303 both
 assume it exists.
 
 ## Review it each season
@@ -1175,7 +1175,7 @@ Everything in this course is an elaboration of that.
                 "minutes": 18,
                 "body": """Editable protocol for the MT-204 capstone. Four sections — the hours, the day,
 the week, the season — each holding your own plan, designed to sit with the
-other four one-page documents from the Level 2 courses.
+other four one-page documents from the Tier 2 courses.
 
 A standard panel checks the five criteria with "most of the time" written in
 deliberately, the escalation contacts run across all four timescales, and a
@@ -1197,7 +1197,7 @@ made.""",
                 "Part D — The ride home, 200-300 words. What the journey was like before the "
                 "agreement and what it is like now. Include it if nothing has changed, and say "
                 "what you will try next.\n\n"
-                "Part E — The set. Confirm you hold all five Level 2 documents — MT-102 "
+                "Part E — The set. Confirm you hold all five Tier 2 documents — MT-102 "
                 "baseline, MT-103 self-talk, MT-201 pre-game, MT-203 reset, MT-204 "
                 "decompression — and say where they live.\n\n"
                 "Part F — 300-400 words: of the three things this course protects — your "

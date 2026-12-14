@@ -1,6 +1,6 @@
 """PAR-305: Mastering Opportunities for a High-Profile Athlete.
 
-Level 3: Business & Leverage. Written against the course's focus (maximising
+Tier 3: Business & Leverage. Written against the course's focus (maximising
 elite invites, camps and national exposure safely) and its core competencies:
 vetting elite showcases, handling VIP recruiting visits, and navigating media
 requests.

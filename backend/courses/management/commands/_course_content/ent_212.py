@@ -1,4 +1,4 @@
-"""ENT-212: PR and Media Outreach. Entrepreneur Pathway, Level 2.
+"""ENT-212: PR and Media Outreach. Entrepreneur Pathway, Tier 2.
 Writing press releases, pitching journalists, media training.
 
 Founder audience, as ENT-101. Boundary: ENT-202 builds the story, ENT-204

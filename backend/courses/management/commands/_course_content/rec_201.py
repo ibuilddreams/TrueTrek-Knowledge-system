@@ -1,6 +1,6 @@
 """REC-201: Communication Architecture & The Cold Pitch.
 
-Level 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
+Tier 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
 course's focus (reaching out to college coaches like a professional) and its
 core competencies: crafting the introduction email, subject line optimisation,
 managing direct messages on social media, and preparing for the first phone call

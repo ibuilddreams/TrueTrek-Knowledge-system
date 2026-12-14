@@ -1,6 +1,6 @@
 """PAR-304: Using & Creating Leverage.
 
-Level 3: Business & Leverage. Written against the course's focus (maximising a
+Tier 3: Business & Leverage. Written against the course's focus (maximising a
 child's value in recruiting and endorsements) and its core competencies:
 negotiating scholarship offers, timing commitments, and identifying multiple
 pathway options.
@@ -939,7 +939,7 @@ something is signed.**
 None of them is a technique, all of them are work, and all of them are
 available to any family regardless of how good their child is.
 
-## Where this level goes
+## Where this tier goes
 
 **PAR-305** is elite opportunities and national exposure. **PAR-306 and
 PAR-307** are networking and speaking. **PAR-308** is the social consequence

@@ -71,6 +71,10 @@ def fill_profile(onboarding, **overrides):
     fields = {
         "headline": "Secondary mathematics teacher",
         "bio": BIO,
+        # Where they are. Required on all three applications, and the state
+        # beside it deliberately optional — see `missing_requirements`.
+        "country": "United States",
+        "state": "GA",
         "highest_qualification": TeacherOnboarding.Qualification.MASTERS,
         "years_of_experience": 10,
         "expertise": ["Algebra", "Calculus"],

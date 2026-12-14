@@ -1,8 +1,8 @@
-"""ENT-214: Fractional Leadership & Consulting. Entrepreneur Pathway, Level 2.
-Closes Level 2. Service packaging, B2B consulting, leveraging specialised
+"""ENT-214: Fractional Leadership & Consulting. Entrepreneur Pathway, Tier 2.
+Closes Tier 2. Service packaging, B2B consulting, leveraging specialised
 sports and business knowledge.
 
-Founder audience, as ENT-101, and the course in Level 2 that speaks most
+Founder audience, as ENT-101, and the course in Tier 2 that speaks most
 directly to the pathway's athlete-to-founder framing: a retiring or
 transitioning athlete usually has specialised knowledge and a network long
 before they have a product, and selling that expertise is the fastest route to

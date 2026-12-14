@@ -8,6 +8,7 @@ import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Modal from "@/components/ui/Modal";
 import { PortalButton } from "../shell/PortalUI";
+import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
 import { formatMeetingTime, groupSlotsByDay } from "./advisorMeetingUtils";
 
 /**
@@ -22,6 +23,13 @@ import { formatMeetingTime, groupSlotsByDay } from "./advisorMeetingUtils";
  * Losing the race is an ordinary outcome, not a bug — two students can pick
  * the same half hour — so a 409 refetches the list and says so plainly
  * rather than showing a generic failure.
+ *
+ * **The times are Eastern, and the legend says so.** It used to say "your
+ * local time", which was simply untrue: every slot here is rendered through
+ * `advisorMeetingUtils`, which formats on the programme's clock
+ * (`lib/datetime.js`) exactly as the advisor's own availability screen does.
+ * A student west of Eastern who believed that label was reading a time three
+ * hours out from the one their advisor had been shown.
  */
 export default function BookMeetingDialog({ advisor, onClose, onBooked }) {
   const queryClient = useQueryClient();
@@ -116,8 +124,8 @@ export default function BookMeetingDialog({ advisor, onClose, onBooked }) {
           <legend className="text-sm font-semibold text-cn-p-ink">
             Pick a time{" "}
             <span className="font-normal text-cn-p-muted">
-              ({slotsQuery.data?.slot_minutes ?? 30}{" "}
-              minutes, your local time)
+              ({slotsQuery.data?.slot_minutes ?? 30} minutes, Eastern time{" "}
+              {slotsQuery.data?.time_zone?.label || APP_TIME_ZONE_LABEL})
             </span>
           </legend>
 

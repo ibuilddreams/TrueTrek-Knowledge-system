@@ -1,6 +1,6 @@
 """BM-201: Storytelling & The Athlete Narrative.
 
-Level 2: Content Strategy & Community. Written against the course's focus
+Tier 2: Content Strategy & Community. Written against the course's focus
 (moving from random posts to a cohesive storyline) and its core competencies:
 the "Hero's Journey" applied to sport, documenting the process rather than only
 the highlights, and writing compelling captions.

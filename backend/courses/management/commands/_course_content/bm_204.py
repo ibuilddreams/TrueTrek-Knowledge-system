@@ -1,6 +1,6 @@
 """BM-204: Community Engagement & Networking.
 
-Level 2: Content Strategy & Community. Written against the course's focus
+Tier 2: Content Strategy & Community. Written against the course's focus
 (turning passive followers into an active community) and its core competencies:
 replying to comments strategically, collaborating with other local athletes,
 and using social media to champion teammates and local causes.

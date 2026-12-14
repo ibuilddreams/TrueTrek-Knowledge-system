@@ -1,6 +1,6 @@
 """PAR-203: Scouting Colleges.
 
-Level 2: The Navigation. Written against the course's focus (an active,
+Tier 2: The Navigation. Written against the course's focus (an active,
 realistic role in the college recruiting process) and its core competencies:
 campus visit evaluations, understanding roster depth, and separating sales
 pitches from reality.

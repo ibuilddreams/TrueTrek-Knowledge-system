@@ -1,6 +1,6 @@
 """MT-201: Pre-Game Architecture & Routine.
 
-Level 2: The Tactical Arsenal (Performance Under Fire). Written against the
+Tier 2: The Tactical Arsenal (Performance Under Fire). Written against the
 course's focus (creating predictable mental states before competition) and its
 core competencies: building a custom pre-game physical and mental sequence, the
 psychology of visualisation — seeing success versus seeing the process — and

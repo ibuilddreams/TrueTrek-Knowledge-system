@@ -393,6 +393,33 @@ class CheckoutTests(ProductsTestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
+    def test_a_phone_number_is_optional_but_has_to_be_dialable(self):
+        """Issue Dec 2026: the checkout's phone field took letters and as
+        many digits as anybody cared to send, while every other phone field
+        on the site takes a US number and nothing else. `common.phone` is the
+        one rule now, and blank still passes — the number only exists for a
+        delivery question."""
+        url = reverse("products-order-create")
+        line = [{"product": self.mug.id, "quantity": 1}]
+
+        blank = self.client.post(url, self._payload(line), format="json")
+        self.assertEqual(blank.status_code, status.HTTP_201_CREATED)
+
+        for bad in ("not a phone", "+1 404-555-013", "4045550137123456"):
+            with self.subTest(phone=bad):
+                response = self.client.post(
+                    url, {**self._payload(line), "phone": bad}, format="json"
+                )
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        good = self.client.post(
+            url, {**self._payload(line), "phone": "+1 404-555-0137"}, format="json"
+        )
+        self.assertEqual(good.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            ProductOrder.objects.latest("id").phone, "+1 404-555-0137"
+        )
+
     def test_empty_order_is_rejected(self):
         response = self.client.post(
             reverse("products-order-create"), self._payload([]), format="json"

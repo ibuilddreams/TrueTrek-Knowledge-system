@@ -6,6 +6,7 @@ import { useMutation } from "@tanstack/react-query";
 import { CheckCircle2, Lock, ShoppingBag } from "lucide-react";
 import AddressAutocompleteField from "@/components/features/store/AddressAutocompleteField";
 import Modal from "@/components/ui/Modal";
+import PhoneNumberField from "@/components/ui/PhoneNumberField";
 import { CHECKOUT_NO_CARD_NOTE } from "@/constants/checkout";
 import { ROUTES } from "@/constants/routes";
 import {
@@ -18,6 +19,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useProductCart } from "@/hooks/useProductCart";
 import { getApiErrorMessage } from "@/lib/apiErrors";
+import { isPartialUsPhoneNumber } from "@/lib/phone";
 import { formatProductPrice } from "@/lib/products";
 import { toastError } from "@/lib/toast";
 import { placeProductOrder } from "@/services/productsService";
@@ -50,6 +52,7 @@ const FIELD =
   "h-[50px] w-full rounded-cn-sm border border-cn-rule-strong bg-white px-4 text-cn-base text-cn-ink transition-colors duration-150 placeholder:text-cn-muted hover:border-cn-ink-2 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent disabled:opacity-60";
 const LABEL = "mb-1.5 block text-cn-sm font-semibold text-cn-ink";
 const ERROR = "mt-1 text-cn-sm text-cn-live";
+const HINT = "mt-1 text-cn-sm text-cn-muted";
 
 const REQUIRED_FIELDS = [
   ["full_name", "Please enter the name the order is for."],
@@ -168,6 +171,14 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
     setErrors((previous) => ({ ...previous, [name]: null }));
   };
 
+  // `PhoneNumberField` hands back the stored shape (`+1 404-555-0137`) rather
+  // than a DOM event, because the value it keeps is not the string in the box:
+  // the `+1` is rendered beside the input and put back here.
+  const handlePhoneChange = (next) => {
+    setForm((previous) => ({ ...previous, phone: next }));
+    setErrors((previous) => ({ ...previous, phone: null }));
+  };
+
   // What a picked suggestion fills in. Only the parts the geocoder actually
   // knew are written: a record missing a region must not wipe one the buyer
   // typed correctly, and an apartment number is theirs rather than the
@@ -208,6 +219,13 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
     });
     if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
       nextErrors.email = "Please check that email address.";
+    }
+    // Blank is fine — the number is optional and only exists for a delivery
+    // question. Half a number is the one state worth stopping on, since it is
+    // a number nobody can ring and the buyer is the only person who can
+    // finish it.
+    if (isPartialUsPhoneNumber(form.phone)) {
+      nextErrors.phone = "Please finish the phone number, or clear it.";
     }
     if (Object.keys(nextErrors).length > 0) {
       setErrors(nextErrors);
@@ -345,15 +363,19 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
           />
         </div>
 
-        <Field
+        <PhoneNumberField
+          id="checkout-phone"
           label="Phone (optional)"
-          name="phone"
-          form={form}
-          errors={errors}
-          onChange={handleChange}
+          value={form.phone}
+          onChange={handlePhoneChange}
           disabled={isSubmitting}
-          autoComplete="tel"
-          placeholder="For delivery questions only"
+          error={errors.phone}
+          hint="For delivery questions only."
+          fieldClassName={FIELD}
+          prefixClassName="border-cn-rule-strong text-cn-ink-2"
+          labelClassName={LABEL}
+          errorClassName={ERROR}
+          hintClassName={HINT}
         />
 
         <AddressAutocompleteField

@@ -1,6 +1,6 @@
 """PAR-202: Branding for Your Kids.
 
-Level 2: The Navigation. Written against the course's focus (helping a child
+Tier 2: The Navigation. Written against the course's focus (helping a child
 build an authentic and safe personal brand) and its core competencies: digital
 privacy, content strategy, and reputation management.
 

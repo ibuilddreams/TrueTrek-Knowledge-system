@@ -1,6 +1,6 @@
 """PAR-206: The Mental Health Pathway.
 
-Level 2: The Navigation. Written against the course's focus (recognising and
+Tier 2: The Navigation. Written against the course's focus (recognising and
 proactively addressing an athlete's psychological wellbeing) and its core
 competencies: identifying signs of anxiety and depression, using sports
 psychologists, and balancing athletic stress.

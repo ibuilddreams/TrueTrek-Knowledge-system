@@ -1,4 +1,4 @@
-"""STU-112: Violence is Not the Way. Cool Nerds Pathway, Level 1.
+"""STU-112: Violence is Not the Way. Cool Nerds Pathway, Tier 1.
 Student-facing. De-escalation, emotional regulation and consequences.
 
 Carries explicit safety instructions: weapons, threats and ongoing violence

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Clock, Plus, Trash2 } from "lucide-react";
 import {
   getMyAdvisorAvailability,
   saveMyAdvisorAvailability,
@@ -12,7 +12,8 @@ import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
 import PortalCard from "../shell/PortalCard";
 import { PortalButton, PortalKicker } from "../shell/PortalUI";
-import { WEEKDAYS, trimTime } from "./advisorMeetingUtils";
+import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
+import { WEEKDAYS, formatWindowRange, trimTime } from "./advisorMeetingUtils";
 
 /**
  * The advisor's weekly pattern — "Tuesday afternoons", not two hundred
@@ -28,6 +29,16 @@ import { WEEKDAYS, trimTime } from "./advisorMeetingUtils";
  * in the diary. That is stated on the screen, because the opposite guess —
  * that clearing your calendar cancels your appointments — is the dangerous
  * one for somebody who is expected to turn up.
+ *
+ * **Which clock these hours are on is said on the screen, not assumed.** They
+ * are wall-clock times on the programme's single timezone (US Eastern,
+ * `lib/datetime.js`; the server names it in the payload rather than letting
+ * this file hard-code one), which is the same clock the student booking them
+ * reads — so an advisor and a student can never be looking at two different
+ * numbers for one half hour. An advisor who assumed these were their own
+ * local hours would be offering a time they are nowhere near, and nothing on
+ * the old screen said otherwise: this banner and the ET suffix on every row
+ * are that gap closed.
  */
 export default function AvailabilityEditor() {
   const queryClient = useQueryClient();
@@ -72,6 +83,8 @@ export default function AvailabilityEditor() {
       toastError(getApiErrorMessage(error, "That could not be saved. Check the times.")),
   });
 
+  const zoneLabel = availabilityQuery.data?.time_zone?.label || APP_TIME_ZONE_LABEL;
+
   if (availabilityQuery.isLoading || draft === null) {
     return (
       <PortalCard className="p-10">
@@ -98,6 +111,26 @@ export default function AvailabilityEditor() {
           {availabilityQuery.data?.slot_minutes ?? 30}-minute slots. Removing a
           window frees future slots — it never cancels a meeting already in your
           diary.
+        </p>
+      </div>
+
+      {/*
+        Which clock these hours are on, said rather than assumed. Cool Nerds
+        runs on one timezone for everybody — an advisor, a teacher and a
+        student all read the same "9:00 AM ET" — so an advisor filling this in
+        from another country is stating Eastern hours, not their own. Without
+        this they had no way to know, and the times they set reached students
+        looking nothing like what they typed.
+      */}
+      <div className="flex items-start gap-2.5 rounded-cn-p-sm border border-cn-p-line bg-cn-p-page p-3.5">
+        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-accent" />
+        <p className="text-sm text-cn-p-ink-2">
+          <span className="font-bold text-cn-p-ink">
+            All times here are Eastern time ({zoneLabel}).
+          </span>{" "}
+          Cool Nerds runs on one clock, so the hours you set are the hours your
+          students see — wherever either of you is. If you are not in Eastern
+          time, convert your own hours before entering them.
         </p>
       </div>
 
@@ -167,9 +200,16 @@ export default function AvailabilityEditor() {
               />
             </div>
 
-            {window.end_time && window.start_time && window.end_time <= window.start_time && (
+            {window.end_time && window.start_time && window.end_time <= window.start_time ? (
               <p className="w-full text-xs text-cn-p-bad">
                 This window has to end after it starts.
+              </p>
+            ) : (
+              // The same window read back in the 12-hour style with its zone
+              // on it, because the <input type="time"> above renders on the
+              // browser's locale and says nothing about which clock it means.
+              <p className="w-full text-xs text-cn-p-muted sm:w-auto">
+                {formatWindowRange(window.start_time, window.end_time, zoneLabel)}
               </p>
             )}
 

@@ -1,4 +1,4 @@
-"""STU-204: Studying Abroad. Cool Nerds Pathway, Level 2.
+"""STU-204: Studying Abroad. Cool Nerds Pathway, Tier 2.
 Student-facing. Cultural adaptation, passport and visa logistics, global
 networking.
 

@@ -1,4 +1,4 @@
-"""STU-109: Substance Abuse Awareness. Cool Nerds Pathway, Level 1.
+"""STU-109: Substance Abuse Awareness. Cool Nerds Pathway, Tier 1.
 Student-facing.
 
 Risk, refusal and helping somebody. Factual and non-moralising, because

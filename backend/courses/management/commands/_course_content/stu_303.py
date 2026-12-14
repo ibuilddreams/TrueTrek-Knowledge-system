@@ -1,4 +1,4 @@
-"""STU-303: Creating Your Own Company. Cool Nerds Pathway, Level 3.
+"""STU-303: Creating Your Own Company. Cool Nerds Pathway, Tier 3.
 Student-facing. Lean startup methodology, company formation basics, validating
 a business idea.
 

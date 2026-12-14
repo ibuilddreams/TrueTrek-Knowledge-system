@@ -1,6 +1,6 @@
 """PAR-205: Presenting Yourself.
 
-Level 2: The Navigation, and the last course of that level. Written against the
+Tier 2: The Navigation, and the last course of that tier. Written against the
 course's focus (acting as the professional and poised face of the family's
 brand) and its core competencies: sideline body language, the parent's digital
 footprint, and professional conduct.
@@ -679,7 +679,7 @@ do them.
     {
         "title": "Professional Conduct Over Years",
         "description": (
-            "Holding the standard across a decade, and what Level 2 was for."
+            "Holding the standard across a decade, and what Tier 2 was for."
         ),
         "lessons": [
             {
@@ -839,11 +839,11 @@ speaking to is one they learned from watching you.
 """,
             },
             {
-                "title": "What Level 2 Was For",
+                "title": "What Tier 2 Was For",
                 "description": "Navigation, and where the pathway goes.",
                 "type": "TEXT",
                 "minutes": 11,
-                "body": """## The level in one place
+                "body": """## The tier in one place
 
 - **PAR-201** — choosing a programme on playing time, coaching, culture and
   load rather than status.
@@ -853,13 +853,13 @@ speaking to is one they learned from watching you.
 - **PAR-204** — the attention that arrives, and the family's privacy.
 - **PAR-205** — how the family presents, and what it costs or buys.
 
-Level 1 built the household. Level 2 is navigation: the decisions a family
+Tier 1 built the household. Tier 2 is navigation: the decisions a family
 makes between thirteen and eighteen that determine what is available
 afterwards.
 
 ## The through-line
 
-Every course in this level has the same shape:
+Every course in this tier has the same shape:
 
 1. **Establish the facts** — the level, the requirements, the cost, the
    roster, the rules.
@@ -881,7 +881,7 @@ One hour, once a year:
 - Where do we stand against the three floors (PAR-203)?
 - What has attention done to them and to the family (PAR-204)?
 - How are we presenting (PAR-205)?
-- And Level 1's questions: are they enjoying it, are they healthy, is school
+- And Tier 1's questions: are they enjoying it, are they healthy, is school
   holding, is their life wider than this?
 
 ## What success looks like
@@ -903,7 +903,7 @@ None of that depends on which institution's name is on an announcement.
 Most families reading this will not have an athlete who plays beyond school,
 and the odds were in PAR-103.
 
-Every decision in Level 2 is worth making well anyway, because the things it
+Every decision in Tier 2 is worth making well anyway, because the things it
 protects — education, health, relationships, character, a record they can
 stand behind — are the things that matter regardless of how far the sport
 goes.
@@ -934,7 +934,7 @@ unglamorous courses in it are the important ones.
                 "coach.\n"
                 "9. Your own ending: what you will lose, and what you are starting before "
                 "it ends.\n"
-                "10. The five Level 2 principles in your own words.\n"
+                "10. The five Tier 2 principles in your own words.\n"
                 "11. Your annual review: the date in the calendar, with the nine questions.\n"
                 "12. One page: what do you want your child to have at twenty-five, and which "
                 "of these courses actually serves that?\n\n"
@@ -946,7 +946,7 @@ unglamorous courses in it are the important ones.
         },
         "quiz": {
             "title": "Module 3 — Knowledge Check: Conduct Over Years",
-            "description": "Four questions on sustaining the standard, handover and Level 2.",
+            "description": "Four questions on sustaining the standard, handover and Tier 2.",
             "passing_score": 70,
             "minutes": 12,
             "questions": [
@@ -981,7 +981,7 @@ unglamorous courses in it are the important ones.
                     "answer": 2,
                 },
                 {
-                    "text": "Why are the Level 2 decisions worth making well even though most athletes stop?",
+                    "text": "Why are the Tier 2 decisions worth making well even though most athletes stop?",
                     "choices": [
                         "Because a small chance still justifies the investment",
                         "Because programmes reward families who prepare",

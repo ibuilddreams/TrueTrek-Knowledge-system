@@ -86,6 +86,12 @@ export default function VerifyEmailForm() {
 
   const [state, setState] = useState(uid && token ? "verifying" : "missing");
   const [message, setMessage] = useState("");
+  // Confirmed just now, or confirmed some time before this click. The server
+  // tells the two apart (`VerifyEmailView`) and they are different facts: a
+  // replay of a link that already did its job must not congratulate somebody
+  // on something that happened last week, because the one reader who needs to
+  // notice is the one who opened an *old* link believing it was the new one.
+  const [alreadyVerified, setAlreadyVerified] = useState(false);
   const [session, setSession] = useState(null);
   const [isResending, setIsResending] = useState(false);
   // Only used by the signed-out path — the signed-in endpoint takes no
@@ -106,8 +112,14 @@ export default function VerifyEmailForm() {
           adoptSession(result.user);
           setSession(result.user);
         }
+        setAlreadyVerified(Boolean(result.alreadyVerified));
         setState("verified");
-        setMessage(result.message || "Your email address is confirmed.");
+        setMessage(
+          result.message ||
+            (result.alreadyVerified
+              ? "This email address was already confirmed."
+              : "Your email address is confirmed."),
+        );
       } catch (error) {
         if (cancelled) return;
         setState("failed");
@@ -226,12 +238,20 @@ export default function VerifyEmailForm() {
           </span>
           <div>
             <h1 className={TITLE}>
-              {hasSession ? "You're all set." : "Your email is confirmed."}
+              {alreadyVerified
+                ? "Already confirmed."
+                : hasSession
+                  ? "You're all set."
+                  : "Your email is confirmed."}
             </h1>
             <p className="mt-3 text-cn-ink-2">
-              {hasSession
-                ? "Your email is confirmed. Taking you back to your application now."
-                : message}
+              {alreadyVerified
+                ? hasSession
+                  ? "This address was confirmed already, so there was nothing left to do. Taking you back to your application now."
+                  : "This address was confirmed already, so there was nothing left to do."
+                : hasSession
+                  ? "Your email is confirmed. Taking you back to your application now."
+                  : message}
             </p>
           </div>
 
@@ -276,8 +296,10 @@ export default function VerifyEmailForm() {
         <div>
           <h1 className={TITLE}>This link didn&apos;t work.</h1>
           <p className="mt-3 text-cn-ink-2">
-            Confirmation links expire after a few days, and each one only works
-            for the address it was sent to.
+            Confirmation links expire after a few days, each one only works for
+            the address it was sent to, and asking for a new one replaces the
+            last — so if you have more than one email from us, open the link in
+            the most recent.
           </p>
         </div>
         <p className="rounded-cn-sm border border-cn-rule bg-cn-paper-2 px-4 py-3 text-cn-sm text-cn-ink-2">

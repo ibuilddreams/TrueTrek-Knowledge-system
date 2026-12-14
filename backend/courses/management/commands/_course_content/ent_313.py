@@ -1,4 +1,4 @@
-"""ENT-313: The "NIL to LLC" Pipeline. Entrepreneur Pathway, Level 3.
+"""ENT-313: The "NIL to LLC" Pipeline. Entrepreneur Pathway, Tier 3.
 Using initial name, image and likeness income to seed a business rather than
 buying liabilities: formation capital, acquiring assets, funding inventory.
 

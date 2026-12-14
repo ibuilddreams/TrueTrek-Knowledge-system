@@ -1,4 +1,4 @@
-"""STU-104: Parents Are an Asset Not a Liability. Cool Nerds Pathway, Level 1.
+"""STU-104: Parents Are an Asset Not a Liability. Cool Nerds Pathway, Tier 1.
 Student-facing. Three modules of three Markdown lessons, an assignment and a
 quiz per module, no handout.
 """

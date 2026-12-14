@@ -1,4 +1,4 @@
-"""STU-207: Interview Skills. Cool Nerds Pathway, Level 2.
+"""STU-207: Interview Skills. Cool Nerds Pathway, Tier 2.
 Student-facing. The STAR method, reading body language, behavioural questions.
 
 STU-206 covers the document and the pipeline, and mentions interviews in one

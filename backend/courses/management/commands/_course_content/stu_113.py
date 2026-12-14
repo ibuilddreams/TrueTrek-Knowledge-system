@@ -1,4 +1,4 @@
-"""STU-113: Believing in Yourself. Cool Nerds Pathway, Level 1.
+"""STU-113: Believing in Yourself. Cool Nerds Pathway, Tier 1.
 Student-facing. Self-efficacy, self-talk and internal validation.
 """
 

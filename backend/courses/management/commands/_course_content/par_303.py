@@ -1,6 +1,6 @@
 """PAR-303: Agencies versus Advisors.
 
-Level 3: Business & Leverage. Written against the course's focus (knowing who
+Tier 3: Business & Leverage. Written against the course's focus (knowing who
 to trust and hire) and its core competencies: differentiating agents from
 advisers, understanding fee structures, and navigating agent rules.
 
@@ -44,7 +44,7 @@ whether somebody is *marketing or negotiating* for the athlete. That line
 matters legally and it is thinner in practice than families assume.
 
 **Attorney.** Reviews and drafts contracts, advises on law. Regulated,
-verifiable through the state bar, and the one professional this entire level
+verifiable through the state bar, and the one professional this entire tier
 insists on.
 
 **Accountant / tax preparer.** Tax and financial reporting. Regulated.
@@ -917,7 +917,7 @@ The protections are unglamorous and they work: verify, separate the roles,
 nothing up front, nothing signed in the room, and keep the athlete in the
 conversation.
 
-## Where this level goes
+## Where this tier goes
 
 **PAR-304** is leverage and timing — using what your child has without
 overplaying it. **PAR-305** is elite opportunities. **PAR-306 and PAR-307** are
@@ -1007,7 +1007,7 @@ acted early and told somebody.
 
 ## The last word
 
-Everything in this level is about one thing: a young person whose name has
+Everything in this tier is about one thing: a young person whose name has
 some value is a target, and the adults around them are the protection.
 
 Being the parent who asks the awkward question, checks the register and refuses
@@ -1084,7 +1084,7 @@ to decide in the room is occasionally embarrassing and it is the job.
                     "answer": 2,
                 },
                 {
-                    "text": "What is the last word of this level?",
+                    "text": "What is the last word of this tier?",
                     "choices": [
                         "Representation becomes necessary as value grows",
                         "Professional teams should be built early and kept small",

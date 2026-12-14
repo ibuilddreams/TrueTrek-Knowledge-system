@@ -1,6 +1,6 @@
 """REC-303: The Capstone - Signing Day to Summer Workouts.
 
-Level 3: The Close & Transition (Junior/Senior Year), and the final course of
+Tier 3: The Close & Transition (Junior/Senior Year), and the final course of
 The Recruiting Pathway. Written against the course's focus (bridging the gap
 between high school senior and college freshman) and its core competencies:
 National Letter of Intent logistics, securing the collegiate summer workout

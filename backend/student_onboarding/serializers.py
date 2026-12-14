@@ -5,6 +5,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
+from common.phone import validate_us_phone_number
 from courses.grades import grade_name
 
 from .models import StudentDocument, StudentGuardian, StudentOnboarding
@@ -16,10 +17,7 @@ from .services import (
     MAX_GRADUATION_YEARS_AHEAD,
     MAX_PERSONAL_STATEMENT_LENGTH,
     MIN_YEAR,
-    PHONE_NUMBER_DIGITS,
-    US_COUNTRY_CODE,
     missing_requirements,
-    normalize_phone_number,
     verification_video_url,
 )
 from .validators import validate_credential_document, validate_verification_video
@@ -42,28 +40,13 @@ def _absolute_url(file_field, request):
 def _validated_phone(value):
     """A phone number, refused unless it is a US one that can be dialled.
 
-    **Two checks, and the second is the one a form cannot make for you.** The
-    count has to be `PHONE_NUMBER_DIGITS` — ten national digits behind the
-    country code — and those digits have to *start* with it, or an
-    eleven-digit string is eleven digits rather than a number anybody can
-    ring. `PhoneNumberField` produces exactly that shape and can produce no
-    other, but the browser is not the only way into this endpoint, which is
-    the whole reason the rule lives here too.
-
-    Blank passes: the field is optional on both the applicant and the
-    guardian, and plenty of the applicants this catalog is written for have no
-    phone of their own.
+    `common.phone` owns the rule — the store checkout collects a number under
+    the same one — and this name survives because every phone field on this
+    application already points at it. Blank passes: the field is optional on
+    both the applicant and the guardian, and plenty of the applicants this
+    catalog is written for have no phone of their own.
     """
-    cleaned, digits = normalize_phone_number(value)
-    if not cleaned:
-        return cleaned
-
-    if len(digits) != PHONE_NUMBER_DIGITS or not digits.startswith(US_COUNTRY_CODE):
-        raise serializers.ValidationError(
-            "Enter a US phone number — ten digits after the "
-            f"+{US_COUNTRY_CODE}, for example +1 404-555-0137."
-        )
-    return cleaned
+    return validate_us_phone_number(value)
 
 
 class StudentOnboardingUserSerializer(serializers.ModelSerializer):

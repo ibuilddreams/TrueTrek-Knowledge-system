@@ -1,4 +1,4 @@
-"""STU-110: Karma is Real. Cool Nerds Pathway, Level 1. Student-facing.
+"""STU-110: Karma is Real. Cool Nerds Pathway, Tier 1. Student-facing.
 Integrity, reputation and servant leadership — the long-term return on
 character, argued practically rather than morally.
 """

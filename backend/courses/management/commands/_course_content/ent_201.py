@@ -1,5 +1,5 @@
-"""ENT-201: Architecting a Brand Identity. Entrepreneur Pathway, Level 2.
-Opens Level 2. Brand archetypes, visual consistency, mission statements.
+"""ENT-201: Architecting a Brand Identity. Entrepreneur Pathway, Tier 2.
+Opens Tier 2. Brand archetypes, visual consistency, mission statements.
 
 Founder audience, as ENT-101. Boundary: ENT-107 writes the value proposition —
 what you do, for whom, instead of what — and this course builds the identity

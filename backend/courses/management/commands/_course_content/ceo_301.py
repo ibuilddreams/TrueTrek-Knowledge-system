@@ -1,6 +1,6 @@
 """CEO-301: Deal Structuring, Commercial Negotiations & Advisory Management.
 
-Level 3: Advanced Executive Operations & Lifetime Legacy. Written against the
+Tier 3: Advanced Executive Operations & Lifetime Legacy. Written against the
 course's focus (evaluating, pitching and executing brand partnerships and
 advisory relationships) and its core competencies: building a three-page
 corporate pitch deck, evaluating ROI for brand partners, conducting negotiation

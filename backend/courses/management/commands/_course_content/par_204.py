@@ -1,6 +1,6 @@
 """PAR-204: Understanding the Attention Which Comes From Sports.
 
-Level 2: The Navigation. Written against the course's focus (preparing the
+Tier 2: The Navigation. Written against the course's focus (preparing the
 family for community and media scrutiny) and its core competencies: managing
 local fame, navigating jealous peers, and protecting family privacy.
 

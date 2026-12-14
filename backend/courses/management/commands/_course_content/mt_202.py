@@ -1,6 +1,6 @@
 """MT-202: Processing Pressure & The Anxiety Protocol.
 
-Level 2: The Tactical Arsenal (Performance Under Fire). Written against the
+Tier 2: The Tactical Arsenal (Performance Under Fire). Written against the
 course's focus (converting nervous energy into competitive fuel) and its core
 competencies: box breathing and physiological resets, the "What's Important
 Now" (W.I.N.) framework for staying present, and managing the weight of

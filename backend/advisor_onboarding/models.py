@@ -186,6 +186,24 @@ class AdvisorOnboarding(BaseModel):
     # twice.
     current_role = models.CharField(max_length=120, blank=True)
     current_organization = models.CharField(max_length=200, blank=True)
+    # Where in the world this advisor is, asked exactly as the student and
+    # teacher applications ask it and stored the same way: the country as its
+    # full name ("United States"), the state as its two-letter USPS code
+    # ("GA"), both from `frontend/src/data/usStates.js`.
+    #
+    # **It is not a timezone and must not become one.** An advisor's
+    # availability windows are wall-clock times on the programme's single
+    # clock (`common.dates`, US Eastern) — see
+    # `advisor.models.AdvisorAvailability` — so this tells a reviewer and the
+    # team whereabouts somebody is, and decides nothing about how their hours
+    # are read. Per-advisor zones are what leave an advisor and the student
+    # they are meeting reading two different numbers for one appointment.
+    country = models.CharField(max_length=100, blank=True)
+    # Optional where the country is required, the rule both sibling
+    # applications follow: a state narrows the answer rather than deciding it,
+    # and an application drafted before this column existed must not stop
+    # being submittable because a field appeared underneath it.
+    state = models.CharField(max_length=2, blank=True)
     highest_qualification = models.CharField(
         max_length=20, choices=Qualification.choices, blank=True
     )

@@ -95,6 +95,26 @@ class TeacherOnboarding(BaseModel):
     # --- Step 1: professional profile ---
     headline = models.CharField(max_length=120, blank=True)
     bio = models.TextField(blank=True)
+    # Where in the world this teacher is, asked exactly as
+    # `student_onboarding.StudentOnboarding` asks it and stored the same way:
+    # the country as its full name ("United States"), the state as its
+    # two-letter USPS code ("GA"). `frontend/src/data/usStates.js` is the one
+    # list behind both forms, so an admin reads one spelling across all three
+    # applications rather than "USA", "U.S." and "america".
+    #
+    # **It is not a timezone and must not become one.** Every time on this
+    # platform is written on the programme's single clock
+    # (`common.dates`, US Eastern) — an advisor's availability window
+    # included — so this answers "whereabouts are you" for a reviewer and for
+    # the team who will ring them, not "what clock should your hours be read
+    # on". Giving a teacher their own zone is what puts them and the student
+    # they are meeting on two different numbers for one appointment.
+    country = models.CharField(max_length=100, blank=True)
+    # Optional where the country is required, the rule the student
+    # application already follows: a state narrows the answer rather than
+    # deciding it, and an application drafted before this column existed must
+    # not stop being submittable because a field appeared underneath it.
+    state = models.CharField(max_length=2, blank=True)
     highest_qualification = models.CharField(
         max_length=20, choices=Qualification.choices, blank=True
     )

@@ -1,4 +1,4 @@
-"""ENT-411: Philanthropy & Social Impact. Entrepreneur Pathway, Level 4.
+"""ENT-411: Philanthropy & Social Impact. Entrepreneur Pathway, Tier 4.
 Building a purpose-driven enterprise: social enterprise models, corporate
 social responsibility, donating profits.
 

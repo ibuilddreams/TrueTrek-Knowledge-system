@@ -140,8 +140,10 @@ class PathwayTier(BaseModel):
     already carries `tiers`, meaning the ladder rungs it hangs from.
 
     The name is the client's own band label, which is also the `subject`
-    ("Level 2: Player & Team Architecture", "Tier 1: Foundations") each of its
-    courses carries in `seeddata`'s `COURSE_DEFS`. The two are seeded from one
+    ("Tier 1: Foundations") each of its courses carries in `seeddata`'s
+    `COURSE_DEFS`. Every pathway spells it "Tier N: ..."; the client's earlier
+    sheets said "Level N: ...", which a database seeded before that change
+    still holds and `seeddata._adopt_respelled_band` renames in place. The two are seeded from one
     value for that reason: a course page saying it sits in one band while the
     pathway outline files it under another is the contradiction this model
     exists to remove.

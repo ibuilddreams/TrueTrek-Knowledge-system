@@ -16,7 +16,7 @@ import {
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
 } from "@/components/features/teachers/onboarding/fieldStyles";
-import PhoneNumberField from "./PhoneNumberField";
+import PhoneNumberField from "@/components/ui/PhoneNumberField";
 
 const EMPTY_FORM = {
   full_name: "",

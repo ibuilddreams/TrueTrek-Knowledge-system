@@ -1,4 +1,4 @@
-"""ENT-403: Venture Capital & Angel Investors. Entrepreneur Pathway, Level 4.
+"""ENT-403: Venture Capital & Angel Investors. Entrepreneur Pathway, Tier 4.
 Navigating term sheets and dilution: equity financing, valuation basics,
 dealing with investors.
 

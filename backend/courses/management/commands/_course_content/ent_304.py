@@ -1,4 +1,4 @@
-"""ENT-304: Startup Accounting & Bookkeeping. Entrepreneur Pathway, Level 3.
+"""ENT-304: Startup Accounting & Bookkeeping. Entrepreneur Pathway, Tier 3.
 Managing cash flow and profit and loss; reading a balance sheet, separating
 personal and business funds.
 

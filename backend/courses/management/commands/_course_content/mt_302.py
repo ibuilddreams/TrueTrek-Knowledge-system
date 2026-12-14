@@ -1,6 +1,6 @@
 """MT-302: Unlocking the "Flow" State.
 
-Level 3: Elite Armor (Adversity & Leadership). Written against the course's
+Tier 3: Elite Armor (Adversity & Leadership). Written against the course's
 focus (finding the zone where skill and challenge perfectly align) and its core
 competencies: understanding the psychology of flow, eliminating external
 distractions, and letting go of conscious thought during high-speed
@@ -1107,7 +1107,7 @@ Plus the tracker: five lines per competition, retrospective.
 
 ## Where it sits
 
-With the other Level 2 and 3 documents. In practice this one is read least
+With the other Tier 2 and 3 documents. In practice this one is read least
 often during a season — which is appropriate, because its content is mostly
 things you set up beforehand rather than things you do in the moment.
 

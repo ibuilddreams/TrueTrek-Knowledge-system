@@ -1,6 +1,6 @@
 """LS-201: Financial Literacy Basics.
 
-Level 2: Wealth & Network Architecture. Written against the course's focus
+Tier 2: Wealth & Network Architecture. Written against the course's focus
 (cash flow, budgeting and the true cost of lifestyle inflation) and its core
 competencies: reading a paystub or 1099, budgeting, understanding tax brackets,
 and basic bank account management.

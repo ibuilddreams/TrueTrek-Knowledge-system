@@ -1,4 +1,4 @@
-"""ENT-410: Wealth Management for Founders. Entrepreneur Pathway, Level 4.
+"""ENT-410: Wealth Management for Founders. Entrepreneur Pathway, Tier 4.
 Diversifying your profits: personal investing post-exit, avoiding lifestyle
 creep.
 

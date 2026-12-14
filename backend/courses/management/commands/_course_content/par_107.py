@@ -1,6 +1,6 @@
 """PAR-107: Be a Parent But Not a Bully.
 
-Level 1: The Foundation. Written against the course's focus (supporting a child
+Tier 1: The Foundation. Written against the course's focus (supporting a child
 without crossing into toxic or overbearing pressure) and its core competencies:
 positive reinforcement, avoiding the car-ride-home critique, and fostering
 emotional safety.

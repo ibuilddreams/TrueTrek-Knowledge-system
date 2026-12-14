@@ -1,4 +1,4 @@
-"""STU-111: The Courage to Stand Out. Cool Nerds Pathway, Level 1.
+"""STU-111: The Courage to Stand Out. Cool Nerds Pathway, Tier 1.
 Student-facing. Individuality, self-advocacy and independent thinking.
 """
 

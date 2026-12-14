@@ -1,4 +1,4 @@
-"""STU-208: How to Get an Internship. Cool Nerds Pathway, Level 2.
+"""STU-208: How to Get an Internship. Cool Nerds Pathway, Tier 2.
 Student-facing. Cold emailing, career fairs, portfolio creation.
 
 STU-206 is the document, STU-207 is the room. This course is the part before

@@ -1,4 +1,4 @@
-"""STU-403: Creating Wealth. Cool Nerds Pathway, Level 4.
+"""STU-403: Creating Wealth. Cool Nerds Pathway, Tier 4.
 Student-facing. Compound interest, diversified long-term investing, avoiding
 get-rich-quick schemes.
 

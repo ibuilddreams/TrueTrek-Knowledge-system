@@ -1,6 +1,6 @@
 """REC-101: The Recruiting Landscape & Academic Safety Net.
 
-Level 1: The Prospect Pipeline & Foundation (Freshman/Sophomore Year) — the
+Tier 1: The Prospect Pipeline & Foundation (Freshman/Sophomore Year) — the
 first course of The Recruiting Pathway. Written against the course's focus
 (the timeline and non-negotiable requirements for recruitment) and its core
 competencies: NCAA Eligibility Center registration, core course requirements,

@@ -1,4 +1,4 @@
-"""ENT-204: Content Marketing Ecosystems. Entrepreneur Pathway, Level 2.
+"""ENT-204: Content Marketing Ecosystems. Entrepreneur Pathway, Tier 2.
 Podcasts, blogs and short-form video; repurposing, search basics, authority.
 
 Founder audience, as ENT-101. Boundary: ENT-203 is social platforms and the

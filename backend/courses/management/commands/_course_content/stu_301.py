@@ -1,4 +1,4 @@
-"""STU-301: Building Your Brand. Cool Nerds Pathway, Level 3.
+"""STU-301: Building Your Brand. Cool Nerds Pathway, Tier 3.
 Student-facing. Personal value proposition, reputation building, digital
 consistency.
 

@@ -1,6 +1,6 @@
 """LS-202: Advanced Wealth & Investment Strategies.
 
-Level 2: Wealth & Network Architecture. Written against the course's focus
+Tier 2: Wealth & Network Architecture. Written against the course's focus
 (moving from making money to growing and protecting it) and its core
 competencies: compound interest, vetting financial advisers, understanding
 asset classes, and avoiding predatory investments.

@@ -28,7 +28,7 @@ const BANNERS = {
     icon: Clock3,
     tone: "waiting",
     title: "Your application is with the review team",
-    body: "A real person reads every one. Your courses open — and you'll be asked what you want to work on — the moment an admin approves you, and the decision comes by email as well as here.",
+    body: "Reviewing it takes a little time, so this isn't instant. Your courses open — and you'll be asked what you want to work on — the moment an admin approves you, and the decision comes by email as well as here.",
   },
   [APPLICATION_STATUS.UNDER_REVIEW]: {
     icon: Eye,

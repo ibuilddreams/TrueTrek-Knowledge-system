@@ -1,6 +1,6 @@
 """CEO-201: Personal Branding & Digital Asset Architecture.
 
-Level 2: Business Operations, Branding & Compliance. Written against the
+Tier 2: Business Operations, Branding & Compliance. Written against the
 course's focus (turning a social media presence into high-value digital
 property) and its core competencies: audience demographic auditing, content
 monetization strategies, digital footprint cleanup, and personal brand

@@ -38,9 +38,9 @@ export default function StudentReviewSubmitStep({
         <div className="flex items-start gap-3 rounded-xl border border-cn-p-accent-soft bg-cn-p-ok-bg p-4">
           <Check className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-accent" />
           <p className="text-sm leading-relaxed font-light text-cn-p-accent">
-            Your application is complete. Once you send it, a real person reads
-            it and you&apos;ll hear back by email — you can&apos;t change it
-            while it&apos;s with them.
+            Your application is complete. Once you send it, it goes to the
+            review team and you&apos;ll hear back by email — you can&apos;t
+            change it while it&apos;s with them.
           </p>
         </div>
       ) : (

@@ -15,8 +15,23 @@ import {
 } from "@/components/features/teachers/onboarding/fieldStyles";
 
 /**
- * The one phone field on a student application — the applicant's own, and
- * their parent or guardian's.
+ * The one phone field in the product — the student application's two (the
+ * applicant's own and their parent or guardian's) and the store checkout's.
+ *
+ * It lives in `ui/` rather than beside the application it was written for
+ * because the rule it enforces is the product's and not one screen's: a US
+ * number, ten national digits, `+1` supplied rather than asked for. The
+ * checkout used to take a plain `<input>` that accepted letters and as many
+ * digits as somebody cared to type, which meant two fields on one site
+ * disagreeing about what a phone number is — and the one attached to a parcel
+ * was the laxer of the two.
+ *
+ * **The skin is the caller's**, through the four `*ClassName` props, exactly
+ * as `AddressAutocompleteField` takes its own: the portal's forms are
+ * porcelain and the storefront is cobalt, and a field that carried one of
+ * those palettes into the other would look like a component borrowed from
+ * somewhere else. The defaults are the student application's own styling, so
+ * its call sites read as they did before this moved.
  *
  * It replaced a plain `<input type="tel" maxLength={20}>` that would happily
  * hold `33212312312312312312`, told nobody anything until the step was
@@ -56,6 +71,12 @@ export default function PhoneNumberField({
   error = null,
   hint = null,
   required = false,
+  placeholder = "404-555-0137",
+  fieldClassName = FIELD_CLASS,
+  prefixClassName = "border-cn-p-line text-cn-p-ink-2",
+  labelClassName = LABEL_CLASS,
+  errorClassName = ERROR_CLASS,
+  hintClassName = HINT_CLASS,
 }) {
   const inputRef = useRef(null);
   // Set by a keystroke, consumed by the layout effect below, then cleared —
@@ -94,7 +115,7 @@ export default function PhoneNumberField({
 
   return (
     <div>
-      <label htmlFor={id} className={LABEL_CLASS}>
+      <label htmlFor={id} className={labelClassName}>
         {label} {required && <span className="text-cn-p-warn">*</span>}
       </label>
       <div className="relative">
@@ -104,9 +125,10 @@ export default function PhoneNumberField({
           // reading a character, not a fact.
           aria-hidden="true"
           // Dimmed with the input rather than left bright beside a greyed-out
-          // field — `FIELD_CLASS` carries `disabled:opacity-60`, and a prefix
-          // that ignored it would read as the one live part of a dead field.
-          className={`pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center border-r border-cn-p-line text-sm font-medium text-cn-p-ink-2 transition-opacity ${
+          // field — every skin's field class carries `disabled:opacity-60`,
+          // and a prefix that ignored it would read as the one live part of a
+          // dead field.
+          className={`pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center border-r text-sm font-medium transition-opacity ${prefixClassName} ${
             disabled ? "opacity-60" : ""
           }`}
         >
@@ -124,15 +146,15 @@ export default function PhoneNumberField({
           value={formatNationalNumber(value)}
           onChange={handleChange}
           disabled={disabled}
-          placeholder="404-555-0137"
+          placeholder={placeholder}
           aria-invalid={error ? "true" : undefined}
-          className={`${FIELD_CLASS} pl-14`}
+          className={`${fieldClassName} pl-14`}
         />
       </div>
       {error ? (
-        <p className={ERROR_CLASS}>{error}</p>
+        <p className={errorClassName}>{error}</p>
       ) : (
-        hint && <p className={HINT_CLASS}>{hint}</p>
+        hint && <p className={hintClassName}>{hint}</p>
       )}
     </div>
   );

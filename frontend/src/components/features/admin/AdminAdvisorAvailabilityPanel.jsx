@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { CalendarCheck2 } from "lucide-react";
 import { formatPlainTime } from "@/lib/adminFormatters";
+import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
 import {
   WEEKDAYS,
   trimTime,
@@ -31,7 +32,10 @@ import {
  * (`AdvisorAvailability` stores a weekday plus naive local times), which is
  * why they go through `formatPlainTime` — the plain-time formatter that
  * reads the string's digits — rather than through a datetime formatter that
- * would need an instant this value does not carry.
+ * would need an instant this value does not carry. The zone is **named in the
+ * header** for the same reason the advisor's own editor names it: a bare
+ * "9:00 AM" over a window is a right answer dressed as a wrong one for
+ * anybody who assumes it is their own clock.
  */
 export default function AdminAdvisorAvailabilityPanel({
   windows = [],
@@ -67,11 +71,17 @@ export default function AdminAdvisorAvailabilityPanel({
     <PortalCard className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PortalKicker>Weekly pattern</PortalKicker>
-        {slotMinutes ? (
-          <span className="text-[13px] text-cn-p-ink-2">
-            Booked in {slotMinutes}-minute slots
-          </span>
-        ) : null}
+        <span className="text-[13px] text-cn-p-ink-2">
+          {/*
+            The zone is named beside the hours rather than left to the reader,
+            for the reason the advisor's own editor names it: these are
+            wall-clock times on the programme's one clock, and an admin
+            checking why somebody is bookable at an odd hour needs to know
+            which clock they are reading.
+          */}
+          {slotMinutes ? `Booked in ${slotMinutes}-minute slots · ` : ""}
+          All times {APP_TIME_ZONE_LABEL}
+        </span>
       </div>
 
       <div className="mt-4 grid gap-2">

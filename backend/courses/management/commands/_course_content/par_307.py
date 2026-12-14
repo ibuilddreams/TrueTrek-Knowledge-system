@@ -1,6 +1,6 @@
 """PAR-307: Public Speaking.
 
-Level 3: Business & Leverage. Written against the course's focus (communicating
+Tier 3: Business & Leverage. Written against the course's focus (communicating
 effectively in booster meetings, interviews and events) and its core
 competencies: addressing groups, advocating professionally without
 overstepping, and media readiness.
@@ -655,7 +655,7 @@ A relative, a coach, another parent telling people things about your child.
     {
         "title": "Representing Well",
         "description": (
-            "Pulling the speaking skills together, and what Level 3 was for."
+            "Pulling the speaking skills together, and what Tier 3 was for."
         ),
         "lessons": [
             {
@@ -784,7 +784,7 @@ Once a season, honestly:
 - Did I take an opportunity to speak that I could have avoided?
 - Did I repair anything I got wrong?
 
-## Where Level 3 ends
+## Where Tier 3 ends
 
 - **PAR-301** — the rules, found from primary sources.
 - **PAR-302** — the agreements, read and reviewed.
@@ -869,7 +869,7 @@ technique. It is:
 > *"I'll let her tell you about that."*
 
 It declines nothing, it costs nothing, and it hands your child the room —
-which is the entire point of Level 3, and most of the point of the Parent
+which is the entire point of Tier 3, and most of the point of the Parent
 Pathway.
 """,
             },

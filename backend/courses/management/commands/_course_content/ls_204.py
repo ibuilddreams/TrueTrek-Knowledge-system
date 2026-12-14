@@ -1,6 +1,6 @@
 """LS-204: Building Business Relationships.
 
-Level 2: Wealth & Network Architecture. Written against the course's focus (a
+Tier 2: Wealth & Network Architecture. Written against the course's focus (a
 professional network that outlasts an athletic career) and its core
 competencies: the 30-second elevator pitch, LinkedIn optimisation,
 informational interviewing, and converting fans into mentors.

@@ -1,6 +1,6 @@
 """LS-101: Time Management & Energy Optimization.
 
-Level 1: Core Fundamentals, and the opening course of The Athlete Life Skills &
+Tier 1: Core Fundamentals, and the opening course of The Athlete Life Skills &
 Transition Pathway. Written against the course's focus (schedule control across
 academic, athletic and personal demands without burnout) and its core
 competencies: calendar blocking, urgent versus important, travel-time

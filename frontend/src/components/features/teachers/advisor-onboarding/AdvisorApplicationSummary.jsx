@@ -19,6 +19,7 @@ import {
   AVAILABILITY_OPTIONS,
   QUALIFICATION_OPTIONS,
   SAFEGUARDING_COMMITMENTS,
+  usStateName,
   verificationScript,
 } from "@/constants/advisorOnboarding";
 import { formatDateTime } from "@/lib/adminFormatters";
@@ -124,6 +125,11 @@ export default function AdvisorApplicationSummary({ application }) {
           <Fact label="Current role">{application.current_role || "—"}</Fact>
           <Fact label="Where they are now">
             {application.current_organization || "—"}
+          </Fact>
+          <Fact label="Based in">
+            {[usStateName(application.state), application.country]
+              .filter(Boolean)
+              .join(", ") || "—"}
           </Fact>
           <Fact label="Highest qualification">
             {labelFor(QUALIFICATION_OPTIONS, application.highest_qualification)}
