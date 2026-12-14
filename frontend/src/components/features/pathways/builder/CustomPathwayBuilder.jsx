@@ -26,7 +26,10 @@ import { MAX_CUSTOM_PATHWAY_COURSES } from "@/constants/pathways";
 import { buildAuthUrl } from "@/lib/authRedirect";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
-import { getPublicCourses } from "@/services/coursesService";
+import {
+  getPublicCourseFilters,
+  getPublicCourses,
+} from "@/services/coursesService";
 import {
   checkoutPathways,
   createCustomPathway,
@@ -74,6 +77,10 @@ export default function CustomPathwayBuilder() {
   const [searchInput, setSearchInput] = useState("");
   const debouncedSearch = useDebouncedValue(searchInput, 300);
   const [page, setPage] = useState(1);
+  // Unlock-ladder tier from `/courses/public/filters/` — same list Curriculum
+  // uses. Courses are fetched with the existing `?tier=` filter, not grouped
+  // with pathway-band helpers (those only apply inside one pathway).
+  const [selectedTierSlug, setSelectedTierSlug] = useState(null);
 
   // The pathway currently in checkout, and the one queued for deletion. Both
   // are kept around while their modal animates out.
@@ -82,9 +89,25 @@ export default function CustomPathwayBuilder() {
   const [pendingDelete, setPendingDelete] = useState(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
+  const { data: courseFilters } = useQuery({
+    queryKey: ["builder-course-filters"],
+    queryFn: async () => (await getPublicCourseFilters())?.data || {},
+    enabled: isStudent,
+  });
+
+  const ladderTiers = useMemo(() => {
+    const tiers = courseFilters?.tiers || [];
+    return [...tiers].sort((a, b) => (a.level || 0) - (b.level || 0));
+  }, [courseFilters]);
+
+  useEffect(() => {
+    if (selectedTierSlug || ladderTiers.length === 0) return;
+    setSelectedTierSlug(ladderTiers[0].slug);
+  }, [ladderTiers, selectedTierSlug]);
+
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch]);
+  }, [debouncedSearch, selectedTierSlug]);
 
   const {
     data: coursesData,
@@ -94,12 +117,14 @@ export default function CustomPathwayBuilder() {
     error: coursesError,
     refetch: refetchCourses,
   } = useQuery({
-    queryKey: ["builder-courses", page, debouncedSearch],
+    queryKey: ["builder-courses", page, debouncedSearch, selectedTierSlug],
     queryFn: async () => {
       const response = await getPublicCourses({
         page,
         pageSize: PAGE_SIZE,
         search: debouncedSearch,
+        // Same public filter Curriculum / the store use for a ladder rung.
+        tier: selectedTierSlug || undefined,
         // Courses the student already owns can't go in a bundle — the backend
         // rejects them, so they're never offered here either.
         excludeEnrolled: true,
@@ -107,13 +132,14 @@ export default function CustomPathwayBuilder() {
       });
       return response?.data || { results: [], count: 0 };
     },
-    enabled: isStudent,
+    enabled: isStudent && (ladderTiers.length === 0 || Boolean(selectedTierSlug)),
     placeholderData: keepPreviousData,
   });
 
   const courses = coursesData?.results || [];
   const totalCourses = coursesData?.count || 0;
   const totalPages = Math.max(1, Math.ceil(totalCourses / PAGE_SIZE));
+  const selectedTier = ladderTiers.find((tier) => tier.slug === selectedTierSlug);
 
   const { data: customPathways = [], isLoading: isLoadingCustomPathways } = useQuery({
     queryKey: CUSTOM_PATHWAYS_QUERY_KEY,
@@ -387,6 +413,49 @@ export default function CustomPathwayBuilder() {
                   />
                 </div>
 
+                {ladderTiers.length > 0 && (
+                  <div className="mb-6 space-y-3">
+                    {/* Chip labels mirror TierRoadmapCard: "Tier {level}" from
+                        the catalog ladder — no invented names. */}
+                    <nav
+                      aria-label="Curriculum tiers"
+                      className="flex flex-wrap gap-2"
+                    >
+                      {ladderTiers.map((tier) => {
+                        const isCurrent = tier.slug === selectedTierSlug;
+                        return (
+                          <button
+                            key={tier.id}
+                            type="button"
+                            aria-pressed={isCurrent}
+                            title={tier.name}
+                            onClick={() => setSelectedTierSlug(tier.slug)}
+                            className={`inline-grid h-10 place-items-center rounded-full border px-4 text-cn-sm transition-colors duration-150 ease-cn-out ${
+                              isCurrent
+                                ? "border-cn-ink bg-cn-ink font-medium text-cn-on-ink"
+                                : "border-cn-rule-strong bg-white font-medium text-cn-ink-2 hover:border-cn-ink hover:text-cn-ink"
+                            }`}
+                          >
+                            Tier {tier.level}
+                          </button>
+                        );
+                      })}
+                    </nav>
+                    {selectedTier && (
+                      <div>
+                        <h3 className="text-cn-lg font-bold tracking-[-0.015em] text-cn-ink">
+                          Tier {selectedTier.level}: {selectedTier.name}
+                        </h3>
+                        {selectedTier.focus_description ? (
+                          <p className="mt-1 text-cn-sm text-cn-ink-2">
+                            {selectedTier.focus_description}
+                          </p>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {isLoadingCourses && (
                   <div
                     className="flex min-h-[40vh] items-center justify-center"
@@ -431,7 +500,9 @@ export default function CustomPathwayBuilder() {
                       description={
                         debouncedSearch
                           ? "Try a different term."
-                          : "Courses you're already enrolled in aren't shown here."
+                          : selectedTier
+                            ? `No open courses in Tier ${selectedTier.level} right now — try another tier, or courses you're already enrolled in aren't shown here.`
+                            : "Courses you're already enrolled in aren't shown here."
                       }
                     />
                   </div>

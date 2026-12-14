@@ -47,6 +47,7 @@ import {
   getPublicPathwayById,
   getPublicPathways,
 } from "@/services/pathwaysService";
+import { getPublicCourses } from "@/services/coursesService";
 import { formatCoursePrice } from "@/lib/store";
 import { toPathwayParagraphs } from "@/lib/pathwayDescription";
 import { usePathwayPricing } from "@/hooks/usePathwayPricing";
@@ -58,7 +59,7 @@ import CobaltSectionHead from "./CobaltSectionHead";
 import BriefingRoom from "./BriefingRoom";
 import CountUp from "./CountUp";
 import PortalBento from "./PortalBento";
-import { spellNumber } from "@/lib/numberWords";
+import { spellNumber, spellNumberCapitalised } from "@/lib/numberWords";
 import { CATALOG_COURSE_COUNT, CURRICULUM_TIER_COUNT } from "@/lib/catalog";
 import PingDotSpinner from "@/components/ui/PingDotSpinner";
 import PresetPromptPills from "@/components/ui/PresetPromptPills";
@@ -143,6 +144,19 @@ function useDelayedFlag(active, delayMs) {
 // today, so this only bites once a tenth and an eleventh are added — the rail
 // is a column beside one panel, not a directory.
 const HOME_PATHWAY_LIMIT = 10;
+
+// Cool Nerdz audience slug — same contract as `AUDIENCE_PROFILES` / Who it's
+// for. The pathway bundle itself holds 36 courses; the audience page's course
+// total (every published course reachable through that audience's pathways)
+// is what the client wants on the home marquee and explorer for Cool Nerds.
+const COOL_NERDS_AUDIENCE_SLUG = "cool-nerds";
+
+function isCoolNerdsPathway(pathway) {
+  return (
+    pathway?.slug === "the-cool-nerds-pathway" ||
+    pathway?.primary_audience?.slug === COOL_NERDS_AUDIENCE_SLUG
+  );
+}
 
 const PATHWAY_DIFFICULTY_LABELS = {
   BEGINNER: "Beginner",
@@ -510,7 +524,30 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
       return response?.data?.results || [];
     },
   });
-  const pathways = useMemo(() => pathwaysData || [], [pathwaysData]);
+
+  // Same count Who it's for → Cool Nerdz uses: published courses on pathways
+  // tagged for that audience (`GET /courses/public/?audience=cool-nerds`).
+  const { data: coolNerdsAudienceCourseCount = null } = useQuery({
+    queryKey: ["home-cool-nerds-course-count"],
+    queryFn: async () => {
+      const response = await getPublicCourses({
+        page: 1,
+        pageSize: 1,
+        audience: COOL_NERDS_AUDIENCE_SLUG,
+      });
+      return response?.data?.count ?? null;
+    },
+  });
+
+  const pathways = useMemo(() => {
+    const rows = pathwaysData || [];
+    if (coolNerdsAudienceCourseCount == null) return rows;
+    return rows.map((pathway) =>
+      isCoolNerdsPathway(pathway)
+        ? { ...pathway, course_count: coolNerdsAudienceCourseCount }
+        : pathway,
+    );
+  }, [pathwaysData, coolNerdsAudienceCourseCount]);
 
   // The explorer's rail: the catalog's ten biggest bundles, largest first.
   // Pathways holding the same number of courses keep the catalog's own order
@@ -558,14 +595,46 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
   const selectedPathwayRow = topPathways.find(
     (pathway) => pathway.id === selectedPathwayId,
   );
-  const recommended = {
-    ...(selectedPathwayRow || {}),
-    ...(selectedPathway || {}),
-  };
+  const recommended = useMemo(() => {
+    const base = {
+      ...(selectedPathwayRow || {}),
+      ...(selectedPathway || {}),
+    };
+    // Detail overwrites list fields; keep the audience course total for Cool
+    // Nerds so the panel does not snap back to the pathway-only 36.
+    if (
+      coolNerdsAudienceCourseCount != null &&
+      isCoolNerdsPathway(base)
+    ) {
+      return { ...base, course_count: coolNerdsAudienceCourseCount };
+    }
+    return base;
+  }, [selectedPathwayRow, selectedPathway, coolNerdsAudienceCourseCount]);
 
-  const recommendedParagraphs = toPathwayParagraphs(
-    recommended.description || recommended.summary,
-  );
+  const recommendedCopy = useMemo(() => {
+    const raw = recommended.description || recommended.summary || "";
+    if (
+      coolNerdsAudienceCourseCount == null ||
+      !isCoolNerdsPathway(recommended) ||
+      !raw
+    ) {
+      return raw;
+    }
+    // Seed copy still opens "Thirty-six courses…"; keep that sentence on the
+    // audience total from the courses API rather than inventing new prose.
+    return raw.replace(
+      /^(Thirty-six|\d+) courses\b/i,
+      `${spellNumberCapitalised(coolNerdsAudienceCourseCount)} courses`,
+    );
+  }, [
+    recommended.description,
+    recommended.summary,
+    recommended.slug,
+    recommended.primary_audience?.slug,
+    coolNerdsAudienceCourseCount,
+  ]);
+
+  const recommendedParagraphs = toPathwayParagraphs(recommendedCopy);
   const activeAdvisoryTopic = getCouncilAdvisor(selectedConsultAdvisorId);
   const activeChatAdvisor = getCouncilAdvisor(selectedChatAdvisorId);
 

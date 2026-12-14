@@ -31,6 +31,7 @@ from .services import (
     get_eligible_recipients,
     get_unread_counts,
     mark_conversation_read,
+    notify_student_of_advisor_question,
     send_message,
     get_selectable_advisor,
     start_advisor_conversation,
@@ -151,7 +152,9 @@ class AdvisorAskView(generics.GenericAPIView):
         except NoAdvisorsAvailableError as exc:
             return error_response(message=str(exc), status_code=400)
 
-        send_message(conversation, request.user, body=serializer.validated_data["body"])
+        body = serializer.validated_data["body"]
+        send_message(conversation, request.user, body=body)
+        notify_student_of_advisor_question(request.user, body)
 
         return success_response(
             ConversationSerializer(conversation, context={"request": request}).data,

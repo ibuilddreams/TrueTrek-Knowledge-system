@@ -2,15 +2,20 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { ArrowRight } from "lucide-react";
 import useScrollReveal from "@/hooks/useScrollReveal";
+import { useAuth } from "@/hooks/useAuth";
 import { ROUTES } from "@/constants/routes";
 import { AUDIENCE_PROFILES, getAudienceProfile } from "@/data/audiences";
-import { getPublicPathways, } from "@/services/pathwaysService";
+import { getPublicPathways } from "@/services/pathwaysService";
 import { getPublicCourses } from "@/services/coursesService";
+import { toastInfo } from "@/lib/toast";
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import CobaltPathwayCard from "@/components/features/pathways/CobaltPathwayCard";
 import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
+import SignInToBuildModal from "@/components/features/pathways/SignInToBuildModal";
 import AudienceClosingCta from "./AudienceClosingCta";
 
 // One audience's page: who it is for, how much there is for them, and the
@@ -36,14 +41,32 @@ function Stat({ label, value, isReady }) {
 }
 
 export default function AudienceDetail({ slug }) {
+  const router = useRouter();
   const pageRef = useRef(null);
   const profile = getAudienceProfile(slug);
   const audienceSlug = profile?.slug;
+  const isEveryone = audienceSlug === "everyone";
+  const { isAuthenticated, isStudent } = useAuth();
 
   // The pathway whose withheld bundle price a guest tapped. Kept after the
   // modal closes so its name doesn't vanish mid fade-out.
   const [pricePrompt, setPricePrompt] = useState(null);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
+  const [isBuildSignInOpen, setIsBuildSignInOpen] = useState(false);
+
+  // Same gate as `BuildYourOwnPathwayBanner` on /pathways — guests get the
+  // sign-in dialog, non-students a toast, students the existing builder.
+  function handleMakeYourOwnPathway() {
+    if (!isAuthenticated) {
+      setIsBuildSignInOpen(true);
+      return;
+    }
+    if (!isStudent) {
+      toastInfo("Only student accounts can build their own pathway.");
+      return;
+    }
+    router.push(ROUTES.PATHWAY_BUILDER);
+  }
 
   const pathwaysQuery = useQuery({
     queryKey: ["audience-pathways", audienceSlug],
@@ -105,6 +128,19 @@ export default function AudienceDetail({ slug }) {
             >
               {profile.description}
             </p>
+
+            {isEveryone && (
+              <button
+                id="everyone-make-your-own-pathway-btn"
+                type="button"
+                onClick={handleMakeYourOwnPathway}
+                className="cn-enter mt-6 inline-flex h-[50px] items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
+                style={{ "--cn-delay": "120ms" }}
+              >
+                Make Your Own Pathway
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
 
             <dl
               className="cn-enter mt-6 grid grid-cols-2 gap-3"
@@ -169,13 +205,37 @@ export default function AudienceDetail({ slug }) {
         <div className="cn-container">
           <CobaltSectionHead
             headingId="audience-pathways-heading"
-            heading={`Pathways for ${profile.headingName}.`}
-            lead="Bundled programs with a clear path from learning to putting it into practice."
+            heading={
+              isEveryone
+                ? "Build a pathway that fits you."
+                : `Pathways for ${profile.headingName}.`
+            }
+            lead={
+              isEveryone
+                ? "Hand-pick courses from across the catalog, bundle them into one pathway, and enroll in every course inside it."
+                : "Bundled programs with a clear path from learning to putting it into practice."
+            }
           />
+
+          {isEveryone && (
+            <div className="mb-8">
+              <button
+                id="everyone-make-your-own-pathway-section-btn"
+                type="button"
+                onClick={handleMakeYourOwnPathway}
+                className="inline-flex h-[50px] items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-base font-semibold text-white shadow-cn-1 transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
+              >
+                Make Your Own Pathway
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
 
           {pathwaysQuery.isSuccess && pathways.length === 0 ? (
             <p className="rounded-cn-lg border border-cn-rule bg-white p-10 text-center text-cn-ink-2 shadow-cn-1">
-              No pathways are published for this profile yet.
+              {isEveryone
+                ? "No curated pathways on this card — make your own from the catalog."
+                : "No pathways are published for this profile yet."}
             </p>
           ) : (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -205,6 +265,11 @@ export default function AudienceDetail({ slug }) {
         pathwayName={pricePrompt?.name}
         nextPath={`${ROUTES.AUDIENCES}/${profile.slug}`}
         intent="price"
+      />
+
+      <SignInToBuildModal
+        isOpen={isBuildSignInOpen}
+        onClose={() => setIsBuildSignInOpen(false)}
       />
     </div>
   );

@@ -184,6 +184,27 @@ class AdvisorAskViewTests(MessagingTestCase):
         self.assertEqual(conversation.messages.count(), 1)
         self.assertEqual(conversation.messages.first().body, "How do I enroll?")
 
+    def test_student_question_sends_confirmation_email(self):
+        from django.core import mail
+
+        self.teacher.is_advisor = True
+        self.teacher.save(update_fields=["is_advisor"])
+        self.client.force_authenticate(user=self.student)
+
+        # Confirmation mail is queued on `transaction.on_commit`, which a
+        # TestCase's wrapping transaction never reaches on its own.
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                reverse("messaging-advisor-ask"), {"body": "How do I enroll?"}
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.student.email])
+        self.assertIn("received your cool nerdz question", mail.outbox[0].subject.lower())
+        self.assertIn("within 24 hours", mail.outbox[0].body)
+        self.assertIn("Open your portal:", mail.outbox[0].body)
+
     def test_asking_again_reuses_the_same_advisor_conversation(self):
         self.teacher.is_advisor = True
         self.teacher.save(update_fields=["is_advisor"])

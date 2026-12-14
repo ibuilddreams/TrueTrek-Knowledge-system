@@ -37,6 +37,16 @@ class ParseLevelLabelTests(SimpleTestCase):
             "Level 4: Scaling & Legacy",
         )
 
+    def test_reads_the_tier_spelling_too(self):
+        # Coaching's sheet (and the rest of the catalog after reband) uses
+        # "Tier"; older rows may still say "Level" — both are the same band.
+        self.assertEqual(
+            parse_level_label(
+                "x · Tier 1: Foundations · Format: Online"
+            ),
+            "Tier 1: Foundations",
+        )
+
     def test_a_course_without_a_level_gets_nothing(self):
         self.assertEqual(parse_level_label("A course with no level segment."), "")
         self.assertEqual(parse_level_label(""), "")

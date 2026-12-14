@@ -1,5 +1,7 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import models
+from django.core.mail import send_mail
+from django.db import models, transaction
 from django.utils import timezone
 
 from courses.models import CourseInstructor
@@ -163,6 +165,43 @@ def start_advisor_conversation(student, advisor=None):
 
     return get_or_create_conversation(
         student, advisor, conversation_type=Conversation.ConversationType.ADVISOR
+    )
+
+
+def notify_student_of_advisor_question(student, _question):
+    """Confirmation mail after FAQ / portal "Contact Administrator" succeeds.
+
+    Same receipt shape as `_confirm_submission_to_student` / advisor onboarding:
+    subject, opening, portal link — nothing else. Copy matches the FAQ success
+    modal so inbox and screen say the same thing. Sent on commit the way those
+    receipts are mailed; `fail_silently` keeps a broken mailer from failing the
+    ask itself. The question text stays on the portal thread only — receipt
+    mails elsewhere do not echo the submitted body either.
+    """
+    email = (getattr(student, "email", "") or "").strip()
+    if not email:
+        return
+
+    subject = "We've received your Cool Nerdz question"
+    opening = (
+        "Thank you for your question, we have received it and someone will "
+        "get back to you within 24 hours. You'll find the reply in your "
+        "Cool Nerdz Portal."
+    )
+    body = "\n\n".join(
+        [
+            opening,
+            f"Open your portal: {settings.FRONTEND_URL}/studentportal",
+        ]
+    )
+    transaction.on_commit(
+        lambda: send_mail(
+            subject=subject,
+            message=body,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+            fail_silently=True,
+        )
     )
 
 

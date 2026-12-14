@@ -60,8 +60,12 @@ const LESSON_ROWS = [
 // order Tailwind emits them, not the order they are written — appending
 // `bg-cn-accent` to a string that already says `bg-white` silently loses, and
 // the cobalt tile renders white with white text on it.
+// `p-6` / `gap-3` rather than the roomier `p-10` / `gap-4`: the three narrow
+// tiles in the second row share one grid height (`items-stretch` default),
+// so every bit of padding multiplies across Daily drill / Course types /
+// Rewards. Home's other cards already sit at `p-6`.
 const TILE_BASE =
-  "relative flex flex-col gap-4 overflow-hidden rounded-cn-lg border p-10 shadow-cn-1 transition-shadow duration-200 ease-cn-out hover:shadow-cn-2";
+  "relative flex flex-col gap-3 overflow-hidden rounded-cn-lg border p-6 shadow-cn-1 transition-shadow duration-200 ease-cn-out hover:shadow-cn-2";
 
 function tileClass(variant = "paper") {
   return variant === "cobalt"
@@ -244,7 +248,7 @@ function RewardsTile({ className = "", style }) {
         <span className="text-cn-xs text-cn-muted">Reward points</span>
         <CountUp
           value={points}
-          className="text-[clamp(2.5rem,3vw+1rem,3.5rem)] leading-none font-extrabold tracking-[-0.04em] tabular-nums text-cn-ink"
+          className="text-cn-3xl leading-none font-extrabold tracking-[-0.04em] tabular-nums text-cn-ink"
         />
         <Bar percent={percent} className="h-1.5" />
         <span className="text-cn-xs text-cn-muted">
@@ -327,7 +331,7 @@ function ExampleVideo({ video, heading, code, title }) {
         playsInline
         preload="none"
         aria-label={`${heading} — ${code}, ${title}`}
-        className="aspect-video w-full rounded-cn-sm bg-cn-ink object-cover"
+        className="aspect-video max-h-40 w-full rounded-cn-sm bg-cn-ink object-cover"
       />
       <figcaption className="grid min-w-0 gap-0.5">
         <b className="text-cn-sm text-cn-ink">{heading}</b>
@@ -558,7 +562,9 @@ export default function PortalBento() {
         </div>
       </article>
 
-      {/* The daily drill — the one tile that is not an illustration. */}
+      {/* The daily drill — the one tile that is not an illustration.
+          No `self-start`: these three share one row height so the bottoms
+          line up (`mt-auto` on each tile's panel), same as before. */}
       <DailyDrillTile className={`${tileClass()} lg:col-span-2`} />
 
       {/* Course types, each with an example of what it opens with. */}
