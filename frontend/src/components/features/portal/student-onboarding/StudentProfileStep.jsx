@@ -14,7 +14,7 @@ import {
   MIN_ABOUT_LENGTH,
   stateOptions,
 } from "@/constants/studentOnboarding";
-import PhoneNumberField from "./PhoneNumberField";
+import PhoneNumberField from "@/components/ui/PhoneNumberField";
 
 /**
  * Step 1 — who the applicant is.

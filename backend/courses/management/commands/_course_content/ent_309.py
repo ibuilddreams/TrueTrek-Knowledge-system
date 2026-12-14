@@ -1,4 +1,4 @@
-"""ENT-309: Customer Success. Entrepreneur Pathway, Level 3.
+"""ENT-309: Customer Success. Entrepreneur Pathway, Tier 3.
 Refund policies, managing negative feedback, customer retention.
 
 Founder audience, as ENT-101. Boundary: ENT-208 supplies the arithmetic

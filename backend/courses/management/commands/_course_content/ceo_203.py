@@ -1,6 +1,6 @@
 """CEO-203: Financial Literacy, Wealth Preservation & Tax Management.
 
-Level 2: Business Operations, Branding & Compliance. Written against the
+Tier 2: Business Operations, Branding & Compliance. Written against the
 course's focus (managing 1099 independent contractor income and long-term
 financial health) and its core competencies: basic tax forecasting, 1099 versus
 W-2 earnings, setting up business accounts, liquid reserve management, and

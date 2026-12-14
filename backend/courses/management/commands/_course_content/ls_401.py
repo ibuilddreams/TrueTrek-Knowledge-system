@@ -1,6 +1,6 @@
 """LS-401: The Psychology of Life After Sports.
 
-Level 4: The Executive Transition & Legacy. Written against the course's focus
+Tier 4: The Executive Transition & Legacy. Written against the course's focus
 (the emotional and psychological shift when the playing days end) and its core
 competencies: grieving the end of a sports career, finding a new "why",
 avoiding post-retirement depression, and reframing competitiveness.

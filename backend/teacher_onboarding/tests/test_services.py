@@ -150,11 +150,13 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
     def test_empty_application_lists_every_requirement(self):
         missing = missing_requirements(self.onboarding)
-        # Eleven with `EMAIL_VERIFICATION_REQUIRED` on, which is the default:
-        # the ten pieces of the application plus the confirmed address the
-        # decision on them is sent to. Ten where a deployment turns the gate
-        # off, which has its own test below.
-        self.assertEqual(len(missing), 11)
+        # Twelve with `EMAIL_VERIFICATION_REQUIRED` on, which is the default:
+        # the eleven pieces of the application plus the confirmed address the
+        # decision on them is sent to. Eleven where a deployment turns the
+        # gate off, which has its own test below. The eleventh is the country,
+        # added Dec 2026 beside the optional state.
+        self.assertEqual(len(missing), 12)
+        self.assertIn("Say which country you are in.", missing)
 
     def test_only_the_evidence_remains_once_the_text_is_filled_in(self):
         fill_profile(self.onboarding)

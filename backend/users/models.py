@@ -58,6 +58,14 @@ class CustomUser(AbstractUser):
         default=AccountStatus.ACTIVE,
     )
     is_verified = models.BooleanField(default=False)
+    #: Bumped every time a confirmation link is mailed, and hashed into the
+    #: link (`users.verification`), so sending a new one retires every link
+    #: sent before it. Without a counter the token hashes only the pk, the
+    #: address and its own timestamp, which all survive a resend — so an
+    #: older link went on working beside the newest, and somebody who asked
+    #: for a replacement because they suspected the first had gone astray
+    #: was left with both of them live.
+    verification_token_version = models.PositiveIntegerField(default=0)
     is_advisor = models.BooleanField(default=False)
     last_login_ip = models.GenericIPAddressField(null=True, blank=True)
 

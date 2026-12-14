@@ -63,6 +63,8 @@ function toForm(application) {
   return {
     headline: application.headline || "",
     bio: application.bio || "",
+    country: application.country || "",
+    state: application.state || "",
     highest_qualification: application.highest_qualification || "",
     years_of_experience:
       application.years_of_experience === null || application.years_of_experience === undefined
@@ -198,6 +200,9 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
       if (form.bio.trim().length < MIN_BIO_LENGTH) {
         nextErrors.bio = `Write at least ${MIN_BIO_LENGTH} characters.`;
       }
+      if (!form.country.trim()) {
+        nextErrors.country = "Say which country you are in.";
+      }
       if (!form.highest_qualification) {
         nextErrors.highest_qualification = "Choose your highest qualification.";
       }
@@ -267,6 +272,8 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
         step: nextStepKey,
         headline: form.headline.trim(),
         bio: form.bio.trim(),
+        country: form.country.trim(),
+        state: form.state.trim(),
         highest_qualification: form.highest_qualification,
         years_of_experience: Number(form.years_of_experience),
         linkedin_url: form.linkedin_url.trim(),

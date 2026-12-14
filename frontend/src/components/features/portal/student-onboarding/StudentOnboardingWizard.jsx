@@ -475,7 +475,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
         disabled={isBusy}
         eyebrow="STUDENT APPLICATION"
         title="Apply to Cool Nerdz."
-        intro="Seven short steps. A real person reads every application and checks what you send before your courses open."
+        intro="Seven short steps. Your courses open once your application has been reviewed and approved."
         outro="An admin reads what you sent — your school, your ID, your video and your commitment. We'll email you the decision, and your courses open the moment you're approved."
         icon={GraduationCap}
       />

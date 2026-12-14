@@ -1,6 +1,6 @@
 """LS-403: Philanthropy & Community Impact.
 
-Level 4: The Executive Transition & Legacy. Written against the course's focus
+Tier 4: The Executive Transition & Legacy. Written against the course's focus
 (structuring giving and community foundation work for sustainable impact) and
 its core competencies: setting up a 501(c)(3) or donor-advised fund, aligning
 philanthropy with personal values, strategic giving, and board management.
@@ -861,7 +861,7 @@ Use the time, decide what matters, be useful to people who cannot do anything
 for you, and keep your own position intact so you are still able to help in
 twenty years.
 
-That is the whole Level 4, and it is the whole argument of the pathway.
+That is the whole Tier 4, and it is the whole argument of the pathway.
 """,
             },
             {

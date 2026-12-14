@@ -5,7 +5,7 @@ a slot double-booked by two students at once, a room that opens for somebody
 who is not a party to the meeting, and a decline with no reason attached.
 """
 
-from datetime import datetime, time, timedelta
+from datetime import time, timedelta, timezone as dt_timezone
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -14,6 +14,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from common.dates import combine_in_display_tz, to_display
 from notifications.models import Notification
 
 from .. import meetings as svc
@@ -45,16 +46,22 @@ def make_user(username, role, **extra):
 
 
 def next_weekday_at(weekday, hour, *, weeks_ahead=1):
-    """An aware datetime on the next occurrence of `weekday` at `hour`:00.
+    """An aware datetime on the next occurrence of `weekday` at `hour`:00,
+    **on the programme's clock**.
 
     Always at least a week out, so it can never collide with
     `MIN_LEAD_MINUTES` or with today's clock.
+
+    Built with `combine_in_display_tz` rather than against the server's
+    timezone, because that is what an availability window means: the advisor
+    typed a wall-clock hour and it is read on US Eastern, not on UTC. A
+    helper that disagreed would make these tests pass against the bug rather
+    than against the promise.
     """
-    tz = timezone.get_current_timezone()
-    today = timezone.localtime(timezone.now(), tz).date()
+    today = to_display(timezone.now()).date()
     ahead = (weekday - today.weekday()) % 7
     day = today + timedelta(days=ahead + 7 * weeks_ahead)
-    return timezone.make_aware(datetime.combine(day, time(hour, 0)), tz)
+    return combine_in_display_tz(day, time(hour, 0))
 
 
 class AdvisorTestCase(TestCase):
@@ -114,14 +121,48 @@ class AvailabilityTests(AdvisorTestCase):
     def test_slots_are_cut_from_the_window(self):
         monday = next_weekday_at(0, 9)
         slots = svc.available_slots(self.advisor, days=14)
-        on_that_monday = [s for s in slots if timezone.localtime(s).date() == monday.date()]
+        on_that_monday = [
+            s for s in slots if to_display(s).date() == to_display(monday).date()
+        ]
         self.assertEqual(len(on_that_monday), 4)  # 09:00, 09:30, 10:00, 10:30
-        self.assertEqual(timezone.localtime(on_that_monday[0]).hour, 9)
+        self.assertEqual(to_display(on_that_monday[0]).hour, 9)
+
+    def test_a_window_is_read_on_the_programmes_clock_not_the_servers(self):
+        """The 9 AM an advisor types is the 9 AM ET a student is offered.
+
+        `settings.TIME_ZONE` is UTC while every time this product shows is
+        Eastern, so reading these naive windows against the *server's* clock
+        handed students a 9:00 window as a 4:00 AM ET slot — five hours early,
+        every window, all year, with nothing on either screen saying so. This
+        is that bug pinned from both ends: the hour a student reads, and the
+        instant the row actually holds.
+        """
+        monday = next_weekday_at(0, 9)
+        slots = svc.available_slots(self.advisor, days=14)
+        first = next(
+            s for s in slots if to_display(s).date() == to_display(monday).date()
+        )
+
+        # What the student's screen prints, which is the whole point.
+        self.assertEqual(to_display(first).hour, 9)
+        self.assertEqual(to_display(first).minute, 0)
+        # And the stored instant is the one that wall-clock hour really means.
+        self.assertEqual(first, monday)
+        # Written out in full for the day this was found: 9 AM ET in December
+        # is 14:00 UTC, not 09:00.
+        self.assertNotEqual(first.astimezone(dt_timezone.utc).hour, 9)
 
     def test_no_slots_on_a_day_with_no_window(self):
-        tuesday = next_weekday_at(1, 9).date()
+        tuesday = to_display(next_weekday_at(1, 9)).date()
         slots = svc.available_slots(self.advisor, days=14)
-        self.assertFalse([s for s in slots if timezone.localtime(s).date() == tuesday])
+        self.assertFalse([s for s in slots if to_display(s).date() == tuesday])
+
+    def test_the_clock_is_named_for_the_screens_that_print_these_times(self):
+        """Both the advisor's editor and the student's picker print a zone
+        label, and both take it from here rather than hard-coding one."""
+        zone = svc.availability_timezone()
+        self.assertEqual(zone["name"], "America/New_York")
+        self.assertEqual(zone["label"], "ET")
 
     def test_inactive_window_offers_nothing(self):
         AdvisorAvailability.objects.update(is_active=False)
@@ -135,7 +176,9 @@ class AvailabilityTests(AdvisorTestCase):
         """A slot an hour away is not bookable; the same slot a week later is."""
         soon = timezone.now() + timedelta(minutes=svc.MIN_LEAD_MINUTES // 2)
         AdvisorAvailability.objects.all().delete()
-        local = timezone.localtime(soon)
+        # On the programme's clock, because that is the clock the window the
+        # test is about to write will be read on.
+        local = to_display(soon)
         AdvisorAvailability.objects.create(
             advisor=self.advisor,
             weekday=local.weekday(),
@@ -598,3 +641,63 @@ class ChosenAdvisorThreadTests(AdvisorTestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 404)
+
+
+# ---------------------------------------------------------------------------
+# The seeded calendar, and the clock it is written on
+# ---------------------------------------------------------------------------
+
+
+class SeededCalendarTests(AdvisorTestCase):
+    """The default week an advisor arrives with.
+
+    These are the rows `courses.management.commands._advisor_roster` opens for
+    every seeded council member, and they are the one set of windows nobody
+    typed — so the clock they are written on is a decision in code rather than
+    something a person can be asked about.
+    """
+
+    def setUp(self):
+        super().setUp()
+        AdvisorAvailability.objects.all().delete()
+
+    def test_the_default_week_is_nine_to_five_on_the_programmes_clock(self):
+        """The hours a student is offered, not the hours in the column.
+
+        The defaults used to be written 14:00-22:00 *because* windows were
+        read as UTC — compensation for the bug, not a working day anybody
+        meant. Now that a window means what it says on the programme's clock,
+        a seeded advisor's first slot has to read as 9 AM ET.
+        """
+        from ..availability_defaults import ensure_default_availability
+
+        self.assertEqual(ensure_default_availability(self.advisor), 5)
+
+        monday = next_weekday_at(0, 9)
+        slots = svc.available_slots(self.advisor, days=14)
+        on_that_monday = [
+            s for s in slots if to_display(s).date() == to_display(monday).date()
+        ]
+        self.assertTrue(on_that_monday)
+        self.assertEqual(to_display(on_that_monday[0]).hour, 9)
+        # 09:00 through 16:30 inclusive, in half hours: a 9-to-5 day.
+        self.assertEqual(len(on_that_monday), 16)
+        self.assertEqual(to_display(on_that_monday[-1]).hour, 16)
+
+    def test_opening_a_calendar_twice_changes_nothing(self):
+        from ..availability_defaults import ensure_default_availability
+
+        ensure_default_availability(self.advisor)
+        self.assertEqual(ensure_default_availability(self.advisor), 0)
+        self.assertEqual(AdvisorAvailability.objects.filter(advisor=self.advisor).count(), 5)
+
+    def test_weekends_stay_closed(self):
+        from ..availability_defaults import ensure_default_availability
+
+        ensure_default_availability(self.advisor)
+        weekdays = set(
+            AdvisorAvailability.objects.filter(advisor=self.advisor).values_list(
+                "weekday", flat=True
+            )
+        )
+        self.assertEqual(weekdays, {0, 1, 2, 3, 4})

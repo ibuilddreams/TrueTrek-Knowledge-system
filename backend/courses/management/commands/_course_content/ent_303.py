@@ -1,4 +1,4 @@
-"""ENT-303: Contract Anatomy. Entrepreneur Pathway, Level 3.
+"""ENT-303: Contract Anatomy. Entrepreneur Pathway, Tier 3.
 Drafting and reviewing basic business agreements: confidentiality agreements,
 contractor agreements, terms of service.
 
@@ -7,7 +7,7 @@ and ENT-302: contract law differs by country, what is enforceable differs, and
 consumer contracts are separately and heavily regulated. The course teaches
 what the clauses do and what to look for, and routes every actual document to a
 qualified professional in the relevant jurisdiction. It is the course most
-cross-referenced by the rest of Level 3, because almost every other operational
+cross-referenced by the rest of Tier 3, because almost every other operational
 decision ends in a document somebody has to sign.
 """
 

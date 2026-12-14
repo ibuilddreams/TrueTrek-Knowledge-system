@@ -1,6 +1,6 @@
 """MT-103: Mastering the Inner Critic.
 
-Level 1: Psychological Foundations (Awareness & Identity). Written against the
+Tier 1: Psychological Foundations (Awareness & Identity). Written against the
 course's focus (taking control of internal dialogue) and its core competencies:
 identifying negative self-talk loops, distinguishing productive self-correction
 from destructive self-punishment, and developing personalised anchor phrases to

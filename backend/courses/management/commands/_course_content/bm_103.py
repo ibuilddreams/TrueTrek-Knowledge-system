@@ -1,6 +1,6 @@
 """BM-103: Privacy, Security & Digital Boundaries.
 
-Level 1: Digital Architecture. Written against the course's focus (protecting
+Tier 1: Digital Architecture. Written against the course's focus (protecting
 the athlete's peace of mind and physical safety) and its core competencies:
 managing direct messages, recognising digital extortion and scams, establishing
 private versus public accounts, and dealing with online harassment or fan

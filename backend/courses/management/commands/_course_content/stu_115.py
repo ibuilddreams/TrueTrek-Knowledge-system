@@ -1,4 +1,4 @@
-"""STU-115: Accountability Pathways. Cool Nerds Pathway, Level 1.
+"""STU-115: Accountability Pathways. Cool Nerds Pathway, Tier 1.
 Student-facing.
 
 STU-102's Module 3 covers the basic move — owning a mistake in the two

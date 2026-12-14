@@ -1,4 +1,4 @@
-"""STU-404: Buying a Home. Cool Nerds Pathway, Level 4.
+"""STU-404: Buying a Home. Cool Nerds Pathway, Tier 4.
 Student-facing. Credit records, mortgages, deposit planning.
 
 Same financial-education disclaimer as STU-401/402/403 and it must survive any

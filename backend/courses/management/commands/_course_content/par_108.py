@@ -1,6 +1,6 @@
 """PAR-108: Managing Failure.
 
-Level 1: The Foundation. Written against the course's focus (helping a child
+Tier 1: The Foundation. Written against the course's focus (helping a child
 process setbacks constructively) and its core competencies: reframing losses,
 separating self-worth from performance, and building psychological resilience.
 

@@ -1,6 +1,6 @@
 """STU-101: Managing Your Time.
 
-Level 1: Personal Mastery & Resilience, and the opening course of The Cool
+Tier 1: Personal Mastery & Resilience, and the opening course of The Cool
 Nerds Pathway. Written against the course's focus (optimising daily schedules
 for peak academic and personal performance) and its core competencies:
 calendar management, deep work blocks, and combating procrastination.

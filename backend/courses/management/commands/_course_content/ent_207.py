@@ -1,4 +1,4 @@
-"""ENT-207: Pricing Strategies. Entrepreneur Pathway, Level 2.
+"""ENT-207: Pricing Strategies. Entrepreneur Pathway, Tier 2.
 Value-based pricing, cost-plus pricing, psychological pricing.
 
 Founder audience, as ENT-101. Boundary: ENT-110 chooses the model — who pays,

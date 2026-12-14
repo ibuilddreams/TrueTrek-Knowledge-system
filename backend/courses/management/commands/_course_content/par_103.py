@@ -1,6 +1,6 @@
 """PAR-103: Managing Your Expectations.
 
-Level 1: The Foundation. Written against the course's focus (realistic, healthy
+Tier 1: The Foundation. Written against the course's focus (realistic, healthy
 goals for a child's athletic career) and its core competencies: understanding
 the statistical reality of college and professional sport, redefining success,
 and celebrating development over outcomes.

@@ -1,6 +1,6 @@
 """LS-103: Applied Critical Thinking for Athletes.
 
-Level 1: Core Fundamentals. Written against the course's focus (making
+Tier 1: Core Fundamentals. Written against the course's focus (making
 high-stakes, rapid decisions with long-term consequences in mind) and its core
 competencies: second-order consequence mapping, avoiding cognitive biases,
 evaluating sources of advice, and problem-solving under pressure.
@@ -883,7 +883,7 @@ Three habits carry this course:
 3. **Write down the reason**, and review it later.
 
 They cost minutes, they work for the rest of your life, and they are the
-foundation of every Level 2 and Level 3 course in this pathway.
+foundation of every Tier 2 and Tier 3 course in this pathway.
 """,
             },
         ],

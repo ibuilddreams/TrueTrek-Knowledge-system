@@ -80,6 +80,8 @@ class AdvisorJourneyTests(TempMediaMixin, TestCase):
                 "bio": BIO,
                 "current_role": "Partner",
                 "current_organization": "Hill & Reyes LLP",
+                "country": "United States",
+                "state": "GA",
                 "highest_qualification": "",
                 "years_of_experience": 12,
                 "linkedin_url": "https://linkedin.com/in/samrivers",

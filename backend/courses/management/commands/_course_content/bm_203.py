@@ -1,6 +1,6 @@
 """BM-203: Basic Media Production (Phone to Feed).
 
-Level 2: Content Strategy & Community. Written against the course's focus
+Tier 2: Content Strategy & Community. Written against the course's focus
 (creating high-quality assets without a production budget) and its core
 competencies: lighting basics, audio clarity, free mobile editing software, and
 safe zones for vertical video.

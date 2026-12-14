@@ -1,6 +1,6 @@
 """MT-203: Reframing Failure & The "Next Play" Mentality.
 
-Level 2: The Tactical Arsenal (Performance Under Fire). Written against the
+Tier 2: The Tactical Arsenal (Performance Under Fire). Written against the
 course's focus (drastically reducing the time it takes to recover from an
 in-game mistake) and its core competencies: the physical "flush it" trigger,
 separating the action from the identity, and analysing film without emotional

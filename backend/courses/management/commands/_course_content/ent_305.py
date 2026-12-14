@@ -1,4 +1,4 @@
-"""ENT-305: Navigating Business Taxes. Entrepreneur Pathway, Level 3.
+"""ENT-305: Navigating Business Taxes. Entrepreneur Pathway, Tier 3.
 Eligible deductions, estimated and periodic payments, preparing for filing.
 
 Founder audience, as ENT-101. The adult counterpart to STU-402 and subject to

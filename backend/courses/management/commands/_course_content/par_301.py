@@ -1,6 +1,6 @@
 """PAR-301: Name, Image and Likeness (NIL) 101.
 
-Level 3: Business & Leverage, and the opening course of that level. Written
+Tier 3: Business & Leverage, and the opening course of that tier. Written
 against the course's focus (the basics of NIL legislation, compliance and
 amateurism) and its core competencies: state high-school bylaws, NCAA
 regulations, and basic tax implications.
@@ -106,7 +106,7 @@ amount:
 - A single prohibited category can end a season.
 
 A $200 arrangement entered into carelessly can cost a season. That asymmetry
-is the reason for this entire level.
+is the reason for this entire tier.
 """,
             },
             {
@@ -251,7 +251,7 @@ applies.
 
 ## Exploitation
 
-The category the whole of Level 3 exists for. A young athlete with some
+The category the whole of Tier 3 exists for. A young athlete with some
 visibility attracts:
 
 - People offering representation for a fee.
@@ -880,7 +880,7 @@ most people never get.
             },
             {
                 "title": "Scale, Proportion and What Comes Next",
-                "description": "Keeping this in perspective, and where the level goes.",
+                "description": "Keeping this in perspective, and where the tier goes.",
                 "type": "TEXT",
                 "minutes": 11,
                 "body": """## The realistic picture
@@ -936,7 +936,7 @@ The order of priority, which families under pressure invert:
 A deal that risks any of the first four is not worth the fifth, whatever the
 figure.
 
-## Where this level goes
+## Where this tier goes
 
 - **PAR-302** — the agreements themselves: terms, review, and protecting a
   minor from predatory contracts.

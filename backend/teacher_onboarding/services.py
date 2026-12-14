@@ -162,6 +162,12 @@ def missing_requirements(onboarding):
         missing.append("Add a professional headline.")
     if len(onboarding.bio.strip()) < MIN_BIO_LENGTH:
         missing.append(f"Write a bio of at least {MIN_BIO_LENGTH} characters.")
+    if not onboarding.country.strip():
+        # Asked of all three applications, and required on all three for the
+        # same reason: it is what a reviewer reads a queue by, and what the
+        # team needs before they ring anybody. The state beside it narrows the
+        # answer and is deliberately optional.
+        missing.append("Say which country you are in.")
     if not onboarding.highest_qualification:
         missing.append("Choose your highest qualification.")
     if onboarding.years_of_experience is None:
@@ -400,6 +406,11 @@ def apply_to_profiles(onboarding):
         profile_updates["bio"] = onboarding.bio
     if not user_profile.website and onboarding.portfolio_url:
         profile_updates["website"] = onboarding.portfolio_url
+    # `UserProfile` keeps a country and no state, so only the country travels
+    # — the same half of the answer `student_onboarding.apply_to_profiles`
+    # copies across, and under the same still-empty rule.
+    if not user_profile.country and onboarding.country:
+        profile_updates["country"] = onboarding.country
     if profile_updates:
         for field, value in profile_updates.items():
             setattr(user_profile, field, value)

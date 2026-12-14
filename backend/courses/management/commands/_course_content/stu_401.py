@@ -1,4 +1,4 @@
-"""STU-401: Managing Your Money. Cool Nerds Pathway, Level 4.
+"""STU-401: Managing Your Money. Cool Nerds Pathway, Tier 4.
 Student-facing. Zero-based budgeting, avoiding consumer debt, basic banking.
 
 Carries the same financial-education disclaimer as LS-201/202/203 and the PAR

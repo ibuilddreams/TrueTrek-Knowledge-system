@@ -1,4 +1,4 @@
-"""STU-402: Understanding Taxes. Cool Nerds Pathway, Level 4.
+"""STU-402: Understanding Taxes. Cool Nerds Pathway, Tier 4.
 Student-facing. Employee versus self-employed income, filing a return,
 deductions.
 

@@ -1,4 +1,4 @@
-"""ENT-203: Social Media for Business. Entrepreneur Pathway, Level 2.
+"""ENT-203: Social Media for Business. Entrepreneur Pathway, Tier 2.
 Platform selection, content calendars, organic versus paid reach.
 
 Founder audience, as ENT-101. Boundary: STU-302 is the same subject for a

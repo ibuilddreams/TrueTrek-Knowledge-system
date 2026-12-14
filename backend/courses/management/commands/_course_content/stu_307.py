@@ -1,8 +1,8 @@
-"""STU-307: Leveraging Loyalty and Honor. Cool Nerds Pathway, Level 3.
+"""STU-307: Leveraging Loyalty and Honor. Cool Nerds Pathway, Tier 3.
 Student-facing. Keeping your word, defending your values, honouring
 commitments, building lifelong trust.
 
-The closing course of Level 3 and the one most likely to go wrong if written
+The closing course of Tier 3 and the one most likely to go wrong if written
 carelessly: "loyalty" and "honour" are the exact words used to pressure young
 people into covering for someone, staying silent about harm, or treating a
 group's rules as above the law. So the course is built around the distinction
@@ -751,12 +751,12 @@ Choose accordingly, and be that influence for somebody else.
             },
             {
                 "title": "Pulling It Together",
-                "description": "Level 3, and what to carry out of it.",
+                "description": "Tier 3, and what to carry out of it.",
                 "type": "TEXT",
                 "minutes": 9,
-                "body": """## The level, in one piece
+                "body": """## The tier, in one piece
 
-Level 3 has been one argument from four directions:
+Tier 3 has been one argument from four directions:
 
 - **STU-301:** your reputation is what people say when you are not there.
 - **STU-302:** the public record of it should be true, current and
@@ -767,7 +767,7 @@ Level 3 has been one argument from four directions:
 - **STU-305:** a plan gives it somewhere to go.
 - **This course:** all of it rests on whether your word means anything.
 
-Everything in Level 3 fails without the last one. An impressive plan, a
+Everything in Tier 3 fails without the last one. An impressive plan, a
 good profile and a leadership role, held by somebody whose commitments do
 not hold, produces nothing durable.
 
@@ -849,7 +849,7 @@ pathway.
         },
         "quiz": {
             "title": "Module 3 — Knowledge Check: Over a Lifetime",
-            "description": "Four questions on character, return and the whole level.",
+            "description": "Four questions on character, return and the whole tier.",
             "passing_score": 70,
             "minutes": 10,
             "questions": [
@@ -884,7 +884,7 @@ pathway.
                     "answer": 2,
                 },
                 {
-                    "text": "What does everything else in Level 3 rest on?",
+                    "text": "What does everything else in Tier 3 rest on?",
                     "choices": [
                         "Having a clear plan",
                         "The people around you",

@@ -1,4 +1,4 @@
-"""STU-201: Foundational Life Skills. Cool Nerds Pathway, Level 2.
+"""STU-201: Foundational Life Skills. Cool Nerds Pathway, Tier 2.
 Student-facing. Household basics, basic auto care, and navigating healthcare.
 
 Practical rather than attitudinal. Healthcare specifics differ by country;

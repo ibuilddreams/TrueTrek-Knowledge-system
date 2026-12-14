@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.storage import default_storage
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -415,6 +416,51 @@ class SeedDataCommandTests(TestCase):
             for pathway_course in pathway.pathway_courses.select_related("tier"):
                 self.assertEqual(pathway_course.tier.pathway_id, pathway.pk)
 
+    def test_every_band_is_spelled_as_a_tier(self):
+        """One word for one concept, across all nine pathways.
+
+        The client's earlier sheets called a band a Level and the master
+        curriculum calls it a Tier; the catalog now says Tier everywhere, so a
+        reader moving between two pathway outlines is not told the same thing
+        two ways. (The Cool Nerds academy block keeps "Level N: Cool Nerds …",
+        which is a grade band rather than a band of a pathway, and sits in no
+        pathway at all.)
+        """
+        seed_offline()
+
+        names = PathwayTier.objects.values_list("name", flat=True)
+        self.assertTrue(names)
+        for name in names:
+            self.assertRegex(name, r"^Tier \d+: ", name)
+
+    def test_reseeding_renames_a_band_the_sheet_respelled(self):
+        """`_adopt_respelled_band`: an environment seeded while the bands were
+        Levels gets them renamed in place, keeping the courses filed under
+        them, rather than a second empty band beside each one."""
+        seed_offline()
+        pathway = Pathway.objects.get(name="The Parent Pathway")
+        band = pathway.pathway_tiers.get(name="Tier 1: The Foundation")
+        filed = list(
+            band.tier_courses.values_list("id", flat=True)
+        )
+        self.assertTrue(filed)
+        band.name = "Level 1: The Foundation"
+        band.save(update_fields=["name"])
+
+        seed_offline()
+
+        band.refresh_from_db()
+        self.assertEqual(band.name, "Tier 1: The Foundation")
+        self.assertEqual(
+            list(band.tier_courses.values_list("id", flat=True)), filed
+        )
+        self.assertEqual(
+            pathway.pathway_tiers.filter(
+                name__in=["Tier 1: The Foundation", "Level 1: The Foundation"]
+            ).count(),
+            1,
+        )
+
     def test_coaching_pathway_matches_the_clients_tier_sheet(self):
         """The client's Coaching & Leadership master curriculum, verbatim.
 
@@ -575,7 +621,11 @@ class SeedDataCommandTests(TestCase):
         progress = CourseProgress.objects.create(student=student, course=course, completion_percentage=42)
         custom = Pathway.objects.create(name="My custom bundle", is_custom=True, created_by=student)
         link = PathwayCourse.objects.create(pathway=custom, course=course)
-        old = Pathway.objects.create(name="Obsolete catalog pathway")
+        old = Pathway.objects.create(name=seed.RETIRED_PATHWAY_NAMES[0])
+        # A pathway an admin built in the portal is `is_custom=False` too — only
+        # a student's own bundle sets that flag — so it used to be deleted on
+        # every run by the "anything not in PATHWAY_DEFS" rule.
+        hand_made = Pathway.objects.create(name="Our own winter bundle")
         lesson_ids = list(Lesson.objects.filter(module__course=course).values_list("id", flat=True))
 
         seed_offline()
@@ -589,7 +639,11 @@ class SeedDataCommandTests(TestCase):
         self.assertEqual(progress.completion_percentage, 42)
         self.assertTrue(PathwayCourse.objects.filter(pk=link.pk, pathway=custom).exists())
         self.assertFalse(Pathway.objects.filter(pk=old.pk).exists())
-        self.assertEqual(Pathway.objects.filter(is_custom=False).count(), len(seed.PATHWAY_DEFS))
+        self.assertTrue(Pathway.objects.filter(pk=hand_made.pk).exists())
+        self.assertEqual(
+            Pathway.objects.filter(is_custom=False).exclude(pk=hand_made.pk).count(),
+            len(seed.PATHWAY_DEFS),
+        )
 
     def test_reseeding_keeps_pathway_ids_purchases_and_onboarding_progress(self):
         """The seeded pathways are upserted in place, not rebuilt.
@@ -605,6 +659,7 @@ class SeedDataCommandTests(TestCase):
         seed_offline()
 
         before = dict(Pathway.objects.filter(is_custom=False).values_list("name", "id"))
+        seeded_names = [pathway_def["name"] for pathway_def in seed.PATHWAY_DEFS]
         student = User.objects.filter(role=User.Roles.STUDENT).first()
         pathway = Pathway.objects.filter(is_custom=False).order_by("id").first()
         purchase = PathwayEnrollment.objects.create(
@@ -619,12 +674,19 @@ class SeedDataCommandTests(TestCase):
         answer = QuestionnaireAnswer.objects.create(
             user=student, question=question, option=question.options.first()
         )
-        stale = Pathway.objects.create(name="Pathway the client dropped")
+        retired = Pathway.objects.create(name=seed.RETIRED_PATHWAY_NAMES[-1])
 
         seed_offline()
 
         # Same rows, same ids.
-        self.assertEqual(dict(Pathway.objects.filter(is_custom=False).values_list("name", "id")), before)
+        self.assertEqual(
+            dict(
+                Pathway.objects.filter(
+                    is_custom=False, name__in=seeded_names
+                ).values_list("name", "id")
+            ),
+            before,
+        )
         # The purchase, the wizard state and the answers all still resolve.
         self.assertTrue(PathwayEnrollment.objects.filter(pk=purchase.pk).exists())
         progress.refresh_from_db()
@@ -635,8 +697,9 @@ class SeedDataCommandTests(TestCase):
         )
         answer.refresh_from_db()
         self.assertEqual(answer.option_id, question.options.first().id)
-        # A pathway that has fallen out of PATHWAY_DEFS still disappears.
-        self.assertFalse(Pathway.objects.filter(pk=stale.pk).exists())
+        # A pathway the client retired still disappears — by name, from
+        # `_retired_pathways`, never as "anything we do not recognise".
+        self.assertFalse(Pathway.objects.filter(pk=retired.pk).exists())
 
     def test_reseeding_keeps_a_course_an_admin_attached_to_a_seeded_pathway(self):
         seed_offline()
@@ -1848,3 +1911,131 @@ class SeedDataWargamerTests(TestCase):
 
         self.assertEqual(RolePlaySession.objects.count(), len(seed.ROLEPLAY_RUN_DEFS))
         self.assertEqual(RolePlayScenario.objects.count(), len(seed.ROLEPLAY_SCENARIO_DEFS))
+
+
+class ReseedPreservesUploadedMediaTests(TestCase):
+    """A reseed must never take away a video an admin uploaded or linked.
+
+    The command is an upsert, not a rebuild, and the one thing an admin adds
+    through the portal that a seed def has no opinion about is media: a
+    course's introduction, a pathway's, and a module's overview. Each is
+    checked in both of its halves (a pasted link and an uploaded file),
+    because they are separate columns and a guard that reads only one of them
+    protects only half the admins.
+    """
+
+    def _upload(self):
+        return SimpleUploadedFile("intro.mp4", b"not really a video", content_type="video/mp4")
+
+    def test_reseeding_keeps_a_course_intro_video(self):
+        seed_offline()
+        # A course the demo casts (CEO-101 is teacher-led) and one it does
+        # not, since the two reach different code paths.
+        linked = Course.objects.get(code="STU-102")
+        linked.intro_video_url = "https://example.com/my-own-intro"
+        linked.save(update_fields=["intro_video_url"])
+
+        uploaded = Course.objects.get(code="CEO-101")
+        uploaded.intro_video_url = ""
+        uploaded.intro_video_file = self._upload()
+        uploaded.save(update_fields=["intro_video_url", "intro_video_file"])
+
+        seed_offline()
+
+        linked.refresh_from_db()
+        uploaded.refresh_from_db()
+        self.assertEqual(linked.intro_video_url, "https://example.com/my-own-intro")
+        self.assertTrue(uploaded.intro_video_file)
+        self.assertEqual(uploaded.intro_video_url, "")
+
+    def test_reseeding_keeps_a_pathway_intro_video(self):
+        seed_offline()
+        linked = Pathway.objects.get(name="The Coaching Pathway")
+        linked.intro_video_url = "https://example.com/pathway-intro"
+        linked.save(update_fields=["intro_video_url"])
+
+        uploaded = Pathway.objects.get(name="The Parent Pathway")
+        uploaded.intro_video_file = self._upload()
+        uploaded.save(update_fields=["intro_video_file"])
+
+        seed_offline()
+
+        linked.refresh_from_db()
+        uploaded.refresh_from_db()
+        self.assertEqual(linked.intro_video_url, "https://example.com/pathway-intro")
+        self.assertTrue(uploaded.intro_video_file)
+
+    def test_reseeding_keeps_a_module_overview_video(self):
+        seed_offline()
+        module = Module.objects.filter(course__code="LS-101").first()
+        self.assertIsNotNone(module)
+        module.overview_video_url = "https://example.com/module-overview"
+        module.save(update_fields=["overview_video_url"])
+
+        seed_offline()
+
+        module.refresh_from_db()
+        self.assertEqual(module.overview_video_url, "https://example.com/module-overview")
+
+    def test_reseeding_keeps_a_video_an_admin_added_to_an_authored_lesson(self):
+        """`_create_authored_lesson` used to write `video_url=None` into the
+        update defaults, so a video an admin added to a seeded lesson was
+        cleared on every single run."""
+        seed_offline()
+        lesson = Lesson.objects.filter(
+            module__course__code="PAR-101", content_type=Lesson.ContentType.TEXT
+        ).first()
+        self.assertIsNotNone(lesson)
+        lesson.video_url = "https://example.com/our-own-lesson-video"
+        lesson.save(update_fields=["video_url"])
+
+        seed_offline()
+
+        lesson.refresh_from_db()
+        self.assertEqual(lesson.video_url, "https://example.com/our-own-lesson-video")
+        # The prose is still refreshed from the def — only the video is spared.
+        self.assertTrue(lesson.content_data)
+
+    def test_reseeding_keeps_a_pathway_an_admin_renamed(self):
+        """A rename used to make a seeded pathway invisible to its own def:
+        `_reset_catalog` deleted it as stale and `_seed_pathways` built an
+        empty replacement, so the intro video, the artwork and every
+        hand-attached course went with it."""
+        seed_offline()
+        pathway = Pathway.objects.get(name="The Parent Pathway")
+        pathway_id = pathway.pk
+        pathway.name = "Our Parent Programme"
+        pathway.intro_video_url = "https://example.com/parent-intro"
+        pathway.save(update_fields=["name", "intro_video_url"])
+        course_ids = set(pathway.pathway_courses.values_list("course_id", flat=True))
+
+        seed_offline()
+
+        self.assertTrue(Pathway.objects.filter(pk=pathway_id).exists())
+        pathway.refresh_from_db()
+        self.assertEqual(pathway.intro_video_url, "https://example.com/parent-intro")
+        self.assertEqual(
+            set(pathway.pathway_courses.values_list("course_id", flat=True)), course_ids
+        )
+        # Exactly one row, not the original plus a rebuilt twin.
+        self.assertEqual(
+            Pathway.objects.filter(is_custom=False, slug=pathway.slug).count(), 1
+        )
+        # The sheet owns the name, so it is restored rather than duplicated.
+        self.assertEqual(pathway.name, "The Parent Pathway")
+
+    def test_reseeding_keeps_pathway_copy_an_admin_owns(self):
+        """The def says nothing about these, so neither does the reseed."""
+        seed_offline()
+        pathway = Pathway.objects.get(name="The Coaching Pathway")
+        pathway.purpose = "Written by us"
+        pathway.who_is_for = ["Our own audience note"]
+        pathway.duration_weeks = 30
+        pathway.save(update_fields=["purpose", "who_is_for", "duration_weeks"])
+
+        seed_offline()
+
+        pathway.refresh_from_db()
+        self.assertEqual(pathway.purpose, "Written by us")
+        self.assertEqual(pathway.who_is_for, ["Our own audience note"])
+        self.assertEqual(pathway.duration_weeks, 30)

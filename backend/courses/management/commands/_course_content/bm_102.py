@@ -1,6 +1,6 @@
 """BM-102: Brand Identity & Core Values.
 
-Level 1: Digital Architecture. Written against the course's focus (discovering
+Tier 1: Digital Architecture. Written against the course's focus (discovering
 what the athlete represents beyond their sport) and its core competencies:
 defining personal pillars such as family, academics, community service or
 faith, creating a personal mission statement, and ensuring digital content

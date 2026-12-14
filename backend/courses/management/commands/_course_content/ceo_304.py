@@ -1,6 +1,6 @@
 """CEO-304: The Capstone - Post-Athletic Transition & Venture Building.
 
-Level 3: Advanced Executive Operations & Lifetime Legacy, and the final course
+Tier 3: Advanced Executive Operations & Lifetime Legacy, and the final course
 of The Athlete CEO Pathway. Written against the course's focus (leveraging
 athletic equity to build sustainable long-term businesses and community
 organizations) and its core competencies: venture capital and angel investment

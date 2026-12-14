@@ -1,4 +1,4 @@
-"""ENT-308: Building a Remote Team. Entrepreneur Pathway, Level 3.
+"""ENT-308: Building a Remote Team. Entrepreneur Pathway, Tier 3.
 Hiring freelancers and virtual assistants, global sourcing, writing clear
 standard operating procedures.
 

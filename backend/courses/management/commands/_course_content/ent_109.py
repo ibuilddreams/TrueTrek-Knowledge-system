@@ -1,7 +1,7 @@
-"""ENT-109: The Solopreneur Playbook. Entrepreneur Pathway, Level 1.
+"""ENT-109: The Solopreneur Playbook. Entrepreneur Pathway, Tier 1.
 Wearing multiple hats, low-overhead business models.
 
-Founder audience, as ENT-101. This is the one course in Level 1 that treats
+Founder audience, as ENT-101. This is the one course in Tier 1 that treats
 staying deliberately small as a goal rather than a stage — most entrepreneurial
 material assumes growth and hiring, and the client's own sheet asks for the
 solo route explicitly. Boundaries: ENT-104 is time allocation in general, this

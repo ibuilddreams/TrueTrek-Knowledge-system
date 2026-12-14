@@ -1,4 +1,4 @@
-"""ENT-404: Scaling Strategies. Entrepreneur Pathway, Level 4.
+"""ENT-404: Scaling Strategies. Entrepreneur Pathway, Tier 4.
 Franchising, licensing, and new markets: identifying growth opportunities,
 replicating success.
 
@@ -137,7 +137,7 @@ buy.
 
 ## What to do about each
 
-- **Demand-constrained?** The work is in Level 2, not here. Scaling a
+- **Demand-constrained?** The work is in Tier 2, not here. Scaling a
   business nobody is asking for produces empty capacity (ENT-201,
   ENT-205).
 - **Delivery-constrained?** This course applies. Replication is the

@@ -1,6 +1,6 @@
 """LS-104: The Standard of a Professional.
 
-Level 1: Core Fundamentals. Written against the course's focus (what it means
+Tier 1: Core Fundamentals. Written against the course's focus (what it means
 to be a professional in sport and in business) and its core competencies:
 accountability, punctuality, respecting organisational hierarchies, emotional
 control in professional settings, and operating with integrity.

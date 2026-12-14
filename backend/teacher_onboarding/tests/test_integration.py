@@ -102,6 +102,8 @@ class TeacherJourneyTests(TempMediaMixin, APITestCase):
                 "step": TeacherOnboarding.Step.EXPERTISE,
                 "headline": "Secondary mathematics teacher",
                 "bio": BIO,
+                "country": "United States",
+                "state": "GA",
                 "highest_qualification": TeacherOnboarding.Qualification.MASTERS,
                 "years_of_experience": 10,
                 "linkedin_url": "https://linkedin.com/in/riley",

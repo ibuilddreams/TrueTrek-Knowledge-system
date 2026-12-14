@@ -1,6 +1,6 @@
 """LS-102: Life On and Off the Court.
 
-Level 1: Core Fundamentals. Written against the course's focus (a healthy dual
+Tier 1: Core Fundamentals. Written against the course's focus (a healthy dual
 identity, so that on-court performance does not dictate off-court self-worth)
 and its core competencies: boundary setting, emotional regulation, separating
 personal identity from athletic outcomes, and stress management.
@@ -860,7 +860,7 @@ Not an athlete who never has a bad week. One who:
 ## What this pathway does next
 
 LS-103 is thinking clearly under pressure. LS-104 is what being professional
-actually means. The Level 2 courses are money, network and communication. LS-301
+actually means. The Tier 2 courses are money, network and communication. LS-301
 through LS-303 deal with family, saying no, and becoming the person others rely
 on financially.
 

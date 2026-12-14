@@ -28,11 +28,25 @@ class AdvisorAvailability(BaseModel):
     these windows into bookable slots for a given date range, subtracting
     whatever is already taken.
 
-    The times are naive wall-clock times read in the server's timezone. That
-    is a real limitation and it is written down rather than hidden: an
-    advisor in another timezone states windows in the platform's clock, and
-    moving to per-advisor timezones means adding a field here and converting
-    in `available_slots`, not rewriting the booking flow.
+    **The times are naive wall-clock times on the programme's clock**
+    (`settings.APP_DISPLAY_TIME_ZONE`, US Eastern), not on the server's. They
+    are stored exactly as the advisor typed them and made aware by
+    `common.dates.combine_in_display_tz` in `meetings.available_slots`, which
+    is the same conversion a repeating live class goes through
+    (`class_sessions.recurrence`) and for the same reason: "Tuesday at 9 AM"
+    is a promise about a clock on a wall, not about an instant.
+
+    Reading them in the server's timezone instead is the bug this comment
+    exists to stop coming back (Dec 2026). `settings.TIME_ZONE` is UTC, so an
+    advisor who set 9:00 AM was offering students a 4:00 AM ET slot — every
+    window silently five hours early, with nothing on either screen to say
+    so, because the student's side has always rendered Eastern.
+
+    There is deliberately **no per-advisor timezone field**. This is a US
+    programme on one clock, the decision `common.dates` documents for the
+    whole platform: every advisor, teacher and student reads and writes the
+    same "9:00 AM ET", so an advisor and the student they are meeting can
+    never be looking at two different numbers for one appointment.
     """
 
     class Weekday(models.IntegerChoices):

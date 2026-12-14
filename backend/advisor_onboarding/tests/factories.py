@@ -93,6 +93,10 @@ def fill_profile(onboarding, **overrides):
         "bio": BIO,
         "current_role": "Partner",
         "current_organization": "Hill & Reyes LLP",
+        # Where they are. Required on all three applications, and the state
+        # beside it deliberately optional — see `missing_requirements`.
+        "country": "United States",
+        "state": "GA",
         "highest_qualification": AdvisorOnboarding.Qualification.PROFESSIONAL,
         "years_of_experience": 12,
         "advisory_category": A_CATEGORY,

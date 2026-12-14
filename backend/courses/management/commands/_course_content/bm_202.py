@@ -1,6 +1,6 @@
 """BM-202: Platform Mechanics & The Algorithm.
 
-Level 2: Content Strategy & Community. Written against the course's focus
+Tier 2: Content Strategy & Community. Written against the course's focus
 (understanding how different platforms distribute content) and its core
 competencies: the distinct purposes of Instagram (visual portfolio), TikTok
 (reach and personality), X/Twitter (recruiting and networking) and LinkedIn

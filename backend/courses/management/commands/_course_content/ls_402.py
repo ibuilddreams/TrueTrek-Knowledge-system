@@ -1,6 +1,6 @@
 """LS-402: Transferable Skills Translation.
 
-Level 4: The Executive Transition & Legacy. Written against the course's focus
+Tier 4: The Executive Transition & Legacy. Written against the course's focus
 (mapping athletic traits to corporate, business and entrepreneurial value) and
 its core competencies: resume writing for athletes, translating sports jargon
 into business terminology, and executive interview preparation.

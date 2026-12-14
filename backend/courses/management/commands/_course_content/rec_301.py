@@ -1,6 +1,6 @@
 """REC-301: Deconstructing Offers, Walk-Ons & Roster Math.
 
-Level 3: The Close & Transition (Junior/Senior Year). Written against the
+Tier 3: The Close & Transition (Junior/Senior Year). Written against the
 course's focus (understanding what is actually on the table) and its core
 competencies: equivalency versus head-count sports, partial scholarship
 mathematics, the preferred walk-on route, and the transfer portal's effect on

@@ -1,4 +1,4 @@
-"""ENT-108: Bootstrapping vs. Raising Capital. Entrepreneur Pathway, Level 1.
+"""ENT-108: Bootstrapping vs. Raising Capital. Entrepreneur Pathway, Tier 1.
 Self-funding strategies, pros and cons of debt versus equity.
 
 Founder audience, as ENT-101. Carries the financial-education disclaimer used

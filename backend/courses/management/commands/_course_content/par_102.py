@@ -1,6 +1,6 @@
 """PAR-102: Be a Great Example.
 
-Level 1: The Foundation. Written against the course's focus (modelling the
+Tier 1: The Foundation. Written against the course's focus (modelling the
 behaviour, integrity and emotional control you want to see in your athlete) and
 its core competencies: sideline etiquette, conflict resolution with coaches,
 and emotional regulation.

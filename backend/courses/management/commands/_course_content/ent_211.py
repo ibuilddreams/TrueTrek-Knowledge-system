@@ -1,4 +1,4 @@
-"""ENT-211: Affiliate Marketing & Partnerships. Entrepreneur Pathway, Level 2.
+"""ENT-211: Affiliate Marketing & Partnerships. Entrepreneur Pathway, Tier 2.
 Structuring affiliate deals, influencer outreach, strategic alignment.
 
 Founder audience, as ENT-101. Boundary: ENT-208 counts partnerships as an

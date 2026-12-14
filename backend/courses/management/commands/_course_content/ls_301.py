@@ -1,6 +1,6 @@
 """LS-301: Managing Family & Friends.
 
-Level 3: Relationship Governance & Dynamics, and the opening course of that
+Tier 3: Relationship Governance & Dynamics, and the opening course of that
 level. Written against the course's focus (shifting dynamics when visibility
 and financial success increase) and its core competencies: managing
 expectations, spotting the "hanger-on" effect, protecting inner circles, and

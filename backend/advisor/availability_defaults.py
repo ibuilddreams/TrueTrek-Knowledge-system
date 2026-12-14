@@ -17,28 +17,41 @@ what a fallback would read as "never configured" and silently overrule. Rows
 instead appear in the advisor's own availability editor, where they can be
 narrowed, widened or deleted, and a deletion stays deleted.
 
-**The times are the platform's clock, which is UTC** (`settings.TIME_ZONE`),
-because that is what `AdvisorAvailability` stores and what `available_slots`
-makes its windows aware against — see the model's own docstring on that
-limitation. The range below is chosen so it reads sensibly on the clock
-students actually see, `APP_DISPLAY_TIME_ZONE` (Eastern): 14:00–22:00 UTC is
-9am–5pm ET through the winter and 10am–6pm ET through the summer, so an
-ordinary working day either side of a daylight-saving change.
+**The times are written on the programme's clock, US Eastern** — the clock
+every time in this product is shown on (`common.dates`), and the one
+`available_slots` now reads an availability window against. So the numbers
+below are simply the working day they say: 9am–5pm ET, all year, on both
+sides of a daylight-saving change.
+
+They used to be `14:00`–`22:00`, deliberately, and that is worth knowing
+because a database seeded before Dec 2026 still holds those rows. Windows
+were being made aware against `settings.TIME_ZONE`, which is UTC, so a
+default meant to read as nine-to-five had to be *written* in UTC to come out
+that way on a student's screen. Fixing `available_slots` to read them on the
+programme's clock — the bug an advisor who typed 9:00 AM and was offered to
+students at 4:00 AM ET was hitting — turns those old rows into 2pm–10pm ET,
+so `advisor/migrations/0004` shifts an untouched seeded calendar back onto
+the hours it was always meant to mean. See that migration for why it only
+ever touches a calendar nobody has edited.
 """
 
 from datetime import time
 
 from .models import AdvisorAvailability
 
+#: An ordinary working day on the programme's clock — 9am to 5pm Eastern.
+DEFAULT_START = time(9, 0)
+DEFAULT_END = time(17, 0)
+
 #: Monday to Friday. Weekends are left closed on purpose — an advisor who
 #: wants them adds them, and a default that offers Sunday slots nobody intends
 #: to attend produces requests that get declined.
 DEFAULT_WINDOWS = [
-    (AdvisorAvailability.Weekday.MONDAY, time(14, 0), time(22, 0)),
-    (AdvisorAvailability.Weekday.TUESDAY, time(14, 0), time(22, 0)),
-    (AdvisorAvailability.Weekday.WEDNESDAY, time(14, 0), time(22, 0)),
-    (AdvisorAvailability.Weekday.THURSDAY, time(14, 0), time(22, 0)),
-    (AdvisorAvailability.Weekday.FRIDAY, time(14, 0), time(22, 0)),
+    (AdvisorAvailability.Weekday.MONDAY, DEFAULT_START, DEFAULT_END),
+    (AdvisorAvailability.Weekday.TUESDAY, DEFAULT_START, DEFAULT_END),
+    (AdvisorAvailability.Weekday.WEDNESDAY, DEFAULT_START, DEFAULT_END),
+    (AdvisorAvailability.Weekday.THURSDAY, DEFAULT_START, DEFAULT_END),
+    (AdvisorAvailability.Weekday.FRIDAY, DEFAULT_START, DEFAULT_END),
 ]
 
 

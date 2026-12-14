@@ -1,6 +1,6 @@
 """PAR-308: You Can't Take Everyone With You.
 
-Level 3: Business & Leverage, and the final course of The Parent Pathway.
+Tier 3: Business & Leverage, and the final course of The Parent Pathway.
 Written against the course's focus (managing the social circle and expectations
 as a child's profile rises) and its core competencies: boundary setting with
 extended family, identifying opportunistic relationships, and protecting the
@@ -534,7 +534,7 @@ the outcome that matters, and the pathway has said so repeatedly.
 
 ## Siblings
 
-Named in every level of this pathway and still the most commonly overlooked
+Named in every tier of this pathway and still the most commonly overlooked
 people:
 
 - They get fewer weekends and less attention, for years.
@@ -858,16 +858,16 @@ and the only thing that closes it is saying it again.
                 "minutes": 12,
                 "body": """## Twenty courses, one argument
 
-**Level 1 — The Foundation.** Routines, sleep and load (PAR-101). Your own
+**Tier 1 — The Foundation.** Routines, sleep and load (PAR-101). Your own
 behaviour (PAR-102). Expectations (PAR-103). The noise (PAR-104). Listening
 and burnout (PAR-105). Coaches (PAR-106). Pressure and emotional safety
 (PAR-107). Failure (PAR-108). Conduct in defeat and victory (PAR-109).
 
-**Level 2 — The Navigation.** Programmes (PAR-201). Their brand (PAR-202).
+**Tier 2 — The Navigation.** Programmes (PAR-201). Their brand (PAR-202).
 Recruiting (PAR-203). Attention (PAR-204). How you present (PAR-205). Mental
 health (PAR-206).
 
-**Level 3 — Business & Leverage.** NIL rules (PAR-301). Deals (PAR-302). Who
+**Tier 3 — Business & Leverage.** NIL rules (PAR-301). Deals (PAR-302). Who
 to trust (PAR-303). Leverage (PAR-304). Elite opportunities (PAR-305).
 Networking (PAR-306). Speaking (PAR-307). And this one.
 
@@ -876,7 +876,7 @@ Networking (PAR-306). Speaking (PAR-307). And this one.
 Three things:
 
 **1. Your child's sport is a part of their childhood, not a plan.** The
-arithmetic in PAR-103 is the honest version, and every decision in Levels 2
+arithmetic in PAR-103 is the honest version, and every decision in Tiers 2
 and 3 is better when it is made against it.
 
 **2. Your job is the foundation and the protection**, not the coaching, the

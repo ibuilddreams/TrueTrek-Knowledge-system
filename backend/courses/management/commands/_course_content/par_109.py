@@ -1,6 +1,6 @@
 """PAR-109: Losing Respectfully.
 
-Level 1: The Foundation, and the last course of that level. Written against the
+Tier 1: The Foundation, and the last course of that tier. Written against the
 course's focus (modelling and teaching exceptional sportsmanship in defeat) and
 its core competencies: post-game etiquette, processing unfavourable
 officiating, and maintaining composure.
@@ -797,10 +797,10 @@ are going well — which is the only time it can be addressed calmly.
             },
             {
                 "title": "The Standard You Are Setting",
-                "description": "What the whole of Level 1 was for.",
+                "description": "What the whole of Tier 1 was for.",
                 "type": "TEXT",
                 "minutes": 11,
-                "body": """## Level 1, in one place
+                "body": """## Tier 1, in one place
 
 - **PAR-101** — routines, logistics, sleep, food, and your actual role.
 - **PAR-102** — your behaviour where people can see it.
@@ -859,20 +859,20 @@ when it was hard.
 That is what a decade of Saturdays actually produces, and it is entirely
 within your control.
 
-## Where Level 2 goes
+## Where Tier 2 goes
 
 **PAR-201** is choosing a programme, **PAR-202** their online presence,
 **PAR-203** college recruiting, **PAR-204** the attention that comes with
 visibility, **PAR-205** presenting yourself as the family's public face.
 
-All of them are navigation problems, and all of them assume this level: that
+All of them are navigation problems, and all of them assume this tier: that
 the household is calm, the relationship is honest, and the sport is in
 proportion.
 """,
             },
         ],
         "assignment": {
-            "title": "Module 3 — Winning Well and the Level 1 Review",
+            "title": "Module 3 — Winning Well and the Tier 1 Review",
             "description": (
                 "The other half, and the standard.\n\n"
                 "Submit:\n"
@@ -893,7 +893,7 @@ proportion.
                 "10. The eight annual review questions, answered for this season.\n"
                 "11. One paragraph on what you most want your child to remember about these "
                 "years.\n"
-                "12. The two things from Level 1 you are changing, with dates.\n\n"
+                "12. The two things from Tier 1 you are changing, with dates.\n\n"
                 "Graded on the honesty of parts 8, 9 and 10, and on whether part 12 names "
                 "concrete changes."
             ),

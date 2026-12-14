@@ -91,6 +91,34 @@ export function trimTime(value) {
 }
 
 /**
+ * "9:00 AM" from an availability window's "09:00" or "09:00:00".
+ *
+ * An availability window is a **wall-clock** time on the programme's clock
+ * (`advisor.models.AdvisorAvailability`), not an instant, so it deliberately
+ * does not go through `formatTime` — there is no date to convert, and parsing
+ * one out of thin air is how a window lands a day or an hour out. The digits
+ * are simply restated in the 12-hour style the rest of the product writes
+ * (`lib/datetime.js`), with the zone added by the caller so one label is
+ * printed per row rather than once per field.
+ */
+export function formatClockTime(value) {
+  const [rawHour, rawMinute] = trimTime(value).split(":");
+  const hour = Number(rawHour);
+  if (!Number.isInteger(hour) || !rawMinute) return trimTime(value);
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${hour12}:${rawMinute} ${suffix}`;
+}
+
+/** "9:00 AM – 11:00 AM ET" — one window, with the clock named once. */
+export function formatWindowRange(start, end, zoneLabel) {
+  const from = formatClockTime(start);
+  const until = formatClockTime(end);
+  if (!from || !until) return "";
+  return `${from} – ${until}${zoneLabel ? ` ${zoneLabel}` : ""}`;
+}
+
+/**
  * The specialities worth printing: the ones the headline has not already said.
  *
  * An instructor profile's headline is frequently built from the same

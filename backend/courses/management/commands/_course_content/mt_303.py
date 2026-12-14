@@ -1,6 +1,6 @@
 """MT-303: The Capstone - Alpha Leadership & Team Psychology.
 
-Level 3: Elite Armor (Adversity & Leadership), and the final course of The
+Tier 3: Elite Armor (Adversity & Leadership), and the final course of The
 Mental Toughness Pathway. Written against the course's focus (projecting mental
 toughness outward to elevate the entire roster) and its core competencies:
 leading through adversity, confronting teammates constructively through the

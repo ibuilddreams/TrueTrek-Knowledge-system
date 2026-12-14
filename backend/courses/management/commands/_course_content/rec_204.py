@@ -1,6 +1,6 @@
 """REC-204: The Parent/Guardian Protocol.
 
-Level 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
+Tier 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
 course's focus (establishing the family's role as the support system, not the
 front office) and its core competencies: the red flags college coaches look for
 in parents, how to support the athlete during stressful communication lulls, and

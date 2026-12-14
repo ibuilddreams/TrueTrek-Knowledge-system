@@ -13,7 +13,7 @@ const PANELS = {
     shell: "border-cn-p-soft bg-cn-p-soft",
     icon_accent: "border-cn-p-soft bg-cn-p-card text-cn-p-soft-ink",
     title: "Your application is with the review team",
-    body: "A real person reads every application and checks what you sent. We'll email you as soon as there's a decision, and you'll find it here too. You can't change it while it's being reviewed.",
+    body: "An admin checks what you sent, so this isn't instant. We'll email you as soon as there's a decision, and you'll find it here too. You can't change it while it's being reviewed.",
   },
   REJECTED: {
     icon: ShieldX,

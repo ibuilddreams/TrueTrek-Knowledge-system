@@ -1,6 +1,6 @@
 """LS-404: The Capstone - Launching Your Next Chapter.
 
-Level 4: The Executive Transition & Legacy, and the capstone of The Athlete
+Tier 4: The Executive Transition & Legacy, and the capstone of The Athlete
 Life Skills & Transition Pathway. Written against the course's focus (executing
 the transition into a career, business venture or community leadership role)
 and its core competencies: business plan basics, using the alumni network,

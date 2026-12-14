@@ -1,4 +1,4 @@
-"""STU-302: Marketing Your Skills on Social Media. Cool Nerds Pathway, Level 3.
+"""STU-302: Marketing Your Skills on Social Media. Cool Nerds Pathway, Tier 3.
 Student-facing. Professional network optimisation, content creation, digital
 networking.
 

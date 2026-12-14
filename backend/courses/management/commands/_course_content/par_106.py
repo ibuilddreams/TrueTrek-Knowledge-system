@@ -1,6 +1,6 @@
 """PAR-106: Respecting the Coach.
 
-Level 1: The Foundation. Written against the course's focus (healthy boundaries
+Tier 1: The Foundation. Written against the course's focus (healthy boundaries
 and communication with coaching staff) and its core competencies: conflict
 resolution, the 24-hour rule, and understanding appropriate channels for
 feedback.

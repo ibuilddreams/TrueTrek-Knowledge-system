@@ -430,3 +430,62 @@ class SendVerificationEmailTests(APITestCase):
 
         self.assertIn("/verify-email?uid=", link)
         self.assertIn("&token=", link)
+
+
+class SendingANewLinkRetiresTheOldOneTests(APITestCase):
+    """Issue Dec 2026: an older link went on working beside the newest.
+
+    Somebody who asks for a replacement is usually doing so because they
+    think the first went astray, so leaving both live means an address can
+    still be confirmed from a mail that may have gone somewhere it should not
+    have. `CustomUser.verification_token_version` is hashed into the token and
+    bumped on every send, which is what makes a replacement replace.
+    """
+
+    def setUp(self):
+        self.user = UserModel.objects.create_user(
+            username="rileyn", email="riley@example.com", password="StrongPass123!"
+        )
+
+    def test_a_resend_kills_the_link_sent_before_it(self):
+        mail.outbox.clear()
+        send_verification_email(self.user)
+        self.user.refresh_from_db()
+        first_uid, first_token = link_parts(self.user)
+
+        send_verification_email(self.user)
+        self.user.refresh_from_db()
+
+        response = self.client.post(
+            VERIFY_URL, {"uid": first_uid, "token": first_token}, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.user.refresh_from_db()
+        self.assertFalse(self.user.is_verified)
+
+    def test_the_newest_link_still_works(self):
+        send_verification_email(self.user)
+        send_verification_email(self.user)
+        self.user.refresh_from_db()
+        uid, token = link_parts(self.user)
+
+        response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.is_verified)
+
+    def test_the_newest_link_is_still_replayable(self):
+        """A resend retires the *older* links, not the one it just sent: a
+        re-opened mail or a prefetching client must still land on "already
+        confirmed" rather than on a failure."""
+        send_verification_email(self.user)
+        self.user.refresh_from_db()
+        uid, token = link_parts(self.user)
+        self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        response = self.client.post(VERIFY_URL, {"uid": uid, "token": token}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["data"]["already_verified"])

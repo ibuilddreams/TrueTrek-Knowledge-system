@@ -1,4 +1,4 @@
-"""STU-304: You Can't Take Everyone With You. Cool Nerds Pathway, Level 3.
+"""STU-304: You Can't Take Everyone With You. Cool Nerds Pathway, Tier 3.
 Student-facing. Recognising harmful relationships, boundary setting, finding
 mentors.
 

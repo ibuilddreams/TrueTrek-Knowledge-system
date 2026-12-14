@@ -1,6 +1,6 @@
 """PAR-201: Choosing the Right Sports Program.
 
-Level 2: The Navigation, and the opening course of that level. Written against
+Tier 2: The Navigation, and the opening course of that tier. Written against
 the course's focus (evaluating AAU, club and high-school programmes for optimal
 development) and its core competencies: assessing team culture, evaluating
 coaching staff, and understanding playing time versus long-term development.
@@ -8,7 +8,7 @@ coaching staff, and understanding playing time versus long-term development.
 Short shape: three modules of three Markdown lessons, with an assignment and a
 quiz per module and no handout (`HANDOUTS = []`).
 
-**The reader is the parent.** Level 1 built the household; Level 2 is
+**The reader is the parent.** Tier 1 built the household; Tier 2 is
 navigation. This course assumes PAR-103's arithmetic (the odds), PAR-104's
 scepticism about the youth sport industry, and PAR-106's understanding of what
 a coach's job is, and builds on them rather than repeating them.

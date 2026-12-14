@@ -56,7 +56,7 @@ const ROLE_OPTIONS = [
 // before somebody commits to it.
 const NEXT_STEPS = {
   [SIGNUP_ROLES.STUDENT]:
-    "You'll complete a short application — your school, why you're applying, a parent or guardian if you're under 18, and a quick verification video. A real person reads it before your courses open.",
+    "You'll complete a short application — your school, why you're applying, a parent or guardian if you're under 18, and a quick verification video. An admin reviews it before your courses open.",
   [SIGNUP_ROLES.TEACHER]:
     "You'll land in the teacher portal and complete a short application. An admin reviews it before you can publish a course.",
   [SIGNUP_ROLES.ADVISOR]:

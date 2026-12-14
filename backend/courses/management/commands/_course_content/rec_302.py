@@ -1,6 +1,6 @@
 """REC-302: Negotiation, Leverage & The Decision.
 
-Level 3: The Close & Transition (Junior/Senior Year). Written against the
+Tier 3: The Close & Transition (Junior/Senior Year). Written against the
 course's focus (managing the pressure of the final choice) and its core
 competencies: how to ethically leverage competing offers, asking for more time
 when a coach issues a deadline, and committing with conviction.

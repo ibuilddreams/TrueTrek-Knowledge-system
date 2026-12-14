@@ -1,4 +1,4 @@
-"""ENT-209: Email Marketing Mastery. Entrepreneur Pathway, Level 2.
+"""ENT-209: Email Marketing Mastery. Entrepreneur Pathway, Tier 2.
 List building, lead magnets, automated sequences.
 
 Founder audience, as ENT-101. Boundary: ENT-203 and ENT-204 point repeatedly

@@ -1,8 +1,8 @@
-"""ENT-412: The Serial Entrepreneur. Entrepreneur Pathway, Level 4.
+"""ENT-412: The Serial Entrepreneur. Entrepreneur Pathway, Tier 4.
 Taking lessons from venture 1 to venture 2: avoiding complacency, starting
 fresh, leveraging past networks.
 
-Founder audience, as ENT-101. Closes Level 4 and the Entrepreneur Pathway.
+Founder audience, as ENT-101. Closes Tier 4 and the Entrepreneur Pathway.
 Boundary: ENT-105 is deciding whether to pivot the current venture and ENT-113
 is executing one; ENT-409 is the exit itself and the months after it; ENT-406
 is the crisis. This course is the next venture — what genuinely transfers, what
@@ -100,7 +100,7 @@ licence to skip the first principles.
 
 Approach the second venture as if you had never built anything:
 validate, sell before building, start small, keep fixed costs low,
-get a customer to pay (Level 1).
+get a customer to pay (Tier 1).
 
 Use the experience to do those things faster and better — not to
 decide they are unnecessary.
@@ -468,7 +468,7 @@ confident.
                 "minutes": 9,
                 "body": """## The approach
 
-Everything in Level 1, done again, done better and faster — not
+Everything in Tier 1, done again, done better and faster — not
 skipped.
 
 ## Validate
@@ -926,8 +926,8 @@ and they are why a tenth year is different from a first.
 
 ## The question the pathway keeps asking
 
-Across Level 1's validation, Level 2's market work, Level 3's
-structures and Level 4's scale, the same question has been underneath:
+Across Tier 1's validation, Tier 2's market work, Tier 3's
+structures and Tier 4's scale, the same question has been underneath:
 **what is this for?**
 
 - ENT-101 asked whether you wanted to do the work.

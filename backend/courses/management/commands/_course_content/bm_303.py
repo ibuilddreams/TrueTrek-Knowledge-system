@@ -1,6 +1,6 @@
 """BM-303: The Capstone - Crisis Management & Long-Term Equity.
 
-Level 3: Monetization & Public Relations, and the capstone of The Branding &
+Tier 3: Monetization & Public Relations, and the capstone of The Branding &
 Marketing Pathway. Written against the course's focus (protecting the brand
 asset over a lifetime) and its core competencies: formulating a response to a
 bad game, a viral mistake or an injury; trademark basics for catchphrases and

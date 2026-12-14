@@ -1,5 +1,5 @@
-"""ENT-401: Hiring Your First Employee. Entrepreneur Pathway, Level 4.
-Opens Level 4. Payroll, compliance and culture: the employment process,
+"""ENT-401: Hiring Your First Employee. Entrepreneur Pathway, Tier 4.
+Opens Tier 4. Payroll, compliance and culture: the employment process,
 interviewing, onboarding.
 
 Founder audience, as ENT-101. Employment law is among the most

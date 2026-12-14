@@ -1,6 +1,6 @@
 """CEO-302: High-Performance Operations & Kinetic Recovery Protocols.
 
-Level 3: Advanced Executive Operations & Lifetime Legacy. Written against the
+Tier 3: Advanced Executive Operations & Lifetime Legacy. Written against the
 course's focus (treating physical and mental health as non-negotiable
 operational assets) and its core competencies: sleep hygiene science,
 nutrition and supplement auditing, injury recovery frameworks, and burnout

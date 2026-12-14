@@ -1,6 +1,6 @@
 """LS-203: Strategic Leverage - Credit and Debt.
 
-Level 2: Wealth & Network Architecture. Written against the course's focus
+Tier 2: Wealth & Network Architecture. Written against the course's focus
 (leveraging credit and debt to build assets rather than liabilities) and its
 core competencies: good versus bad debt, building a credit score, using
 business loans for acquisition, and real estate financing basics.
@@ -936,7 +936,7 @@ LS-303 are the people — and in practice, most of what happens to an athlete's
 money is decided there rather than here.
 
 The arithmetic in this course is the easy part. Saying no to somebody you love
-is the hard part, and that is what the Level 3 courses are for.
+is the hard part, and that is what the Tier 3 courses are for.
 """,
             },
         ],

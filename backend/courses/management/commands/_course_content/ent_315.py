@@ -1,5 +1,5 @@
-"""ENT-315: Tech Stack Automation Capstone. Entrepreneur Pathway, Level 3.
-Closes Level 3. Building a low-cost operational backend: front-end frameworks,
+"""ENT-315: Tech Stack Automation Capstone. Entrepreneur Pathway, Tier 3.
+Closes Tier 3. Building a low-cost operational backend: front-end frameworks,
 cloud databases, telephony and workflow services.
 
 Founder audience, as ENT-101, and the one course in the pathway that names
@@ -976,7 +976,7 @@ third (ENT-110).
             },
             {
                 "title": "The Capstone",
-                "description": "Putting it together, and closing Level 3.",
+                "description": "Putting it together, and closing Tier 3.",
                 "type": "TEXT",
                 "minutes": 9,
                 "body": """## The exercise
@@ -1026,7 +1026,7 @@ business.
 That last one is the real test. A sophisticated stack running a
 business with four customers is a hobby (ENT-101).
 
-## Closing Level 3
+## Closing Tier 3
 
 Across these fifteen courses: structure, intellectual property,
 contracts, accounts, tax, supply chain, automation, remote teams,

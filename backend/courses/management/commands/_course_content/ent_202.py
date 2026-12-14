@@ -1,4 +1,4 @@
-"""ENT-202: Storytelling for Founders. Entrepreneur Pathway, Level 2.
+"""ENT-202: Storytelling for Founders. Entrepreneur Pathway, Tier 2.
 The hero's journey in business, crafting an origin story.
 
 Founder audience, as ENT-101. Boundary: ENT-107 is the one-sentence

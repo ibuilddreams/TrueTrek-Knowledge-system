@@ -1,7 +1,7 @@
-"""ENT-205: Sales Psychology. Entrepreneur Pathway, Level 2.
+"""ENT-205: Sales Psychology. Entrepreneur Pathway, Tier 2.
 Consultative selling, overcoming objections, closing.
 
-Founder audience, as ENT-101. The pivotal course of Level 2: everything before
+Founder audience, as ENT-101. The pivotal course of Tier 2: everything before
 it produces something to sell and everything after it depends on selling
 working. Boundary: ENT-107 writes what you say about the offer, ENT-202 is the
 narrative, ENT-206 is how the process differs between business and consumer

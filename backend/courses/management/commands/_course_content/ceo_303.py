@@ -1,6 +1,6 @@
 """CEO-303: Emotional Intelligence, Relationship Governance & Boundary Setting.
 
-Level 3: Advanced Executive Operations & Lifetime Legacy. Written against the
+Tier 3: Advanced Executive Operations & Lifetime Legacy. Written against the
 course's focus (managing peer dynamics, romantic relationships, family ties and
 networking) and its core competencies: executing the "No Muscle" without
 alienating peers, protecting personal boundaries against hanger-on dynamics, and

@@ -1,7 +1,7 @@
-"""STU-206: Resume Building. Cool Nerds Pathway, Level 2.
+"""STU-206: Resume Building. Cool Nerds Pathway, Tier 2.
 Student-facing. Action verbs, formatting, applicant tracking systems.
 
-The closing course of Level 2: it is where STU-205's evidence, STU-202's
+The closing course of Tier 2: it is where STU-205's evidence, STU-202's
 interview skills and STU-115's honesty about your own record all become one
 document. Conventions differ by country (photographs, dates of birth, length,
 whether it is called a resume or a CV), so the course teaches the structure

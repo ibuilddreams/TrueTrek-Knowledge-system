@@ -1,4 +1,4 @@
-"""STU-108: Dealing with Death. Cool Nerds Pathway, Level 1. Student-facing.
+"""STU-108: Dealing with Death. Cool Nerds Pathway, Tier 1. Student-facing.
 
 Grief, loss and supporting a bereaved friend. **Not therapy and not a
 substitute for it.** Every module states that boundary, names where

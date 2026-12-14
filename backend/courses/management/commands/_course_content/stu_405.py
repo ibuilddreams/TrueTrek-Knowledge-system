@@ -1,4 +1,4 @@
-"""STU-405: Traveling. Cool Nerds Pathway, Level 4.
+"""STU-405: Traveling. Cool Nerds Pathway, Tier 4.
 Student-facing. Travel budgeting, safety protocols, cultural immersion.
 
 The closing course of the Cool Nerds Pathway. STU-204 is studying abroad — an

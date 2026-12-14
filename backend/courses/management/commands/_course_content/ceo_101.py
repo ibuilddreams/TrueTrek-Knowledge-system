@@ -1,6 +1,6 @@
 """CEO-101: The Athlete CEO Mindset & Enterprise Foundations.
 
-Level 1: Foundational Executive Readiness — the first course of The Athlete CEO
+Tier 1: Foundational Executive Readiness — the first course of The Athlete CEO
 Pathway. Written against the course's own focus (the move from athlete to Chief
 Executive Officer of "Me, Inc.") and its three core competencies: time/energy
 management matrixes, personal governance models, and multi-year athletic,

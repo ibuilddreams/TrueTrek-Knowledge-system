@@ -1,4 +1,4 @@
-"""ENT-210: Community Building. Entrepreneur Pathway, Level 2.
+"""ENT-210: Community Building. Entrepreneur Pathway, Tier 2.
 Managing digital groups, fostering user-generated content.
 
 Founder audience, as ENT-101. Boundary: ENT-203 is broadcasting on social

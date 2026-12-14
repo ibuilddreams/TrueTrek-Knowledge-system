@@ -1,4 +1,4 @@
-"""ENT-101: The Founder's Mentality. Entrepreneur Pathway, Level 1.
+"""ENT-101: The Founder's Mentality. Entrepreneur Pathway, Tier 1.
 Opens the Entrepreneur Pathway.
 
 Audience note: the ENT files address an aspiring founder who is coming from

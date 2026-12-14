@@ -1,4 +1,4 @@
-"""ENT-409: The Exit Strategy. Entrepreneur Pathway, Level 4.
+"""ENT-409: The Exit Strategy. Entrepreneur Pathway, Tier 4.
 Preparing to sell your company: business valuation multiples, finding brokers,
 the acquisition process.
 

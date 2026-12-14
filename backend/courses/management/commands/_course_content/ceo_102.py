@@ -1,6 +1,6 @@
 """CEO-102: Academic Leverage & Collegiate Eligibility Architecture.
 
-Level 1: Foundational Executive Readiness. Written against the course's focus
+Tier 1: Foundational Executive Readiness. Written against the course's focus
 (aligning academic progress with long-term career optionality) and its core
 competencies: NCAA Clearinghouse rules, high school state association
 regulations, credit-to-GPA optimization, and leveraging school and university

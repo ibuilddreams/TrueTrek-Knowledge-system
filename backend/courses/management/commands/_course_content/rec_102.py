@@ -1,6 +1,6 @@
 """REC-102: The Digital Portfolio & Film Room.
 
-Level 1: The Prospect Pipeline & Foundation (Freshman/Sophomore Year). Written
+Tier 1: The Prospect Pipeline & Foundation (Freshman/Sophomore Year). Written
 against the course's focus (creating the ultimate athletic sales asset) and its
 core competencies: how college coaches watch film and the first-30-seconds rule,
 isolating the right plays, keeping stats current across digital platforms, and

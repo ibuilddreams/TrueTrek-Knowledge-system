@@ -1,6 +1,6 @@
 """LS-303: The "Highest Earner" Dynamic.
 
-Level 3: Relationship Governance & Dynamics, and the last course of that level.
+Tier 3: Relationship Governance & Dynamics, and the last course of that tier.
 Written against the course's focus (the psychological and practical realities
 of becoming a family's primary breadwinner) and its core competencies:
 financial boundary setting, avoiding "ATM syndrome", establishing family trusts
@@ -944,7 +944,7 @@ years.
 
 ## Where this goes
 
-Level 4 is the transition — LS-401 on the psychology of the end, LS-402 on
+Tier 4 is the transition — LS-401 on the psychology of the end, LS-402 on
 translating what you have into work, LS-403 on structured giving, LS-404 on
 launching what comes next.
 

@@ -106,7 +106,11 @@ class AdvisorSlotsView(APIView):
 
         slots = meeting_services.available_slots(advisor, days=days)
         return success_response(
-            {"slot_minutes": meeting_services.SLOT_MINUTES, "slots": slots},
+            {
+                "slot_minutes": meeting_services.SLOT_MINUTES,
+                "time_zone": meeting_services.availability_timezone(),
+                "slots": slots,
+            },
             message="Advisor availability fetched successfully",
         )
 
@@ -249,6 +253,10 @@ class AdvisorAvailabilityView(APIView):
         return success_response(
             {
                 "slot_minutes": meeting_services.SLOT_MINUTES,
+                # Named by the server, because these windows are wall-clock
+                # times on the programme's clock and the screen that prints
+                # them must not guess which one that is.
+                "time_zone": meeting_services.availability_timezone(),
                 "windows": AvailabilityWindowSerializer(windows, many=True).data,
             },
             message="Availability fetched successfully",
@@ -263,6 +271,7 @@ class AdvisorAvailabilityView(APIView):
         return success_response(
             {
                 "slot_minutes": meeting_services.SLOT_MINUTES,
+                "time_zone": meeting_services.availability_timezone(),
                 "windows": AvailabilityWindowSerializer(windows, many=True).data,
             },
             message="Availability saved successfully",

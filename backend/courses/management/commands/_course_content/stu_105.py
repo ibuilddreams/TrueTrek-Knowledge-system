@@ -1,4 +1,4 @@
-"""STU-105: Peer Pressure for Success. Cool Nerds Pathway, Level 1.
+"""STU-105: Peer Pressure for Success. Cool Nerds Pathway, Tier 1.
 Student-facing. Three modules of three Markdown lessons, an assignment and a
 quiz per module, no handout.
 """

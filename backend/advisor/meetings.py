@@ -26,7 +26,7 @@ the same constraint that shapes `class_sessions.live_state` and
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -37,6 +37,12 @@ from class_sessions.agora import (
     ROLE_PUBLISHER,
     AgoraTokenError,
     build_rtc_token,
+)
+from common.dates import (
+    DEFAULT_DISPLAY_TIME_ZONE,
+    combine_in_display_tz,
+    to_display,
+    zone_label,
 )
 from notifications.services import create_notifications_for_users
 
@@ -130,6 +136,22 @@ def availability_for(advisor):
     return AdvisorAvailability.objects.filter(advisor=advisor).order_by("weekday", "start_time")
 
 
+def availability_timezone():
+    """The clock an advisor's windows are written on, named for the screen.
+
+    Sent with every availability and slot payload so the two screens that
+    print those times — the advisor's own editor and the student's picker —
+    name the zone from the server rather than hard-coding one. They are a
+    single pair of values, not a per-advisor setting: this is a US programme
+    on one clock (`common.dates`), so an advisor and the student they are
+    meeting always read the same number for the same appointment.
+    """
+    return {
+        "name": getattr(settings, "APP_DISPLAY_TIME_ZONE", DEFAULT_DISPLAY_TIME_ZONE),
+        "label": zone_label(),
+    }
+
+
 @transaction.atomic
 def set_availability(advisor, windows):
     """Replace an advisor's whole weekly pattern in one transaction.
@@ -175,9 +197,16 @@ def available_slots(advisor, *, days=BOOKING_HORIZON_DAYS, now=None):
 
     Walks each day in the horizon, lays the advisor's windows for that
     weekday over it, cuts them into `SLOT_MINUTES` pieces, and drops anything
-    too soon or already taken. Windows are wall-clock times in the server's
-    timezone (see `AdvisorAvailability`), so they are made aware against the
-    current timezone rather than treated as UTC.
+    too soon or already taken.
+
+    **The windows are wall-clock times on the programme's clock**, so each day
+    is built from its own date in that zone through
+    `common.dates.combine_in_display_tz` — the conversion a repeating live
+    class already goes through (`class_sessions.recurrence`). Reading them in
+    the *server's* timezone was a real bug: `settings.TIME_ZONE` is UTC, so an
+    advisor's 9:00 AM window was offered to students as 4:00 AM ET, every
+    window five hours early all year. Nothing flagged it, because the student
+    side has always rendered Eastern from the instant the server sent.
     """
     now = now or timezone.now()
     windows = [w for w in availability_for(advisor) if w.is_active]
@@ -186,8 +215,10 @@ def available_slots(advisor, *, days=BOOKING_HORIZON_DAYS, now=None):
 
     earliest = now + timedelta(minutes=MIN_LEAD_MINUTES)
     taken = _blocked_slot_times(advisor, since=now)
-    tz = timezone.get_current_timezone()
-    first_day = timezone.localtime(now, tz).date()
+    # The horizon starts on *today's* date on the programme's clock, not the
+    # server's: after 7 PM Eastern the two are already different days, and
+    # walking from the UTC date would skip this evening's remaining slots.
+    first_day = to_display(now).date()
 
     by_weekday = {}
     for window in windows:
@@ -198,8 +229,8 @@ def available_slots(advisor, *, days=BOOKING_HORIZON_DAYS, now=None):
         day = first_day + timedelta(days=offset)
         for window in by_weekday.get(day.weekday(), ()):
             try:
-                cursor = timezone.make_aware(datetime.combine(day, window.start_time), tz)
-                window_end = timezone.make_aware(datetime.combine(day, window.end_time), tz)
+                cursor = combine_in_display_tz(day, window.start_time)
+                window_end = combine_in_display_tz(day, window.end_time)
             except Exception:
                 # A clock change can make a local time ambiguous or
                 # non-existent. One skipped window on one day a year beats a

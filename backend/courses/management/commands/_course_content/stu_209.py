@@ -1,4 +1,4 @@
-"""STU-209: Being Respectful to the Team. Cool Nerds Pathway, Level 2.
+"""STU-209: Being Respectful to the Team. Cool Nerds Pathway, Tier 2.
 Student-facing. Active listening, valuing diverse opinions, constructive
 feedback, role acceptance.
 

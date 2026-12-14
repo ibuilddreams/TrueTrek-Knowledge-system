@@ -1,4 +1,4 @@
-"""STU-107: Mental Toughness. Cool Nerds Pathway, Level 1. Student-facing.
+"""STU-107: Mental Toughness. Cool Nerds Pathway, Tier 1. Student-facing.
 
 Resilience against academic and social setbacks — habits and language, **not
 therapy**. Hands over to a professional where the material reaches persistent

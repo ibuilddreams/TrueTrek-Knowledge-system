@@ -1,6 +1,6 @@
 """BM-301: The Pitch - Marketing to Local Businesses.
 
-Level 3: Monetization & Public Relations. Written against the course's focus
+Tier 3: Monetization & Public Relations. Written against the course's focus
 (translating a digital following into real-world value for sponsors) and its
 core competencies: identifying local businesses that align with the athlete's
 values, calculating engagement rates over raw follower counts, and creating a

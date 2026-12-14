@@ -1,4 +1,4 @@
-"""STU-202: Developing Soft Skills. Cool Nerds Pathway, Level 2.
+"""STU-202: Developing Soft Skills. Cool Nerds Pathway, Tier 2.
 Student-facing. Active listening, conflict resolution and empathy in teams.
 """
 

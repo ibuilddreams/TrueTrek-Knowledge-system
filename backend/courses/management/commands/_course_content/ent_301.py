@@ -1,5 +1,5 @@
-"""ENT-301: Business Structures. Entrepreneur Pathway, Level 3.
-Opens Level 3. Liability protection, tax implications of entities,
+"""ENT-301: Business Structures. Entrepreneur Pathway, Tier 3.
+Opens Tier 3. Liability protection, tax implications of entities,
 incorporation steps.
 
 Founder audience, as ENT-101. This is the most jurisdiction-specific course in

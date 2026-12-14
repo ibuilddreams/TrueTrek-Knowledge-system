@@ -1,4 +1,4 @@
-"""STU-102: Being Independent and Responsible. Cool Nerds Pathway, Level 1.
+"""STU-102: Being Independent and Responsible. Cool Nerds Pathway, Tier 1.
 
 Short shape: three modules of three Markdown lessons, an assignment and a quiz
 per module, no handout. Reader is the **student**.

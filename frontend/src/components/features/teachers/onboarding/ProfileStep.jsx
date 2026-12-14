@@ -1,5 +1,6 @@
 "use client";
 
+import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -7,16 +8,41 @@ import {
   LABEL_CLASS,
 } from "./fieldStyles";
 import {
+  COUNTRY_OPTIONS,
   MAX_BIO_LENGTH,
   MIN_BIO_LENGTH,
   QUALIFICATION_OPTIONS,
+  stateOptions,
 } from "@/constants/teacherOnboarding";
 
-// Step 1 — who the applicant is professionally. These are the fields an admin
-// reads first, and the ones that pre-fill the public instructor profile once
-// the application is approved.
+/**
+ * Step 1 — who the applicant is professionally. These are the fields an admin
+ * reads first, and the ones that pre-fill the public instructor profile once
+ * the application is approved.
+ *
+ * The country and state are asked here exactly as the student application
+ * asks them, from the same list (`data/usStates.js`): the country is required
+ * and currently offers one answer, since this programme licenses to US
+ * schools; the state narrows it and is optional. A saved answer that is no
+ * longer on either list is still offered, so an application drafted before
+ * these fields existed never shows nothing selected over an answer it holds.
+ *
+ * **Neither of them is a timezone**, and the note under the country says so.
+ * Every time this platform shows — live classes, deadlines and an advisor's
+ * availability windows — is written on one clock, US Eastern
+ * (`lib/datetime.js`), so a teacher in Karachi and a student in Atlanta read
+ * the same "5:00 PM ET". A per-person zone is what would put the two of them
+ * on different numbers for the same hour.
+ */
 export default function ProfileStep({ form, errors, onChange, disabled }) {
   const bioLength = form.bio.trim().length;
+
+  // A saved answer is always offered, even one no longer on the list — the
+  // alternative is a select silently showing nothing over a country the
+  // application really holds.
+  const countries = COUNTRY_OPTIONS.includes(form.country)
+    ? COUNTRY_OPTIONS
+    : [form.country, ...COUNTRY_OPTIONS].filter(Boolean);
 
   return (
     <div className="space-y-5">
@@ -66,6 +92,61 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
           >
             {bioLength}/{MIN_BIO_LENGTH}
           </p>
+        </div>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div>
+          <label htmlFor="onboarding-country" className={LABEL_CLASS}>
+            Country <span className="text-cn-p-warn">*</span>
+          </label>
+          <select
+            id="onboarding-country"
+            value={form.country}
+            onChange={(event) => onChange("country", event.target.value)}
+            disabled={disabled}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Choose your country</option>
+            {countries.map((country) => (
+              <option key={country} value={country}>
+                {country}
+              </option>
+            ))}
+          </select>
+          {errors.country ? (
+            <p className={ERROR_CLASS}>{errors.country}</p>
+          ) : (
+            <p className={HINT_CLASS}>
+              So the team knows where you are. Class and meeting times are
+              always Eastern ({APP_TIME_ZONE_LABEL}) whatever you answer here.
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="onboarding-state" className={LABEL_CLASS}>
+            State
+          </label>
+          <select
+            id="onboarding-state"
+            value={form.state}
+            onChange={(event) => onChange("state", event.target.value)}
+            disabled={disabled}
+            className={`${FIELD_CLASS} cn-p-select`}
+          >
+            <option value="">Choose your state</option>
+            {stateOptions(form.state).map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          {errors.state ? (
+            <p className={ERROR_CLASS}>{errors.state}</p>
+          ) : (
+            <p className={HINT_CLASS}>Optional.</p>
+          )}
         </div>
       </div>
 

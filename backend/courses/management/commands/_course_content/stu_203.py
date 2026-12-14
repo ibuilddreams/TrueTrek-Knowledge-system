@@ -1,4 +1,4 @@
-"""STU-203: Preparing for College Entrance Exams. Cool Nerds Pathway, Level 2.
+"""STU-203: Preparing for College Entrance Exams. Cool Nerds Pathway, Tier 2.
 Student-facing. Test endurance, logic and deduction, study scheduling.
 
 Deliberately generic about which exam: the course teaches the method that

@@ -1,6 +1,6 @@
 """MT-102: Emotional Literacy & Baseline Auditing.
 
-Level 1: Psychological Foundations (Awareness & Identity). Written against the
+Tier 1: Psychological Foundations (Awareness & Identity). Written against the
 course's focus (recognising emotional states before they hijack performance) and
 its core competencies: naming emotions precisely — frustration versus anger
 versus anxiety — identifying the physical tells of an emotional spike, and

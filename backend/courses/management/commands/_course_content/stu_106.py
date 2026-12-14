@@ -1,4 +1,4 @@
-"""STU-106: Anxiety is Fuel for Growth. Cool Nerds Pathway, Level 1.
+"""STU-106: Anxiety is Fuel for Growth. Cool Nerds Pathway, Tier 1.
 Student-facing.
 
 Teaches **ordinary nerves and performance anxiety**, not treatment. Every

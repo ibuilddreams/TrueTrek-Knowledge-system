@@ -1,6 +1,6 @@
 """REC-203: The Campus Visit Breakdown.
 
-Level 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
+Tier 2: The Outbound Campaign (Sophomore/Junior Year). Written against the
 course's focus (maximising unofficial and official visits to read the true
 culture of a programme) and its core competencies: questions to ask the
 coaching staff, observing player interactions, evaluating the strength and

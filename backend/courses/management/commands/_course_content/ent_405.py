@@ -1,5 +1,5 @@
 """ENT-405: Strategic Partnerships & Joint Ventures. Entrepreneur Pathway,
-Level 4. Teaming up with bigger players: drafting joint ventures,
+Tier 4. Teaming up with bigger players: drafting joint ventures,
 co-marketing, mutual benefit analysis.
 
 Founder audience, as ENT-101. Boundary: ENT-211 is partnership and endorsement

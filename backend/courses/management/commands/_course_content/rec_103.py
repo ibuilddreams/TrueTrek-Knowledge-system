@@ -1,6 +1,6 @@
 """REC-103: Building the Target "Fit" Matrix.
 
-Level 1: The Prospect Pipeline & Foundation (Freshman/Sophomore Year). Written
+Tier 1: The Prospect Pipeline & Foundation (Freshman/Sophomore Year). Written
 against the course's focus (a realistic, data-driven list of target schools) and
 its core competencies: analysing college roster depth, evaluating degree
 programmes, geographic preference, and separating the "dream school" from the

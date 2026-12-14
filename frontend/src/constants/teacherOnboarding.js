@@ -182,3 +182,23 @@ export const verificationScript = (name, code) =>
 export const IDENTITY_DECLARATION =
   "I confirm that the person in this video is me, that I recorded it for this " +
   "application, and that the documents and teaching profiles I have added are my own.";
+
+/**
+ * Where somebody is, asked the same way on all three applications.
+ *
+ * Re-exported from `data/usStates.js` rather than listed again, which is what
+ * keeps one spelling of the country and one list of states across the
+ * student, teacher and advisor forms — an admin reading three queues reads
+ * "United States" and "GA" in all of them.
+ *
+ * Both selects carry a saved answer that is no longer on the list through as
+ * its own option, so an application drafted before these fields existed never
+ * silently shows nothing over a country it really holds — the rule the grade
+ * and qualification selects already follow.
+ *
+ * **None of this is a timezone.** Every time on this platform — an advisor's
+ * availability windows included — is written on the programme's single clock
+ * (`lib/datetime.js`, US Eastern). This says whereabouts somebody is; it
+ * decides nothing about how their hours are read.
+ */
+export { COUNTRY_OPTIONS, stateOptions, usStateName } from "@/data/usStates";

@@ -1,4 +1,4 @@
-"""ENT-408: Mergers & Acquisitions. Entrepreneur Pathway, Level 4.
+"""ENT-408: Mergers & Acquisitions. Entrepreneur Pathway, Tier 4.
 Buying other businesses to grow: valuing a target business, due diligence,
 integration.
 

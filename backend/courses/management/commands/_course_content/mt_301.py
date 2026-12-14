@@ -1,6 +1,6 @@
 """MT-301: The Psychology of Injury & Rehabilitation.
 
-Level 3: Elite Armor (Adversity & Leadership). Written against the course's
+Tier 3: Elite Armor (Adversity & Leadership). Written against the course's
 focus (managing the isolation and low mood that often accompany physical
 trauma) and its core competencies: setting micro-goals for physical therapy,
 staying engaged with team culture when unable to play, and overcoming the fear
