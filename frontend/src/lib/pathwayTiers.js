@@ -62,7 +62,8 @@ export function groupCoursesByTier(courses = [], tiers = []) {
   const groups = orderedTiers.map((tier) => ({
     key: `tier-${tier.id}`,
     tier,
-    label: tier.name,
+    // Older DBs still hold "Level N:" band names; the UI always says Tier.
+    label: String(tier.name || "").replace(/^Level\s+/i, "Tier "),
     focusArea: tier.focus_area || "",
     courses: byTierId.get(tier.id) || [],
     isUntiered: false,

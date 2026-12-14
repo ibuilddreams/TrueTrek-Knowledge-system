@@ -26,10 +26,19 @@ _STRUCTURED = re.compile(r"·\s*((?:Level|Tier)\s+\d+[^·\n]*)", re.IGNORECASE)
 
 
 def parse_level_label(text):
-    """Return the "Tier/Level N: ..." label written in `text`, or "" if none.
+    """Return the "Tier N: ..." label written in `text`, or "" if none.
 
     A course outside the client's pathways (or one an admin typed in by hand)
     carries no such segment, and gets an empty string rather than a guess.
+
+    Older descriptions still say "Level N:"; the student UI always wants
+    "Tier", so the spelling is normalised here rather than forcing every
+    reader to remember both forms.
     """
     match = _STRUCTURED.search(text or "")
-    return match.group(1).strip() if match else ""
+    if not match:
+        return ""
+    label = match.group(1).strip()
+    if label[:6].lower() == "level ":
+        return "Tier " + label[6:]
+    return label

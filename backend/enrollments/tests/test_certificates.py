@@ -26,15 +26,16 @@ class ParseLevelLabelTests(SimpleTestCase):
             "Level 1: Foundational Executive Readiness · Format: Online"
         )
 
+        # Older copy says "Level"; the student-facing label is always "Tier".
         self.assertEqual(
             parse_level_label(description),
-            "Level 1: Foundational Executive Readiness",
+            "Tier 1: Foundational Executive Readiness",
         )
 
     def test_stops_at_the_next_segment(self):
         self.assertEqual(
             parse_level_label("x · Level 4: Scaling & Legacy · Format: Online"),
-            "Level 4: Scaling & Legacy",
+            "Tier 4: Scaling & Legacy",
         )
 
     def test_reads_the_tier_spelling_too(self):
@@ -108,7 +109,7 @@ class StudentCertificatesViewTests(APITestCase):
         self.assertEqual(row["course"]["code"], "CEO-101")
         self.assertEqual(row["course"]["pathway"], "The Athlete CEO Pathway")
         self.assertEqual(
-            row["course"]["level"], "Level 1: Foundational Executive Readiness"
+            row["course"]["level"], "Tier 1: Foundational Executive Readiness"
         )
         self.assertEqual(row["instructor"], "Dana Okafor")
 
