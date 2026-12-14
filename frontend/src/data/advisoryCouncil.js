@@ -240,7 +240,7 @@ export const ADVISORY_COUNCIL = [
     // The supplied Threads photograph has not been confirmed as hers, so no
     // photograph is used. A face on the wrong name is worse than no face.
     photo: null,
-    onHomeRail: true,
+    onHomeRail: false,
     prompts: [
       "How do we keep school going through a heavy season?",
       "What helps a student who has fallen behind catch up?",
@@ -281,7 +281,7 @@ export const ADVISORY_COUNCIL = [
     focus: "Technology and engineering",
     // Photograph requested from the client.
     photo: null,
-    onHomeRail: true,
+    onHomeRail: false,
     prompts: [
       "How do I start learning to code with no background?",
       "What should a student build to show employers?",

@@ -284,6 +284,7 @@ class AudienceMappingTests(PathwayTestCase):
                 "institutions-academies",
                 "coaches",
                 "entrepreneurs",
+                "everyone",
             ],
         )
 

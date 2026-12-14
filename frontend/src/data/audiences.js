@@ -5,6 +5,7 @@ import {
   Building2,
   Users,
   BriefcaseBusiness,
+  Sparkles,
 } from "lucide-react";
 
 // The audience cards shown on the homepage and at /audiences, and the pages
@@ -117,6 +118,22 @@ export const AUDIENCE_PROFILES = [
     icon: BriefcaseBusiness,
     iconClassName: "bg-gold/15 text-gold",
     image: "/images/design/path-entrepreneur.webp",
+  },
+  {
+    id: "everyone",
+    slug: "everyone",
+    code: "EVR",
+    tag: "Build your own",
+    title: "Everyone",
+    // How the name reads mid-sentence ("Pathways for everyone.").
+    headingName: "everyone",
+    description:
+      "Customize your own pathway — pick courses from across the catalog and build a bundle that fits what you need.",
+    icon: Sparkles,
+    iconClassName: "bg-sky/40 text-pine",
+    // No dedicated design photo yet; borrow the Cool Nerds audience image the
+    // same way Entrepreneurs borrows its pathway photograph.
+    image: "/images/design/aud-cool-nerdz.webp",
   },
 ];
 
