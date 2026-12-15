@@ -62,6 +62,9 @@ export default function SiteShell({ children }) {
   ];
   const COBALT_TREES = [
     ROUTES.CURRICULUM,
+    // Every instructor's public page, which a course page and the homepage's
+    // expert strip both open — both of those are cobalt, so this must be too.
+    ROUTES.INSTRUCTORS,
     // Every course's own page, which moved out of /store when the Store
     // became the merchandise shop.
     ROUTES.COURSES,

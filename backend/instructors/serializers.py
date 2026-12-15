@@ -8,6 +8,7 @@ from courses.models import Course
 from users.models import UserProfile
 
 from .models import InstructorFeedback, InstructorProfile
+from .services import instructor_stats
 
 MAX_SKILLS = 12
 MAX_SKILL_LENGTH = 40
@@ -71,6 +72,25 @@ class InstructorPublicSerializer(serializers.Serializer):
 
     def get_skills(self, obj):
         return self._extra(obj, "skills", []) or []
+
+
+class InstructorCardSerializer(InstructorPublicSerializer):
+    """One teacher in the public gallery (`GET /instructors/public/`).
+
+    It extends the instructor page's own serializer rather than restating a
+    shorter list of fields, so a card can never show something that page would
+    not — and `stats` is the same figure `InstructorDetailView` prints under a
+    name, read here from a map built once for the whole page
+    (`services.instructor_stats_for`) instead of recomputed per row. The
+    fallback keeps the serializer usable on its own, outside a view that
+    prepared the map.
+    """
+
+    stats = serializers.SerializerMethodField()
+
+    def get_stats(self, obj):
+        prepared = self.context.get("instructor_stats") or {}
+        return prepared.get(obj.pk) or instructor_stats(obj)
 
 
 class InstructorProfileWriteSerializer(serializers.Serializer):

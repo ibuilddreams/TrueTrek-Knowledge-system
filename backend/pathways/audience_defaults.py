@@ -28,6 +28,14 @@ clean rather than every bundle appearing on every card.
 # - Coaches: Coaching plus athlete tracks a coach works from.
 # - Entrepreneurs: Entrepreneur plus CEO / Branding / Life Skills money tracks.
 # - Institutions: program tracks an academy would license (no exclusive pathway).
+#
+# Emotional Intelligence is the one bundle every card can honestly claim --
+# self-awareness, self-regulation, empathy and repair are asked of an athlete,
+# a classroom student, a parent, a coach and a founder in the same words, and
+# it is exactly the kind of curriculum an academy licenses whole. It leads
+# Student Athletes rather than nothing, because `primary_audience` is a single
+# column and that is this platform's core audience; the choice is a tiebreak
+# between six honest claims, not a statement that the other five are weaker.
 DEFAULT_PATHWAY_AUDIENCES = {
     "The Athlete CEO Pathway": [
         "student-athletes",
@@ -76,6 +84,14 @@ DEFAULT_PATHWAY_AUDIENCES = {
     ],
     "The Coaching Pathway": [
         "coaches",
+        "institutions-academies",
+    ],
+    "The Emotional Intelligence Pathway": [
+        "student-athletes",
+        "cool-nerds",
+        "parents",
+        "coaches",
+        "entrepreneurs",
         "institutions-academies",
     ],
 }

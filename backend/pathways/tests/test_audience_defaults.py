@@ -123,10 +123,23 @@ class AudienceDefaultsTests(SimpleTestCase):
 
         Same mapping, two situations — and a migration must not import live app
         code to share it, so this is what keeps the copy honest.
+
+        Agreement is asserted **where the two overlap**, not as equality: 0015
+        is a backfill for the rows a database already held when it ran, so a
+        pathway added to the catalog afterwards is deliberately absent from it
+        (there was nothing to backfill) and is seeded with its lead by
+        `_seed_pathways` instead. The reverse direction is still an error — a
+        name in the migration that the defaults no longer carry is a stale
+        copy — so that half stays exact.
         """
         self.assertEqual(
+            set(MIGRATED_PRIMARY_AUDIENCES) - set(DEFAULT_PATHWAY_AUDIENCES),
+            set(),
+            "0015 names a pathway the defaults no longer carry",
+        )
+        self.assertEqual(
             MIGRATED_PRIMARY_AUDIENCES,
-            {name: primary_audience_slug(name) for name in DEFAULT_PATHWAY_AUDIENCES},
+            {name: primary_audience_slug(name) for name in MIGRATED_PRIMARY_AUDIENCES},
         )
 
     def test_no_pathway_lists_the_same_audience_twice(self):

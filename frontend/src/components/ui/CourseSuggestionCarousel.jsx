@@ -3,12 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-const ARROW_BUTTON =
-  "absolute top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full bg-paper border border-line shadow-elevated text-ink hover:bg-pine hover:text-paper hover:border-pine flex items-center justify-center transition focus:outline-none focus-visible:ring-2 focus-visible:ring-pine";
+const ARROW_BASE =
+  "absolute top-1/2 -translate-y-1/2 z-10 w-10 h-10 rounded-full border flex items-center justify-center transition focus:outline-none";
+
+// `tone` picks the palette, the convention `InstructorFeedbackCard` and
+// `CourseSectionHeading` follow: "porcelain" (the default, unchanged) on the
+// moss/pine pages, "cobalt" on the pages that have moved to the new design.
+const ARROW_TONES = {
+  porcelain:
+    "bg-paper border-line shadow-elevated text-ink hover:bg-pine hover:text-paper hover:border-pine focus-visible:ring-2 focus-visible:ring-pine",
+  cobalt:
+    "bg-white border-cn-rule shadow-cn-2 text-cn-ink hover:bg-cn-accent hover:text-white hover:border-cn-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent",
+};
 
 // Horizontal scroll-snap carousel: swipe/drag on touch, arrow buttons on
 // desktop. Children should be `<li>` elements sized by the caller.
-export default function CartRecommendationCarousel({ children, ariaLabel }) {
+export default function CartRecommendationCarousel({
+  children,
+  ariaLabel,
+  tone = "porcelain",
+}) {
+  const ARROW_BUTTON = `${ARROW_BASE} ${ARROW_TONES[tone] || ARROW_TONES.porcelain}`;
   const trackRef = useRef(null);
   const [canScrollPrev, setCanScrollPrev] = useState(false);
   const [canScrollNext, setCanScrollNext] = useState(false);

@@ -65,6 +65,13 @@ from ._course_images import (
     media_path as course_image_media_path,
     source_path as course_image_source_path,
 )
+from ._instructor_images import (
+    file_name_for as instructor_image_file_name,
+    image_file_names as instructor_image_file_names,
+    is_seeded_avatar,
+    media_path as instructor_image_media_path,
+    source_path as instructor_image_source_path,
+)
 from advisor.models import AdvisorInquiry
 from . import _advisor_roster as advisor_roster
 # Only the roster's length is read here now, for the summary line — the upsert
@@ -305,11 +312,9 @@ INSTRUCTOR_BIO_TEMPLATES = [
 ]
 
 
-# Random-looking portraits for the demo instructors. pravatar serves a fixed photo per
-# `img` id, so every seed run gives the same instructors the same faces, and the
-# images are downloaded once into media storage like the other seed assets.
-INSTRUCTOR_AVATAR_URL = "https://i.pravatar.cc/400?img={image_id}"
-INSTRUCTOR_AVATAR_IDS = [12, 32, 47, 15, 5, 33, 60, 25, 68, 11, 3, 52]
+# The demo instructors' portraits are shipped in the repository and mapped to a
+# teacher by name — see `_instructor_images.py`, which also records what
+# replaced the pravatar download that used to live here and why.
 
 
 def _join_words(items):
@@ -973,10 +978,12 @@ ALL_FOCUSES = sorted({course_def["focus"] for course_def in COURSE_DEFS})
 CHOICES_PER_QUESTION = 4
 
 # The nine pathways from the client's "Courses We need to add" sheet, each
-# holding exactly the courses it listed, in sheet order. The 15 demo pathways
+# holding exactly the courses it listed, in sheet order, plus The Emotional
+# Intelligence Pathway, which the client asked for separately and whose course
+# list has not arrived yet (see its own comment below). The 15 demo pathways
 # that used to live here (homeschool, Ivy League, trades, international...) were
 # removed at the client's request along with the catalog they bundled, so these
-# nine are now the whole offering. TIER_DEFS, QUESTIONNAIRE and
+# ten are now the whole offering. TIER_DEFS, QUESTIONNAIRE and
 # DEFAULT_PATHWAY_AUDIENCES all key off the names and keys below, and a stale
 # reference is a hard KeyError at seed time -- adding a pathway here means
 # adding it to all three (`pathways/tests/test_audience_defaults.py` and
@@ -1185,6 +1192,60 @@ PATHWAY_DEFS = [
             "COH-412"
         ],
     },
+    {
+        # The one pathway that did not come from the "Courses We need to add"
+        # sheet, and the one that is deliberately **empty**: the client asked
+        # for an Emotional Intelligence bundle and is sending its course list
+        # separately, so this seeds the pathway itself -- its name, its copy,
+        # its price, its audiences and its place on the tier ladder -- and
+        # nothing underneath it.
+        #
+        # It seeds PUBLISHED like the other nine, which is the client's call
+        # and worth knowing the shape of: until its courses land it is a live
+        # catalog entry advertising "0 courses" beside a price, and
+        # `checkout_pathways` only refuses an unsellable *custom* pathway, so
+        # it is buyable in that state. Archiving it in Admin -> Pathways does
+        # not hold either, because `_upsert_pathway` re-asserts PUBLISHED on
+        # every run -- the way to take it off sale in the meantime is to stop
+        # seeding it.
+        #
+        # When the course list arrives: add the courses to COURSE_DEFS with
+        # their "Tier N: ..." `subject` labels and list their codes below,
+        # grouped by band (`_seed_pathway_tiers` derives the bands from that
+        # grouping). That one edit is also what puts this pathway back under
+        # every catalog assertion the other nine are held to --
+        # `test_commands.AWAITING_CURRICULUM` is read off `course_codes`.
+        "key": "emotional_intelligence",
+        "name": "The Emotional Intelligence Pathway",
+        "summary": (
+            "The five habits of emotional intelligence -- self-awareness, "
+            "self-regulation, motivation, empathy and social skill -- taught "
+            "as something practised rather than something you either have or "
+            "do not."
+        ),
+        "description": (
+            "Emotional intelligence is the skill underneath every other one in this "
+            "catalog: noticing what you are feeling before it decides for you, steadying "
+            "yourself when it matters, reading the room accurately, and handling the "
+            "conversations most people avoid. This pathway teaches it as a set of habits "
+            "that can be learned at any age -- naming an emotion precisely enough to do "
+            "something about it, separating a feeling from the story attached to it, "
+            "recovering from a mistake in front of other people, listening past what was "
+            "said, giving and taking criticism without it becoming about character, and "
+            "repairing a relationship rather than writing it off. It is written for the "
+            "locker room, the classroom, the kitchen table and the workplace alike, "
+            "because the same skill is being asked for in all four. It is education, not "
+            "therapy: where the material touches genuine distress it hands over to a "
+            "qualified professional rather than standing in for one."
+        ),
+        # A placeholder for the client to price in the admin once the bundle's
+        # size is known, like every other figure here -- except that this one
+        # cannot be read off a course count yet. `_upsert_pathway` refreshes
+        # `base_price` on every reseed, so an admin's edit to it is overwritten
+        # until that moves out of the defaults.
+        "base_price": 249,
+        "course_codes": [],
+    },
 ]
 
 # The bands *inside* a pathway — the middle level of Pathway > Tier > Course,
@@ -1242,6 +1303,14 @@ PATHWAY_TIER_FOCUS_AREAS = {
 # Branding & Marketing sits under The Blueprint (early positioning, the
 # footprint audit) and The Elite Level (its monetization half), which is the
 # M2M doing what it is there for.
+#
+# Emotional Intelligence does the same across two tiers, for the same reason:
+# The Blueprint, because self-awareness and self-regulation are foundations
+# rather than finishing, and The Pathfinder, whose own focus line already says
+# "self-discovery". Attaching it now rather than when its courses land is what
+# keeps it out of the one state this ladder cannot show — a pathway hanging off
+# no tier is invisible in the tier-driven student UI, which
+# `test_pathways_and_tiers_are_wired_to_real_content` is there to catch.
 TIER_DEFS = [
     {
         "level": 1,
@@ -1250,7 +1319,7 @@ TIER_DEFS = [
         "focus_description": "Early positioning, academic foundations, and avoiding common pitfalls.",
         "category": "Athletic",
         "estimated_duration": "12 Months",
-        "pathway_keys": ["mental_toughness", "branding_marketing"],
+        "pathway_keys": ["mental_toughness", "branding_marketing", "emotional_intelligence"],
     },
     {
         "level": 2,
@@ -1295,7 +1364,7 @@ TIER_DEFS = [
         "focus_description": "Practical life skills, financial independence, career exploration, and self-discovery.",
         "category": "Vocational",
         "estimated_duration": "6 Months",
-        "pathway_keys": ["athlete_life_skills", "entrepreneurship"],
+        "pathway_keys": ["athlete_life_skills", "entrepreneurship", "emotional_intelligence"],
     },
     {
         "level": 7,
@@ -1486,9 +1555,10 @@ DRILL_DEFS = [
 # get_or_creates a question by its text, so editing one on a server that has
 # already been seeded would leave the old row standing next to the new one and
 # show students a question whose answers weight nothing. New OPTIONS under an
-# existing question are safe (they are upserted), which is why the business and
-# coaching answers are filed under "What matters most to you in a curriculum?"
-# rather than under the academic question where they would read oddly.
+# existing question are safe (they are upserted), which is why the business,
+# coaching and emotional-intelligence answers are filed under "What matters
+# most to you in a curriculum?" rather than under the academic question where
+# they would read oddly.
 QUESTIONNAIRE = [
     {
         "text": "What best describes your current situation?",
@@ -1520,6 +1590,7 @@ QUESTIONNAIRE = [
             {"text": "Turning an audience into sponsorships and income", "weights": {"branding_marketing": 3}},
             {"text": "Building and running a business of my own", "weights": {"entrepreneurship": 3}},
             {"text": "Developing the people I lead", "weights": {"coaching": 3, "parent_pathway": 1}},
+            {"text": "Reading people and handling emotion under pressure", "weights": {"emotional_intelligence": 3, "mental_toughness": 1}},
         ],
     },
 ]
@@ -3137,7 +3208,7 @@ class Command(BaseCommand):
             "course_images": {},
             "advisor_images": {},
             "lessons": {},
-            "instructor_avatars": [],
+            "instructor_avatars": {},
             "handouts": {},
         }
 
@@ -3165,13 +3236,7 @@ class Command(BaseCommand):
             if path:
                 assets["provider_thumbnails"][provider] = path
 
-        for image_id in INSTRUCTOR_AVATAR_IDS:
-            path = self._store_asset(
-                f"avatars/seed-instructor-{image_id}.jpg",
-                INSTRUCTOR_AVATAR_URL.format(image_id=image_id),
-            )
-            if path:
-                assets["instructor_avatars"].append(path)
+        assets["instructor_avatars"] = self._store_instructor_images()
 
         self.stdout.write(
             self.style.SUCCESS(
@@ -3222,6 +3287,44 @@ class Command(BaseCommand):
                     f"{len(missing)} course photograph(s) missing from the repository "
                     f"({', '.join(missing[:3])}{'...' if len(missing) > 3 else ''}) — "
                     "those courses seed without one."
+                )
+            )
+        return stored
+
+    def _store_instructor_images(self):
+        """Copies the shipped instructor portraits into MEDIA_ROOT.
+
+        The same rule `_store_course_images` follows, for the same reasons
+        (`_instructor_images.py`): shipped rather than downloaded, stored once,
+        and left alone on a reseed so the stored name stays stable.
+
+        Returns {file name: stored media name}. A file missing from the working
+        tree is reported and skipped rather than raising — a teacher without a
+        photograph still gets the lettered tile the product draws in its place.
+        """
+        stored = {}
+        missing = []
+
+        for file_name in instructor_image_file_names():
+            target = instructor_image_media_path(file_name)
+            if default_storage.exists(target):
+                stored[file_name] = target
+                continue
+
+            source = instructor_image_source_path(file_name)
+            if not source.exists():
+                missing.append(file_name)
+                continue
+
+            with source.open("rb") as handle:
+                stored[file_name] = default_storage.save(target, ContentFile(handle.read()))
+
+        if missing:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"{len(missing)} instructor portrait(s) missing from the repository "
+                    f"({', '.join(missing[:3])}{'...' if len(missing) > 3 else ''}) — "
+                    "those teachers seed without one."
                 )
             )
         return stored
@@ -4741,24 +4844,47 @@ class Command(BaseCommand):
 
         return written
 
-    def _seed_instructor_profiles(self, teachers_by_code, avatars=()):
+    def _seed_instructor_profiles(self, teachers_by_code, avatars=None):
         """Public instructor details (bio, headline, skills, photo) for every teacher
-        that teaches at least one seeded course. `avatars` are stored image paths,
-        handed out in order (wrapping around). Safe to re-run: it updates in place."""
+        that teaches at least one seeded course. Safe to re-run: it updates in place.
+
+        `avatars` is {file name: stored media name} from `_store_instructor_images`,
+        and a teacher is matched to **their own** portrait by name rather than by
+        position in this loop (`_instructor_images.file_name_for`) — position is what
+        used to put a man's photograph on "Emily Rodriguez". A teacher the pool has no
+        file for falls back to cycling it, which is the old behaviour and keeps a name
+        added to `TEACHER_NAMES` from seeding with no face at all.
+
+        The photograph is the one field here that is **not** overwritten outright: it
+        is written only when the profile has none, or still carries one of ours
+        (`is_seeded_avatar`, which also matches the pravatar names earlier seeds
+        stored, so those are replaced). A teacher who uploaded their own photograph
+        through the portal keeps it. The bio and headline have no such marker — they
+        are generated demo copy with nothing to tell an edit from a seed — so those
+        are still refreshed on every run.
+        """
+        avatars = avatars or {}
         grouped = {}
         for course_def in COURSE_DEFS:
             teacher = teachers_by_code.get(course_def["code"])
             if teacher:
                 grouped.setdefault(teacher.pk, (teacher, []))[1].append(course_def)
 
+        pool = sorted(avatars.values())
         for index, (teacher, course_defs) in enumerate(
             sorted(grouped.values(), key=lambda item: item[0].email)
         ):
             details = build_instructor_profile(teacher.first_name, course_defs, index)
-            profile_defaults = {"bio": details["bio"]}
-            if avatars:
-                profile_defaults["avatar"] = avatars[index % len(avatars)]
-            UserProfile.objects.update_or_create(user=teacher, defaults=profile_defaults)
+            profile, _ = UserProfile.objects.get_or_create(user=teacher)
+            profile.bio = details["bio"]
+
+            stored = avatars.get(
+                instructor_image_file_name(teacher.first_name, teacher.last_name)
+            ) or (pool[index % len(pool)] if pool else None)
+            if stored and (not profile.avatar or is_seeded_avatar(profile.avatar.name)):
+                profile.avatar = stored
+            profile.save()
+
             InstructorProfile.objects.update_or_create(
                 user=teacher,
                 defaults={"headline": details["headline"], "skills": details["skills"]},

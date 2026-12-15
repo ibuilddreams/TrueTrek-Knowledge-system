@@ -14,7 +14,7 @@ from common.models import Status
 from courses.models import Category, Course, CourseInstructor
 from enrollments.models import Enrollment
 
-from ..models import InstructorFeedback
+from ..models import InstructorFeedback, InstructorProfile
 
 UserModel = get_user_model()
 
@@ -76,6 +76,73 @@ class InstructorDetailTests(InstructorTestCase):
             self.client.get(reverse("instructor-detail", args=[999999])).status_code,
             status.HTTP_404_NOT_FOUND,
         )
+
+
+class PublicInstructorListTests(InstructorTestCase):
+    """`GET /instructors/public/` — the gallery behind the homepage's expert
+    strip. It has to admit exactly the people `InstructorDetailView` serves,
+    and quote exactly the numbers that page quotes."""
+
+    def setUp(self):
+        super().setUp()
+        self.list_url = reverse("instructor-public-list")
+        # Sorts before "Ryan Ahmed" by name, and has no headline — so the two
+        # of them pin the order rather than only the membership.
+        self.unwritten = make_user(
+            "teach2", UserModel.Roles.TEACHER, first_name="Ada", last_name="Lovelace"
+        )
+        CourseInstructor.objects.create(course=self.course, instructor=self.unwritten)
+        InstructorProfile.objects.create(user=self.teacher, headline="Teaches Claude")
+
+    def _names(self, response):
+        return [row["name"] for row in response.data["data"]["results"]]
+
+    def test_guest_sees_published_teachers_only_and_no_contact_details(self):
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            sorted(self._names(response)), [self.unwritten.name, self.teacher.name]
+        )
+        # A teacher with only a draft course, and every student, stay out of it.
+        self.assertNotIn(self.idle_teacher.name, self._names(response))
+        self.assertNotIn(self.student.name, self._names(response))
+        self.assertNotIn(self.teacher.email, str(response.data))
+        self.assertNotIn(self.idle_teacher.email, str(response.data))
+
+    def test_card_stats_match_the_instructor_page(self):
+        card = next(
+            row
+            for row in self.client.get(self.list_url).data["data"]["results"]
+            if row["id"] == self.teacher.id
+        )
+        detail = self.client.get(self.detail_url).data["data"]
+
+        self.assertEqual(card["stats"], detail["stats"])
+        self.assertEqual(card["stats"]["courses"], 1)
+        self.assertEqual(card["stats"]["students"], 1)
+
+    def test_a_filled_in_profile_is_listed_first(self):
+        # Ada sorts first by name but has written nothing, so the finished
+        # profile leads — the whole reason the gallery has its own ordering.
+        self.assertEqual(
+            self._names(self.client.get(self.list_url)),
+            [self.teacher.name, self.unwritten.name],
+        )
+
+    def test_suspended_teacher_is_dropped(self):
+        self.teacher.account_status = UserModel.AccountStatus.SUSPENDED
+        self.teacher.save()
+
+        self.assertEqual(
+            self._names(self.client.get(self.list_url)), [self.unwritten.name]
+        )
+
+    def test_page_size_limits_the_preview(self):
+        response = self.client.get(self.list_url, {"page_size": 1})
+
+        self.assertEqual(response.data["data"]["count"], 2)
+        self.assertEqual(self._names(response), [self.teacher.name])
 
 
 class InstructorFeedbackTests(InstructorTestCase):

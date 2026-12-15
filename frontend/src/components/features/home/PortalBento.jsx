@@ -320,6 +320,18 @@ const DELIVERY_MODE_EXAMPLES = {
 // looks the same either way. `controls` rather than a hand-built play button:
 // this is a small example panel, not the briefing room's player, and the
 // browser's own chrome is the one thing here that needs no maintenance.
+//
+// **Both clips carry sound**, so there is no `muted` here and must not be: the
+// stock footage is silent (Mixkit's free video has no audio track at all) and
+// a music bed was muxed onto each precisely so an example of what a course
+// opens with does not play with a dead speaker icon — see
+// `/public/videos/samples/CREDITS.md`, where the music's separate licence,
+// its provenance and the levels it was mixed at are recorded. What keeps
+// that safe is the pair of things this element does *not* say: no `autoplay`
+// and no `muted`, so the page can only make a noise after somebody presses
+// play, and the volume and mute they then reach for are the browser's own.
+// Adding `autoplay` here would turn a silent homepage into one that talks
+// over its visitor, and is the single edit to avoid.
 function ExampleVideo({ video, heading, code, title }) {
   return (
     <figure className="m-0 grid min-w-0 gap-2">
