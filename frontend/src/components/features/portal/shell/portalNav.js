@@ -105,6 +105,7 @@ const TEACHER_NAV = [
     heading: "Teach",
     items: [
       { slug: "dashboard", label: "Dashboard", icon: LayoutDashboard, title: "Dashboard" },
+      { slug: "manuals", label: "Instructional manuals", icon: List, title: "Instructional manuals" },
       { slug: "courses", label: "My courses", icon: BookOpen, title: "My courses" },
       { slug: "students", label: "Students & scores", icon: Users, title: "Students & scores" },
       { slug: "progress", label: "Progress", icon: TrendingUp, title: "Progress" },
@@ -156,7 +157,6 @@ const TEACHER_NAV = [
   {
     heading: "Resources",
     items: [
-      { slug: "manuals", label: "Instructional manuals", icon: List, title: "Instructional manuals" },
       { slug: "documents", label: "Curriculum documents", icon: Folder, title: "Curriculum documents" },
       { slug: "requests", label: "Requests", icon: Inbox, title: "Requests" },
       // `public-profile`, not `profile`: the design reserves `profile` for the

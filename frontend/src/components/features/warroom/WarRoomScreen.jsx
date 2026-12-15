@@ -6,16 +6,25 @@ import { AlertCircle, RefreshCw } from "lucide-react";
 import { getMyWarRoomRooms } from "@/services/warRoomService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { roomKey } from "@/lib/warRoom";
+import {
+  WAR_ROOM_EXAMPLE_KEY,
+  WAR_ROOM_EXAMPLE_ROOM,
+} from "@/data/warRoomExample";
 import RoomList from "./RoomList";
 import RoomThread from "./RoomThread";
+import ExampleRoomThread from "./ExampleRoomThread";
 import EmptyRoomState from "./EmptyRoomState";
 
-export default function WarRoomScreen() {
+export default function WarRoomScreen({ showExampleConversation = false }) {
   // The *key* of the open room, not the room object: a course and a pathway
   // can share an id (so `id` is not an identity here), and holding the key
   // means the open room is re-read from each poll rather than frozen at the
   // moment it was picked — its last message and member count stay live.
-  const [selectedKey, setSelectedKey] = useState(null);
+  // Teacher portal opens on the Oumar & Matt example so a first visit has a
+  // reference thread instead of an empty pane.
+  const [selectedKey, setSelectedKey] = useState(
+    showExampleConversation ? WAR_ROOM_EXAMPLE_KEY : null,
+  );
 
   const roomsQuery = useQuery({
     queryKey: ["warroomRooms"],
@@ -28,14 +37,26 @@ export default function WarRoomScreen() {
 
   const rooms = useMemo(() => roomsQuery.data || [], [roomsQuery.data]);
 
+  // Example room leads the list when the teacher portal asked for it — real
+  // rooms follow unchanged.
+  const displayRooms = useMemo(
+    () =>
+      showExampleConversation ? [WAR_ROOM_EXAMPLE_ROOM, ...rooms] : rooms,
+    [rooms, showExampleConversation],
+  );
+
   // Most users only belong to one room — jump straight to the thread instead
   // of forcing a pointless one-item list in front of it. A key that no longer
   // matches a room (a pathway refunded, a course unenrolled) falls back the
-  // same way.
-  const selectedRoom = useMemo(
-    () => rooms.find((room) => roomKey(room) === selectedKey) || rooms[0] || null,
-    [rooms, selectedKey]
-  );
+  // same way. The example key is kept when it is still in the list.
+  const selectedRoom = useMemo(() => {
+    const match = displayRooms.find((room) => roomKey(room) === selectedKey);
+    if (match) return match;
+    if (showExampleConversation) return WAR_ROOM_EXAMPLE_ROOM;
+    return rooms[0] || null;
+  }, [displayRooms, rooms, selectedKey, showExampleConversation]);
+
+  const isExampleSelected = Boolean(selectedRoom?.is_example);
 
   if (roomsQuery.isError) {
     return (
@@ -58,7 +79,7 @@ export default function WarRoomScreen() {
     );
   }
 
-  const showList = rooms.length > 1;
+  const showList = displayRooms.length > 1;
   // On a phone the list and the thread share the screen: picking a room hands
   // it over, and Back hands it straight back.
   const isThreadOpenOnMobile = Boolean(selectedKey);
@@ -70,7 +91,7 @@ export default function WarRoomScreen() {
           className={`${isThreadOpenOnMobile ? "hidden" : "flex"} sm:flex flex-col w-full sm:w-80 flex-1 sm:flex-none min-h-0 border-b sm:border-b-0 sm:border-r border-cn-p-line`}
         >
           <RoomList
-            rooms={rooms}
+            rooms={displayRooms}
             isLoading={roomsQuery.isLoading}
             selectedKey={roomKey(selectedRoom)}
             onSelectRoom={(room) => setSelectedKey(roomKey(room))}
@@ -85,6 +106,10 @@ export default function WarRoomScreen() {
           <div className="flex-1 flex items-center justify-center">
             <RefreshCw className="w-5 h-5 text-cn-p-muted animate-spin" />
           </div>
+        ) : isExampleSelected ? (
+          <ExampleRoomThread
+            onBack={showList ? () => setSelectedKey(null) : undefined}
+          />
         ) : selectedRoom ? (
           <RoomThread
             room={selectedRoom}

@@ -129,7 +129,7 @@ export default function RecurrenceField({
       >
         <option value={FREQUENCY.NONE}>Does not repeat</option>
         <option value={FREQUENCY.DAILY}>Daily</option>
-        <option value={FREQUENCY.WEEKLY}>Weekly on chosen days</option>
+        <option value={FREQUENCY.WEEKLY}>Custom</option>
       </select>
 
       {isRepeating && (

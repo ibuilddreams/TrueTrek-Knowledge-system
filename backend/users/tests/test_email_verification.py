@@ -120,7 +120,7 @@ class SignupResponseReportsTheSendTests(APITransactionTestCase):
         wondering what they did wrong.
         """
         with patch(
-            "users.verification.send_mail",
+            "users.verification.send_branded_mail",
             side_effect=SMTPAuthenticationError(535, b"nope"),
         ):
             response = self.client.post(SIGNUP_URL, self._payload(), format="json")
@@ -394,7 +394,7 @@ class ResendVerificationViewTests(APITestCase):
         self.client.force_authenticate(self.user)
 
         with patch(
-            "users.verification.send_mail", side_effect=SMTPAuthenticationError(535, b"nope")
+            "users.verification.send_branded_mail", side_effect=SMTPAuthenticationError(535, b"nope")
         ):
             response = self.client.post(RESEND_URL)
 

@@ -46,7 +46,7 @@ import logging
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
-from django.core.mail import send_mail
+from common.mail import send_branded_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 
@@ -145,23 +145,22 @@ def send_verification_email(user):
     greeting = f"Hi {first_name}," if first_name else "Hi,"
 
     try:
-        send_mail(
+        send_branded_mail(
             subject="Confirm your email address for Cool Nerds",
-            message=(
-                f"{greeting}\n\n"
-                "Please confirm this is your email address so we can reach you — "
-                "this is where your account's notifications, and any decision on a "
-                "teacher application, will be sent.\n\n"
-                f"Confirm your address:\n{link}\n\n"
-                "The link works for a few days, and asking for a new one "
-                "replaces it — so always use the most recent email. If your "
-                "link no longer works, sign in and ask for another from "
-                "Profile & settings.\n\n"
-                "If you did not create a Cool Nerds account, you can ignore this "
-                "email and nothing further will happen."
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[user.email],
+            heading="Verify your email address",
+            paragraphs=[
+                greeting,
+                "To continue setting up your account, please verify that this "
+                "is your email address — this is where your account's "
+                "notifications, and any decision on a teacher application, "
+                "will be sent.",
+                "If you did not create a Cool Nerds account, you can ignore "
+                "this email and nothing further will happen.",
+            ],
+            note="This link will expire in a few days. Asking for a new one replaces it.",
+            action_url=link,
+            action_label="Verify Your Email Address",
             fail_silently=False,
         )
     except Exception:

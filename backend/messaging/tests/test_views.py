@@ -203,7 +203,10 @@ class AdvisorAskViewTests(MessagingTestCase):
         self.assertEqual(mail.outbox[0].to, [self.student.email])
         self.assertIn("received your cool nerdz question", mail.outbox[0].subject.lower())
         self.assertIn("within 24 hours", mail.outbox[0].body)
-        self.assertIn("Open your portal:", mail.outbox[0].body)
+        self.assertIn("Go to my portal:", mail.outbox[0].body)
+        self.assertTrue(mail.outbox[0].alternatives)
+        self.assertIn("text/html", mail.outbox[0].alternatives[0][1])
+        self.assertIn("coolnerdz", mail.outbox[0].alternatives[0][0])
 
     def test_asking_again_reuses_the_same_advisor_conversation(self):
         self.teacher.is_advisor = True

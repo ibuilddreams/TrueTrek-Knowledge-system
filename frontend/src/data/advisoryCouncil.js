@@ -154,7 +154,9 @@ export const ADVISORY_COUNCIL = [
     topic: "Athletic Development",
     role: "Athletic development advisor",
     focus: "Athletic development",
-    photo: "/images/advisors/mj-reynolds.jpg",
+    // Client asked this homepage portrait removed — a blank seat is better
+    // than a poor photograph (same rule as the teaching advisor seat).
+    photo: null,
     onHomeRail: true,
     prompts: [
       "How does an athlete train through a long season without breaking down?",

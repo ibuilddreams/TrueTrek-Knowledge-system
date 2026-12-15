@@ -60,7 +60,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.core.mail import EmailMessage
+from common.mail import send_branded_mail
 from django.db import IntegrityError, close_old_connections, transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -1522,6 +1522,10 @@ def _email_notes_ready(session, run=None):
     attachment = _notes_attachment(run)
 
     sent = 0
+    attachments = None
+    if attachment:
+        attachments = [(attachment[0], attachment[1], "application/pdf")]
+
     for email, name, is_host in recipients:
         link = admin_link if is_host else student_link
         where = (
@@ -1530,33 +1534,30 @@ def _email_notes_ready(session, run=None):
             else "They're under War Room Live → Past & Recordings in your student portal."
         )
         attached_line = (
-            "They're attached to this email as a PDF, and they're also in your "
-            "portal:\n"
+            "They're attached to this email as a PDF, and they're also in your portal."
             if attachment
-            else "You'll find them in your portal:\n"
+            else "You'll find them in your portal."
         )
-        body = (
-            f"Hi {name},\n\n"
-            f"The notes from \"{session.title}\" — the War Room Live session on "
-            f"{format_date_long(session.scheduled_at)} — are ready to read.\n\n"
-            f"{attached_line}{where}\n{link}\n\n"
-            "They were written automatically from a transcript of the session and "
-            "haven't been checked by anyone who was in it, so treat anything "
-            "surprising as something to ask about.\n\n"
-            "The Cool Nerds Team"
-        )
-
         try:
-            message = EmailMessage(
+            sent += send_branded_mail(
                 subject=subject,
-                body=body,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[email],
+                recipient_list=[email],
+                heading="Session notes ready",
+                paragraphs=[
+                    f"Hi {name},",
+                    f'The notes from "{session.title}" — the War Room Live '
+                    f"session on {format_date_long(session.scheduled_at)} — "
+                    "are ready to read.",
+                    f"{attached_line} {where}",
+                    "They were written automatically from a transcript of the "
+                    "session and haven't been checked by anyone who was in it, "
+                    "so treat anything surprising as something to ask about.",
+                ],
+                action_url=link,
+                action_label="Open your portal",
+                attachments=attachments,
+                fail_silently=True,
             )
-            if attachment:
-                message.attach(attachment[0], attachment[1], "application/pdf")
-            message.send(fail_silently=True)
-            sent += 1
         except Exception:  # noqa: BLE001 - one bad address must not stop the room
             logger.exception(
                 "live_sessions: could not email the notes from session %s to a "

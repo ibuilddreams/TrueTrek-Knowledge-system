@@ -14,6 +14,7 @@ import {
 import { startMyAdvisorApplication } from "@/services/advisorOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError } from "@/lib/toast";
+import { useAuth } from "@/hooks/useAuth";
 import { SAFEGUARDING_COMMITMENTS } from "@/constants/advisorOnboarding";
 import PortalCard from "@/components/features/portal/shell/PortalCard";
 import { PortalButton } from "@/components/features/portal/shell/PortalUI";
@@ -45,6 +46,11 @@ import {
  */
 export default function AdvisorApplicationInvite() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const rawFirstName = (user?.name || "").trim().split(" ")[0] || "";
+  const teacherFirstName = rawFirstName
+    ? rawFirstName.charAt(0).toUpperCase() + rawFirstName.slice(1)
+    : "";
 
   const startMutation = useMutation({
     mutationFn: startMyAdvisorApplication,
@@ -66,6 +72,20 @@ export default function AdvisorApplicationInvite() {
 
   return (
     <div className="space-y-6">
+      {/* Same accent hero band as the teacher dashboard welcome. */}
+      <PortalCard tone="accent" className="p-8">
+        <p className="text-[32px] leading-[1.2] font-extrabold tracking-[-0.02em] text-white sm:text-[36px]">
+          Welcome{teacherFirstName ? `, ${teacherFirstName}` : ""}
+        </p>
+        <h2 className="mt-2 text-[22px] leading-[1.25] font-bold tracking-[-0.015em] text-white sm:text-[26px]">
+          Earn extra money as an advisor
+        </h2>
+        <p className="mt-2 max-w-[58ch] text-white/80">
+          Serve as an advisor and answer student questions for a certain number
+          of hours a day.
+        </p>
+      </PortalCard>
+
       <PortalCard className="overflow-hidden">
         <div className="flex flex-col gap-5 p-6 sm:flex-row sm:items-start sm:p-8">
           <span className="grid h-14 w-14 flex-none place-items-center rounded-cn-p-sm bg-cn-p-soft text-cn-p-soft-ink">
