@@ -1,9 +1,9 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
 from django.db import models, transaction
 from django.utils import timezone
 
+from common.mail import send_branded_mail
 from courses.models import CourseInstructor
 from enrollments.models import Enrollment
 
@@ -188,18 +188,14 @@ def notify_student_of_advisor_question(student, _question):
         "get back to you within 24 hours. You'll find the reply in your "
         "Cool Nerdz Portal."
     )
-    body = "\n\n".join(
-        [
-            opening,
-            f"Open your portal: {settings.FRONTEND_URL}/studentportal",
-        ]
-    )
     transaction.on_commit(
-        lambda: send_mail(
+        lambda: send_branded_mail(
             subject=subject,
-            message=body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[email],
+            heading="Question received",
+            paragraphs=[opening],
+            action_url=f"{settings.FRONTEND_URL}/studentportal",
+            action_label="Go to my portal",
             fail_silently=True,
         )
     )

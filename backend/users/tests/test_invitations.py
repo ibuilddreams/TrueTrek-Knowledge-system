@@ -220,7 +220,7 @@ class InvitationTests(APITestCase):
         self.assertEqual(data["email_status"], "NOT_CONFIGURED")
         self.assertIn("setup_link", data)
 
-    @patch("users.invitations.send_mail", side_effect=RuntimeError("secret SMTP error"))
+    @patch("users.invitations.send_branded_mail", side_effect=RuntimeError("secret SMTP error"))
     def test_email_failure_preserves_approval_and_manual_link(self, mocked):
         data = self.invite(approved=True)
         self.assertTrue(data["nda_approved"])
@@ -274,7 +274,7 @@ class InvitationTests(APITestCase):
         data = self.invite(approved=True)
         user = self.accept(data["setup_link"])
         self.client.force_authenticate(user)
-        with patch("users.invitations.send_mail", side_effect=RuntimeError("SMTP unavailable")):
+        with patch("users.invitations.send_branded_mail", side_effect=RuntimeError("SMTP unavailable")):
             with self.captureOnCommitCallbacks(execute=True):
                 response = self.client.post("/api/feedback/", {"rating": 5, "comments": "Helpful"})
         self.assertEqual(response.status_code, 201)
@@ -289,7 +289,7 @@ class InvitationTests(APITestCase):
         self.assertIsNotNone(feedback.admin_email_sent_at)
 
     def test_pending_invitation_failed_email_can_be_retried_without_granting_access(self):
-        with patch("users.invitations.send_mail", side_effect=RuntimeError("SMTP unavailable")):
+        with patch("users.invitations.send_branded_mail", side_effect=RuntimeError("SMTP unavailable")):
             data = self.invite()
         self.assertEqual(data["email_status"], "FAILED")
         url = f'/api/invitations/{data["id"]}/email/'
@@ -378,7 +378,7 @@ class InvitationConcurrencyTests(APITransactionTestCase):
             futures = [executor.submit(post) for _ in range(2)]
             return sorted(future.result(timeout=30) for future in futures)
 
-    @patch("users.invitations.send_mail", return_value=1)
+    @patch("users.invitations.send_branded_mail", return_value=1)
     def test_concurrent_approval_sends_once(self, send):
         codes = self.parallel_posts(f"/api/invitations/{self.invitation_id}/approve/", {}, self.admin)
         self.assertEqual(codes, [200, 200])

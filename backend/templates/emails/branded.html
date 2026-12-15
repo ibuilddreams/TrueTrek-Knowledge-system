@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<title>{{ heading }}</title>
+<style>
+  body { margin: 0; padding: 0; }
+  table { border-collapse: collapse; }
+  a { text-decoration: none; }
+  @media screen and (max-width: 620px) {
+    .outer-pad { padding: 24px 12px !important; }
+    .card-pad { padding: 28px 22px !important; }
+    .email-title { font-size: 24px !important; line-height: 1.25 !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#f3f3f3;color:#111111;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
+  <div style="display:none;font-size:1px;line-height:1px;color:#f3f3f3;max-height:0;max-width:0;opacity:0;overflow:hidden;">
+    {{ preheader|default:heading }}
+  </div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#f3f3f3;">
+    <tr>
+      <td class="outer-pad" align="center" style="padding:40px 16px;">
+        <!--[if mso]><table role="presentation" width="560" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background-color:#ffffff;border-radius:12px;overflow:hidden;">
+          <tr>
+            <td class="card-pad" style="padding:32px 36px 24px;background-color:#ffffff;">
+              <p style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-0.02em;color:#111111;">
+                coolnerdz
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 36px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr><td style="border-top:1px solid #e8e8e8;font-size:0;line-height:0;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="card-pad" style="padding:28px 36px 32px;background-color:#ffffff;">
+              <h1 class="email-title" style="margin:0 0 16px;font-family:Arial,Helvetica,sans-serif;font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-0.02em;color:#111111;">
+                {{ heading }}
+              </h1>
+              {% for paragraph in paragraphs %}
+              <p style="margin:0 0 14px;font-size:15px;line-height:24px;color:#666666;">{{ paragraph }}</p>
+              {% endfor %}
+              {% if note %}
+              <p style="margin:0 0 22px;font-size:15px;line-height:24px;color:#666666;">{{ note }}</p>
+              {% endif %}
+              {% if action_url %}
+              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:8px 0 0;">
+                <tr>
+                  <td align="center" bgcolor="#2450e6" style="border-radius:999px;">
+                    <a href="{{ action_url }}" style="display:inline-block;padding:14px 28px;font-size:15px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;background-color:#2450e6;">
+                      {{ action_label }}
+                    </a>
+                  </td>
+                </tr>
+              </table>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 36px;background-color:#ffffff;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                <tr><td style="border-top:1px solid #e8e8e8;font-size:0;line-height:0;">&nbsp;</td></tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:12px 36px;background-color:#2450e6;">
+              <p style="margin:0 0 2px;font-size:12px;line-height:16px;color:#ffffff;">
+                coolnerdz — Learn. Grow. Move forward.
+              </p>
+              <p style="margin:0;font-size:11px;line-height:16px;color:#d6e0ff;">
+                © {{ year }} Cool Nerdz. All rights reserved.
+              </p>
+            </td>
+          </tr>
+        </table>
+        <!--[if mso]></td></tr></table><![endif]-->
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

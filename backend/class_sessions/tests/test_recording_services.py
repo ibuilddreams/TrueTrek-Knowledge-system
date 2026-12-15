@@ -982,11 +982,11 @@ class RecordingEmailTests(RecordingTestCase):
             status=ClassSessionRecording.RecordingStatus.PROCESSING, storage_key=MP4
         )
         with mock.patch.object(
-            services, "send_mass_mail", side_effect=OSError("smtp down")
+            services, "send_branded_mail", side_effect=OSError("smtp down")
         ):
             with self.assertRaises(OSError):
-                # `fail_silently` lives inside send_mass_mail, so the stub has
-                # to stand in for the real failure path to be meaningful —
+                # `fail_silently` lives inside send_branded_mail, so the stub
+                # has to stand in for the real failure path to be meaningful —
                 # what matters is the row below.
                 with self.captureOnCommitCallbacks(execute=True):
                     services.publish_recording(recording.pk)

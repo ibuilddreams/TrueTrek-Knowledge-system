@@ -7,12 +7,12 @@ from datetime import timedelta
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from django.template.loader import render_to_string
 from django.utils import timezone
+
+from common.mail import send_branded_mail
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -136,9 +136,21 @@ def send_notification(subject, message, recipient, context):
     if not recipient:
         return "NOT_CONFIGURED"
     try:
-        count = send_mail(subject, message, settings.DEFAULT_FROM_EMAIL, [recipient],
-                          fail_silently=False,
-                          html_message=render_to_string("users/notification_email.html", context))
+        paragraphs = list(context.get("paragraphs") or [])
+        secondary_url = context.get("secondary_url")
+        secondary_label = context.get("secondary_label")
+        if secondary_url and secondary_url != context.get("action_url"):
+            paragraphs.append(f"{secondary_label or 'Continue'}: {secondary_url}")
+        count = send_branded_mail(
+            subject=subject,
+            recipient_list=[recipient],
+            heading=context.get("heading") or subject,
+            paragraphs=paragraphs,
+            action_url=context.get("action_url"),
+            action_label=context.get("action_label"),
+            note=context.get("note"),
+            fail_silently=False,
+        )
         return "SENT" if count else "FAILED"
     except Exception:
         # Never expose SMTP credentials or discard saved work because mail failed.

@@ -38,7 +38,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.files.base import ContentFile
-from django.core.mail import EmailMessage, send_mass_mail
+from common.mail import send_branded_mail
 from django.db import IntegrityError, close_old_connections, transaction
 from django.db.models import (
     Count,
@@ -2227,7 +2227,7 @@ def _email_recording_ready(session):
     teacher_link = f"{base_url}{getattr(settings, 'CLASS_RECORDING_TEACHER_PORTAL_PATH', '')}"
     subject = f"Recording ready: {session.title}"
 
-    messages = []
+    sent = 0
     for email, name, is_teacher in recipients:
         link = teacher_link if is_teacher else student_link
         where = (
@@ -2235,26 +2235,31 @@ def _email_recording_ready(session):
             if is_teacher
             else "It's under Live Classes → Past Classes in your student portal."
         )
-        body = (
-            f"Hi {name},\n\n"
-            f"The recording of \"{session.title}\" ({session.course.code} — "
-            f"{session.course.title}) is ready to watch.\n\n"
-            f"{where}\n{link}\n\n"
-            "The recording is only available to people on this course, and the "
-            "link you get there is tied to you and expires, so please don't "
-            "share it on.\n\n"
-            "The Cool Nerds Team"
+        # One branded card per address so nobody else's To: header leaks.
+        sent += send_branded_mail(
+            subject=subject,
+            recipient_list=[email],
+            heading="Recording ready",
+            paragraphs=[
+                f"Hi {name},",
+                f'The recording of "{session.title}" ({session.course.code} — '
+                f"{session.course.title}) is ready to watch.",
+                where,
+                "The recording is only available to people on this course, and "
+                "the link you get there is tied to you and expires, so please "
+                "don't share it on.",
+            ],
+            action_url=link,
+            action_label="Open your portal",
+            fail_silently=True,
         )
-        messages.append((subject, body, settings.DEFAULT_FROM_EMAIL, [email]))
 
-    # One connection, one message per address.
-    send_mass_mail(tuple(messages), fail_silently=True)
     logger.info(
         "class_sessions: emailed %s people about the recording of class %s",
-        len(messages),
+        sent,
         session.pk,
     )
-    return len(messages)
+    return sent
 
 
 # ---------------------------------------------------------------------------
@@ -4528,6 +4533,10 @@ def _email_notes_ready(session, notes=None):
     attachment = _notes_attachment(notes)
 
     sent = 0
+    attachments = None
+    if attachment:
+        attachments = [(attachment[0], attachment[1], "application/pdf")]
+
     for email, name, is_teacher in recipients:
         link = teacher_link if is_teacher else student_link
         where = (
@@ -4536,33 +4545,29 @@ def _email_notes_ready(session, notes=None):
             else "They're under Live Classes → Past Classes in your student portal."
         )
         attached_line = (
-            "They're attached to this email as a PDF, and they're also in your "
-            "portal:\n"
+            "They're attached to this email as a PDF, and they're also in your portal."
             if attachment
-            else "You'll find them in your portal:\n"
+            else "You'll find them in your portal."
         )
-        body = (
-            f"Hi {name},\n\n"
-            f"The notes from \"{session.title}\" ({session.course.code} — "
-            f"{session.course.title}) are ready to read.\n\n"
-            f"{attached_line}{where}\n{link}\n\n"
-            "They were written automatically from a transcript of the class and "
-            "haven't been checked by your teacher, so treat anything surprising "
-            "as something to ask about.\n\n"
-            "The Cool Nerds Team"
-        )
-
         try:
-            message = EmailMessage(
+            sent += send_branded_mail(
                 subject=subject,
-                body=body,
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                to=[email],
+                recipient_list=[email],
+                heading="Class notes ready",
+                paragraphs=[
+                    f"Hi {name},",
+                    f'The notes from "{session.title}" ({session.course.code} — '
+                    f"{session.course.title}) are ready to read.",
+                    f"{attached_line} {where}",
+                    "They were written automatically from a transcript of the "
+                    "class and haven't been checked by your teacher, so treat "
+                    "anything surprising as something to ask about.",
+                ],
+                action_url=link,
+                action_label="Open your portal",
+                attachments=attachments,
+                fail_silently=True,
             )
-            if attachment:
-                message.attach(attachment[0], attachment[1], "application/pdf")
-            message.send(fail_silently=True)
-            sent += 1
         except Exception:  # noqa: BLE001 - one bad address must not stop the class
             logger.exception(
                 "class_sessions: could not email the notes from class %s to a recipient",

@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
+from common.mail import send_branded_mail
 from django.db import transaction
 from django.db.models import Avg, Count, Max, Q
 from django.utils import timezone
@@ -97,15 +97,16 @@ def send_password_reset_email(email):
     token = default_token_generator.make_token(user)
     reset_link = f"{settings.FRONTEND_URL}/reset-password?uid={uid}&token={token}"
 
-    send_mail(
+    send_branded_mail(
         subject="Reset your Cool Nerds password",
-        message=(
-            "We received a request to reset your Cool Nerds password.\n\n"
-            f"Reset your password using the link below:\n{reset_link}\n\n"
-            "If you didn't request this, you can safely ignore this email."
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[user.email],
+        heading="Reset your password",
+        paragraphs=[
+            "We received a request to reset your Cool Nerds password.",
+            "If you didn't request this, you can safely ignore this email.",
+        ],
+        action_url=reset_link,
+        action_label="Reset Your Password",
         fail_silently=True,
     )
 

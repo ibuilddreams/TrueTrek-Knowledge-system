@@ -26,7 +26,7 @@ same constraint — so this is a cron-driven command, not a background task).
 from datetime import timedelta
 
 from django.conf import settings
-from django.core.mail import send_mail
+from common.mail import send_branded_mail
 from django.utils import timezone
 
 from .models import StudentEngagementStatus
@@ -87,17 +87,18 @@ def send_reengagement_email(student):
     fail_silently=True convention already used for password-reset email
     (users/services.py) so a broken SMTP config never blocks the management
     command or surfaces an error to anyone."""
-    send_mail(
+    send_branded_mail(
         subject="We miss you at Cool Nerds — come back and keep your streak alive",
-        message=(
-            f"Hi {student.name or student.username},\n\n"
+        recipient_list=[student.email],
+        heading="We miss you at Cool Nerds",
+        paragraphs=[
+            f"Hi {student.name or student.username},",
             "We noticed you haven't completed a Daily Drill in a few days and "
             "your streak has reset. Log back in today to pick up where you "
             "left off, rebuild your streak, and keep earning points toward "
-            "your rewards.\n\n"
-            "See you soon,\nThe Cool Nerds Team"
-        ),
-        from_email=settings.DEFAULT_FROM_EMAIL,
-        recipient_list=[student.email],
+            "your rewards.",
+        ],
+        action_url=f"{settings.FRONTEND_URL}/studentportal",
+        action_label="Open your portal",
         fail_silently=True,
     )

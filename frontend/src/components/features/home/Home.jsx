@@ -47,7 +47,10 @@ import {
   getPublicPathwayById,
   getPublicPathways,
 } from "@/services/pathwaysService";
-import { getPublicCourses } from "@/services/coursesService";
+import {
+  getPublicCourseFilters,
+  getPublicCourses,
+} from "@/services/coursesService";
 import { formatCoursePrice } from "@/lib/store";
 import { toPathwayParagraphs } from "@/lib/pathwayDescription";
 import { usePathwayPricing } from "@/hooks/usePathwayPricing";
@@ -59,19 +62,16 @@ import CobaltSectionHead from "./CobaltSectionHead";
 import BriefingRoom from "./BriefingRoom";
 import CountUp from "./CountUp";
 import PortalBento from "./PortalBento";
-import { spellNumber, spellNumberCapitalised } from "@/lib/numberWords";
+import { spellNumber } from "@/lib/numberWords";
 import { CATALOG_COURSE_COUNT, CURRICULUM_TIER_COUNT } from "@/lib/catalog";
 import PingDotSpinner from "@/components/ui/PingDotSpinner";
 import PresetPromptPills from "@/components/ui/PresetPromptPills";
 import styles from "./Home.module.css";
 
-// The hero's three headline numbers. The course total is the catalog's own
-// (COURSE_DEFS seeds 335) and the audience count is derived from
-// `AUDIENCE_PROFILES` rather than hard-coded, so adding a seventh card moves
-// the number instead of leaving it wrong.
+// Icon + label only — tier and course values are filled from the same public
+// catalog APIs `/curriculum` uses, so the hero cannot drift from that page.
 const HERO_STATS = [
   {
-    value: String(CURRICULUM_TIER_COUNT),
     label: "Curriculum tiers",
     icon: (
       <svg
@@ -92,12 +92,10 @@ const HERO_STATS = [
     ),
   },
   {
-    value: String(CATALOG_COURSE_COUNT),
     label: "Courses",
     icon: <BookOpen className="w-[18px] h-[18px]" />,
   },
   {
-    value: String(AUDIENCE_PROFILES.length),
     label: "Audiences",
     icon: (
       <svg
@@ -144,19 +142,6 @@ function useDelayedFlag(active, delayMs) {
 // today, so this only bites once a tenth and an eleventh are added — the rail
 // is a column beside one panel, not a directory.
 const HOME_PATHWAY_LIMIT = 10;
-
-// Cool Nerdz audience slug — same contract as `AUDIENCE_PROFILES` / Who it's
-// for. The pathway bundle itself holds 36 courses; the audience page's course
-// total (every published course reachable through that audience's pathways)
-// is what the client wants on the home marquee and explorer for Cool Nerds.
-const COOL_NERDS_AUDIENCE_SLUG = "cool-nerds";
-
-function isCoolNerdsPathway(pathway) {
-  return (
-    pathway?.slug === "the-cool-nerds-pathway" ||
-    pathway?.primary_audience?.slug === COOL_NERDS_AUDIENCE_SLUG
-  );
-}
 
 const PATHWAY_DIFFICULTY_LABELS = {
   BEGINNER: "Beginner",
@@ -510,44 +495,40 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
     }
   };
 
-  // Pathways shown in the "Determine Your Pathway" diagnostic below are the
-  // real, purchasable pathways from the backend (same data as /pathways),
-  // not hardcoded copy — so this section always reflects what's actually
-  // for sale.
+  // Same cache key and payload shape as `/curriculum`, so the marquee and
+  // pathway cards never disagree with that page for the same bundle.
   const { data: pathwaysData, isLoading: isPathwaysLoading } = useQuery({
-    queryKey: ["home-pathways"],
+    queryKey: ["curriculum-pathways"],
     queryFn: async () => {
-      // The whole published catalog, because the explorer below ranks it
-      // before it takes the top ten — a page of twelve would rank twelve
-      // arbitrary rows rather than the catalog's biggest bundles.
       const response = await getPublicPathways({ pageSize: 100 });
       return response?.data?.results || [];
     },
   });
 
-  // Same count Who it's for → Cool Nerdz uses: published courses on pathways
-  // tagged for that audience (`GET /courses/public/?audience=cool-nerds`).
-  const { data: coolNerdsAudienceCourseCount = null } = useQuery({
-    queryKey: ["home-cool-nerds-course-count"],
+  // Same facets Curriculum's tier ladder reads — live tier count for the hero
+  // and ledger, not the seed constant.
+  const { data: curriculumFacets } = useQuery({
+    queryKey: ["curriculum-filters"],
+    queryFn: async () => (await getPublicCourseFilters()).data,
+  });
+
+  // Published catalog size from the public courses list (`count`), same source
+  // the store uses — pageSize 1 is enough because we only need the total.
+  const { data: catalogMeta } = useQuery({
+    queryKey: ["public-catalog-count"],
     queryFn: async () => {
-      const response = await getPublicCourses({
-        page: 1,
-        pageSize: 1,
-        audience: COOL_NERDS_AUDIENCE_SLUG,
-      });
-      return response?.data?.count ?? null;
+      const response = await getPublicCourses({ page: 1, pageSize: 1 });
+      return { count: response?.data?.count || 0 };
     },
   });
 
-  const pathways = useMemo(() => {
-    const rows = pathwaysData || [];
-    if (coolNerdsAudienceCourseCount == null) return rows;
-    return rows.map((pathway) =>
-      isCoolNerdsPathway(pathway)
-        ? { ...pathway, course_count: coolNerdsAudienceCourseCount }
-        : pathway,
-    );
-  }, [pathwaysData, coolNerdsAudienceCourseCount]);
+  const pathways = useMemo(() => pathwaysData || [], [pathwaysData]);
+  const curriculumTierCount =
+    curriculumFacets?.tiers?.length > 0
+      ? curriculumFacets.tiers.length
+      : CURRICULUM_TIER_COUNT;
+  const catalogCourseCount =
+    catalogMeta?.count > 0 ? catalogMeta.count : CATALOG_COURSE_COUNT;
 
   // The explorer's rail: the catalog's ten biggest bundles, largest first.
   // Pathways holding the same number of courses keep the catalog's own order
@@ -595,46 +576,14 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
   const selectedPathwayRow = topPathways.find(
     (pathway) => pathway.id === selectedPathwayId,
   );
-  const recommended = useMemo(() => {
-    const base = {
-      ...(selectedPathwayRow || {}),
-      ...(selectedPathway || {}),
-    };
-    // Detail overwrites list fields; keep the audience course total for Cool
-    // Nerds so the panel does not snap back to the pathway-only 36.
-    if (
-      coolNerdsAudienceCourseCount != null &&
-      isCoolNerdsPathway(base)
-    ) {
-      return { ...base, course_count: coolNerdsAudienceCourseCount };
-    }
-    return base;
-  }, [selectedPathwayRow, selectedPathway, coolNerdsAudienceCourseCount]);
+  const recommended = {
+    ...(selectedPathwayRow || {}),
+    ...(selectedPathway || {}),
+  };
 
-  const recommendedCopy = useMemo(() => {
-    const raw = recommended.description || recommended.summary || "";
-    if (
-      coolNerdsAudienceCourseCount == null ||
-      !isCoolNerdsPathway(recommended) ||
-      !raw
-    ) {
-      return raw;
-    }
-    // Seed copy still opens "Thirty-six courses…"; keep that sentence on the
-    // audience total from the courses API rather than inventing new prose.
-    return raw.replace(
-      /^(Thirty-six|\d+) courses\b/i,
-      `${spellNumberCapitalised(coolNerdsAudienceCourseCount)} courses`,
-    );
-  }, [
-    recommended.description,
-    recommended.summary,
-    recommended.slug,
-    recommended.primary_audience?.slug,
-    coolNerdsAudienceCourseCount,
-  ]);
-
-  const recommendedParagraphs = toPathwayParagraphs(recommendedCopy);
+  const recommendedParagraphs = toPathwayParagraphs(
+    recommended.description || recommended.summary,
+  );
   const activeAdvisoryTopic = getCouncilAdvisor(selectedConsultAdvisorId);
   const activeChatAdvisor = getCouncilAdvisor(selectedChatAdvisorId);
 
@@ -653,7 +602,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
   const ledgerFigures = [
     {
       label: "Tiers",
-      value: CURRICULUM_TIER_COUNT,
+      value: curriculumTierCount,
       note: "From The Blueprint to Critical Thinking, taken in order.",
     },
     {
@@ -665,13 +614,28 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
     },
     {
       label: "Courses",
-      value: CATALOG_COURSE_COUNT,
+      value: catalogCourseCount,
       note: "Every one sits in a tier and at least one pathway.",
     },
     {
       label: "Audiences",
       value: AUDIENCE_PROFILES.length,
       note: "Athletes, scholars, parents, coaches, founders and schools.",
+    },
+  ];
+
+  const heroStats = [
+    {
+      ...HERO_STATS[0],
+      value: String(curriculumTierCount),
+    },
+    {
+      ...HERO_STATS[1],
+      value: String(catalogCourseCount),
+    },
+    {
+      ...HERO_STATS[2],
+      value: String(AUDIENCE_PROFILES.length),
     },
   ];
 
@@ -754,14 +718,14 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
               </button>
             </div>
 
-            {/* The three headline numbers. `HERO_STATS` reads the real
-                catalog counts rather than repeating the design's mock ones. */}
+            {/* The three headline numbers — live catalog totals, same sources
+                as `/curriculum` and the store. */}
             <div
               id="hero-stats"
               className="cn-enter mt-10 grid max-w-[540px] grid-cols-1 rounded-cn-lg border border-cn-rule bg-white shadow-cn-1 sm:grid-cols-3"
               style={{ "--cn-delay": "650ms" }}
             >
-              {HERO_STATS.map((stat) => (
+              {heroStats.map((stat) => (
                 <div
                   key={stat.label}
                   className="flex min-w-0 items-center gap-3 border-t border-cn-rule p-4 first:border-t-0 sm:border-t-0 sm:border-l sm:first:border-l-0"
@@ -895,12 +859,17 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
           />
 
           {/* The design's audience bento: a four-column grid on 260px rows
-              where the two featured profiles hold a 2x2 block each. */}
+              where featured profiles hold a 2x2 block each. Featured tiles
+              render first so Everyone sits with the large bookends up top;
+              the remaining one-cell cards fill the middle. */}
           <div
             id="audience-cards-grid"
             className="grid grid-cols-1 gap-6 sm:auto-rows-[minmax(260px,auto)] sm:grid-cols-2 lg:grid-cols-4"
           >
-            {AUDIENCE_PROFILES.map((profile, index) => (
+            {[
+              ...AUDIENCE_PROFILES.filter((profile) => profile.featured),
+              ...AUDIENCE_PROFILES.filter((profile) => !profile.featured),
+            ].map((profile, index) => (
               <div
                 key={profile.id}
                 data-cn-reveal

@@ -12,7 +12,7 @@ read the same answer rather than each re-deriving it from a status string.
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
+from common.mail import send_branded_mail
 from django.db import transaction
 from django.utils import timezone
 
@@ -721,20 +721,18 @@ def _confirm_submission_to_advisor(onboarding):
     )
 
     recipient = onboarding.user.email
-    body = "\n\n".join(
-        [
-            opening,
-            "You can't edit the application while it's being reviewed. If something "
-            "needs changing, the team can send it back to you.",
-            f"Open your portal: {settings.FRONTEND_URL}/teacherportal",
-        ]
-    )
     transaction.on_commit(
-        lambda: send_mail(
+        lambda: send_branded_mail(
             subject=subject,
-            message=body,
-            from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[recipient],
+            heading="Application received",
+            paragraphs=[
+                opening,
+                "You can't edit the application while it's being reviewed. If "
+                "something needs changing, the team can send it back to you.",
+            ],
+            action_url=f"{settings.FRONTEND_URL}/teacherportal",
+            action_label="Open your portal",
             fail_silently=True,
         )
     )
@@ -776,26 +774,32 @@ def _notify_advisor_of_decision(onboarding, *, account_removed=False):
             related_object_id=onboarding.id,
         )
 
-    body = [opening]
+    paragraphs = [opening]
     if onboarding.review_notes.strip():
-        body.append(f"Notes from the review team:\n{onboarding.review_notes.strip()}")
+        paragraphs.append(
+            f"Notes from the review team:\n{onboarding.review_notes.strip()}"
+        )
     # Telling somebody to open a portal they can no longer sign in to is the
     # one thing this mail must not do.
-    body.append(
-        ACCOUNT_CLOSED_NOTICE
-        if account_removed
-        else f"Open your portal: {settings.FRONTEND_URL}/teacherportal"
-    )
+    action_url = None
+    action_label = None
+    if account_removed:
+        paragraphs.append(ACCOUNT_CLOSED_NOTICE)
+    else:
+        action_url = f"{settings.FRONTEND_URL}/teacherportal"
+        action_label = "Open your portal"
 
     recipient = onboarding.user.email
     # on_commit so nothing is announced that a later failure rolls back —
     # `class_sessions` mails its recordings the same way.
     transaction.on_commit(
-        lambda: send_mail(
+        lambda: send_branded_mail(
             subject=subject,
-            message="\n\n".join(body),
-            from_email=settings.DEFAULT_FROM_EMAIL,
             recipient_list=[recipient],
+            heading=subject,
+            paragraphs=paragraphs,
+            action_url=action_url,
+            action_label=action_label,
             fail_silently=True,
         )
     )

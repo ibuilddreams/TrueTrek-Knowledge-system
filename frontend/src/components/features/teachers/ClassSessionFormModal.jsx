@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Video, X } from "lucide-react";
+import { Check, ShieldCheck, Video, X } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import { getTeacherAssignedCourses } from "@/services/teacherCoursesService";
@@ -20,6 +20,7 @@ import {
 import { EMPTY_RECURRENCE, toPayload, validate as validateRecurrence } from "@/lib/recurrence";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
+import { LIVE_CLASS_BEHAVIOUR_SECURITY_RULES } from "@/constants/liveClassRules";
 
 const INITIAL_FORM = {
   course: "",
@@ -260,6 +261,22 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
       maxWidth="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="rounded-xl border border-cn-p-line bg-cn-p-page px-4 py-3">
+          <div className="flex items-start gap-2.5">
+            <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-cn-p-accent" />
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold text-cn-p-ink">
+                Behaviour and security
+              </p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[12px] leading-snug text-cn-p-ink-2">
+                {LIVE_CLASS_BEHAVIOUR_SECURITY_RULES.map((rule) => (
+                  <li key={rule}>{rule}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+
         {isEditMode ? (
           <div>
             <label className={LABEL_CLASS}>Course</label>

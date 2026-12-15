@@ -8,7 +8,7 @@ it is the failure this replaced a `mailto:` link to avoid — see
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.mail import send_mail
+from common.mail import send_branded_mail
 from django.db import transaction
 
 from notifications.services import create_notifications_for_users
@@ -77,12 +77,13 @@ def _notify_admins(enquiry):
     if not recipients:
         return
 
+    subject = f"Licensing briefing request — {enquiry.school}"
     transaction.on_commit(
-        lambda: send_mail(
-            subject=f"Licensing briefing request — {enquiry.school}",
-            message="\n".join(lines),
-            from_email=settings.DEFAULT_FROM_EMAIL,
+        lambda: send_branded_mail(
+            subject=subject,
             recipient_list=recipients,
+            heading="New licensing briefing request",
+            paragraphs=lines,
             fail_silently=True,
         )
     )

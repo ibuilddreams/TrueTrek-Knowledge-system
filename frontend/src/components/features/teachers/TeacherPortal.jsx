@@ -211,7 +211,9 @@ function TeacherPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
             {activeTab === "courses" && <MyCoursesTab />}
             {activeTab === "students" && <EnrollmentScoresTab />}
             {activeTab === "classes" && <LiveClassesTab />}
-            {activeTab === "warroom" && <WarRoomScreen />}
+            {activeTab === "warroom" && (
+              <WarRoomScreen showExampleConversation />
+            )}
             {activeTab === "messages" && <MessagesScreen />}
             {activeTab === "advisor" && user?.isAdvisor && <AdvisorQuestionsTab />}
             {activeTab === "advisor-application" && <AdvisorApplicationTab />}

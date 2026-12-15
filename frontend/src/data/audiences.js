@@ -23,13 +23,9 @@ import {
 // "Also for" badges on a pathway card. Both render it as an <abbr> so the full
 // name is on hover. Public headings and nav chips use the full name instead.
 //
-// The two `featured` entries are the tall bookend columns of the homepage
-// bento grid; the rest fill the middle columns. Artwork is self-hosted under
-// `public/images/design/`, extracted from the design file so the cards show
-// the photographs the design chose for each audience, rather than hotlinked
-// — they render identically in production with no third-party dependency.
-// Entrepreneurs is the one card the design has no artwork for, so it borrows
-// its own pathway's photograph.
+// `featured` entries are the tall bookend columns of the homepage bento grid
+// (`col-span-2` / `row-span-2`); the rest fill the middle as one-cell cards.
+// Artwork is self-hosted under `public/images/design/`.
 export const AUDIENCE_PROFILES = [
   {
     id: "student-athletes",
@@ -51,6 +47,7 @@ export const AUDIENCE_PROFILES = [
     id: "scholars-founders",
     slug: "cool-nerds",
     code: "CNS",
+    featured: true,
     tag: "Academics & Life Skills",
     title: "Cool Nerdz",
     // How the name reads mid-sentence ("Pathways for Cool Nerdz.").
@@ -79,7 +76,6 @@ export const AUDIENCE_PROFILES = [
     id: "institutions-academies",
     slug: "institutions-academies",
     code: "INS",
-    featured: true,
     tag: "Support Programs",
     title: "Institutions & Academies",
     // How the name reads mid-sentence ("Pathways for institutions and academies.").
@@ -117,12 +113,18 @@ export const AUDIENCE_PROFILES = [
       "Build business knowledge, financial literacy, and practical trade and vocational skills for life beyond school and sports.",
     icon: BriefcaseBusiness,
     iconClassName: "bg-gold/15 text-gold",
-    image: "/images/design/path-entrepreneur.webp",
+    // Professional lifestyle scene (desk / sitting), not a headshot — matches
+    // the other audience cards while staying suited / business attire.
+    image: "/images/design/aud-entrepreneurs.webp",
   },
   {
     id: "everyone",
     slug: "everyone",
     code: "EVR",
+    // Same tall bookend treatment as Student Athletes / Institutions so the
+    // card sits with the large tiles up top instead of a clipped one-cell
+    // tile under Coaches.
+    featured: true,
     tag: "Build your own",
     title: "Everyone",
     // How the name reads mid-sentence ("Pathways for everyone.").
@@ -131,9 +133,9 @@ export const AUDIENCE_PROFILES = [
       "Customize your own pathway — pick courses from across the catalog and build a bundle that fits what you need.",
     icon: Sparkles,
     iconClassName: "bg-sky/40 text-pine",
-    // No dedicated design photo yet; borrow the Cool Nerds audience image the
-    // same way Entrepreneurs borrows its pathway photograph.
-    image: "/images/design/aud-cool-nerdz.webp",
+    // Grandparent supporting a grandchild at study — signals the catalog is
+    // for every generation, not only the athlete / student cards above.
+    image: "/images/design/aud-everyone.webp",
   },
 ];
 
