@@ -18,6 +18,7 @@ import {
   QUALIFYING_CREDENTIAL_TYPES,
 } from "@/constants/advisorOnboarding";
 import OnboardingSidebar from "../onboarding/OnboardingSidebar";
+import StepRequirementNotice from "../onboarding/StepRequirementNotice";
 import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
@@ -43,7 +44,7 @@ const STEP_COPY = {
     subtitle: "The seat you are applying for, and the questions you can take.",
   },
   PRACTICE: {
-    title: "Where you practise now",
+    title: "Where you practice now",
     subtitle: "Your firm, your own practice, a company — somewhere we can check.",
   },
   CREDENTIALS: {
@@ -161,6 +162,72 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
     evidence.qualifyingCount,
   ]);
 
+  // Read by `validateStep` and by the standing notice below it, so the two
+  // can never disagree about whether the video is there: a file chosen this
+  // sitting counts, and so does one already uploaded that has not just been
+  // removed.
+  const hasVerificationVideo =
+    Boolean(pendingVideo) ||
+    (Boolean(application.verification_video_url) && !removeVideo);
+
+  /**
+   * What this step will not let the applicant past, named before Continue is
+   * pressed rather than after — see `StepRequirementNotice`.
+   *
+   * Only the steps whose requirement is something to *add* or *tick* are
+   * listed: a missing headline is reported against the headline box, while a
+   * missing licence has no field of its own to hang off and is the thing
+   * people take for optional. The safeguarding commitment is listed beside
+   * the other two rather than folded into them, because an application that
+   * has not accepted those terms is not an application at all.
+   *
+   * Every condition here is the one `validateStep` refuses on, written from
+   * the same values, so the notice can never promise a step the Continue
+   * button then turns back.
+   */
+  const stepRequirements = useMemo(() => {
+    if (activeStep.key === "PRACTICE") {
+      return [
+        {
+          label: "At least one place you practice right now",
+          met: evidence.currentPracticeCount > 0,
+        },
+      ];
+    }
+    if (activeStep.key === "CREDENTIALS") {
+      return [
+        {
+          label: "Your professional licence or your resume, uploaded below",
+          met: evidence.qualifyingCount > 0,
+        },
+      ];
+    }
+    if (activeStep.key === "VERIFICATION") {
+      return [
+        {
+          label: "A video of you reading your code out loud",
+          met: hasVerificationVideo,
+        },
+        {
+          label: "The identity declaration ticked",
+          met: Boolean(form.identity_declaration_accepted),
+        },
+        {
+          label: "The safeguarding commitments read and ticked",
+          met: Boolean(form.safeguarding_declaration_accepted),
+        },
+      ];
+    }
+    return [];
+  }, [
+    activeStep.key,
+    evidence.currentPracticeCount,
+    evidence.qualifyingCount,
+    hasVerificationVideo,
+    form.identity_declaration_accepted,
+    form.safeguarding_declaration_accepted,
+  ]);
+
   const updateField = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
     setErrors((previous) => ({ ...previous, [field]: undefined }));
@@ -250,7 +317,7 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
     if (activeStep.key === "PRACTICE") {
       if (evidence.practiceCount === 0) {
         nextErrors.step =
-          "Add at least one place you practise before you continue — your firm, your own practice, or wherever you are working now.";
+          "Add at least one place you practice before you continue — your firm, your own practice, or wherever you are working now.";
       } else if (evidence.currentPracticeCount === 0) {
         nextErrors.step =
           "Everything here is somewhere you used to be. Mark at least one as somewhere you are now, or add it.";
@@ -267,10 +334,7 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
     }
 
     if (activeStep.key === "VERIFICATION") {
-      const hasVideo =
-        Boolean(pendingVideo) ||
-        (Boolean(application.verification_video_url) && !removeVideo);
-      if (!hasVideo) {
+      if (!hasVerificationVideo) {
         nextErrors.verification_video =
           "Record your video and choose it here before you continue.";
       }
@@ -395,7 +459,7 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
         eyebrow="ADVISORY COUNCIL"
         title="Apply to advise."
         intro="Six short steps. A person reads every application and checks what you send before students can book you."
-        outro="An admin reviews what you sent — where you practise, your documents, your video and your safeguarding commitment. You will hear by email, and you join the advisor roster the moment you are approved."
+        outro="An admin reviews what you sent — where you practice, your documents, your video and your safeguarding commitment. You will hear by email, and you join the advisor roster the moment you are approved."
         icon={Handshake}
       />
 
@@ -497,6 +561,10 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
             />
           )}
         </div>
+
+        {/* Standing beside the button it is about, rather than at the top of
+            a step somebody has already scrolled past. */}
+        <StepRequirementNotice requirements={stepRequirements} />
 
         <div className="flex min-w-0 flex-col-reverse gap-3 border-t border-cn-p-line pt-6 sm:flex-row sm:justify-between">
           <button

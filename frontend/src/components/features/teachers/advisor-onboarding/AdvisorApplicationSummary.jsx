@@ -193,7 +193,7 @@ export default function AdvisorApplicationSummary({ application }) {
 
       <Section
         icon={Building2}
-        title="Where they practise"
+        title="Where they practice"
         count={`${currentPractices.length} of ${practices.length}`}
       >
         {practices.length ? (

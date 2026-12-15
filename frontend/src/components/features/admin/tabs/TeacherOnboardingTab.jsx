@@ -13,6 +13,7 @@ import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatDate } from "@/lib/adminFormatters";
 import { APPLICATION_STATUS } from "@/constants/teacherOnboarding";
 import Loader from "@/components/ui/Loader";
+import Tooltip from "@/components/ui/Tooltip";
 import SearchBar from "@/components/ui/SearchBar";
 import Pagination from "@/components/ui/Pagination";
 import TeacherOnboardingDetailModal from "@/components/features/admin/TeacherOnboardingDetailModal";
@@ -109,27 +110,60 @@ function summaryLine(row) {
  * read the documents themselves, is where that distinction is drawn.
  */
 function EvidenceChips({ row }) {
+  const platforms = row.teaching_platforms_count ?? 0;
+  const documents = row.credentials_count ?? 0;
+  // Every chip carries the sentence behind it (`hint`), because four words in
+  // a row are read as a score rather than as four different questions — see
+  // `ui/Tooltip`. The hint says what the chip is counting *and* what a reviewer
+  // should do about it being empty.
   const chips = [
-    { label: `${row.teaching_platforms_count ?? 0} teaching`, ok: (row.teaching_platforms_count ?? 0) > 0 },
-    { label: `${row.credentials_count ?? 0} documents`, ok: (row.credentials_count ?? 0) > 0 },
-    { label: "Video", ok: Boolean(row.has_verification_video) },
-    { label: "Declaration", ok: Boolean(row.identity_declaration_accepted) },
+    {
+      label: `${platforms} teaching`,
+      ok: platforms > 0,
+      hint:
+        platforms > 0
+          ? `${platforms} place${platforms === 1 ? "" : "s"} listed where this teacher teaches or has taught. Whether any of them is somewhere they teach now — which is what the application requires — is shown inside, not here.`
+          : "Nowhere listed where this teacher teaches or has taught. There is nothing here a reviewer can check against.",
+    },
+    {
+      label: `${documents} documents`,
+      ok: documents > 0,
+      hint:
+        documents > 0
+          ? `${documents} document${documents === 1 ? "" : "s"} attached. Whether one of them is the required degree certificate or resume is shown inside the application, not here.`
+          : "No degree certificate, resume or anything else attached.",
+    },
+    {
+      label: "Video",
+      ok: Boolean(row.has_verification_video),
+      hint: row.has_verification_video
+        ? "A video was uploaded. Watch it inside the application and check the face and the spoken code against the documents."
+        : "No verification video. Nothing ties the documents to the person who sent them.",
+    },
+    {
+      label: "Declaration",
+      ok: Boolean(row.identity_declaration_accepted),
+      hint: row.identity_declaration_accepted
+        ? "This teacher signed the declaration that the video and the documents are their own."
+        : "The identity declaration has not been signed.",
+    },
   ];
 
   return (
     <span className="flex flex-wrap items-center gap-1.5 pt-1">
       {chips.map((chip) => (
-        <span
-          key={chip.label}
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
-            chip.ok
-              ? "bg-cn-p-ok-bg border-cn-p-accent-soft text-cn-p-accent"
-              : "bg-cn-p-page border-cn-p-line text-cn-p-muted"
-          }`}
-        >
-          {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
-          {chip.label}
-        </span>
+        <Tooltip key={chip.label} label={chip.hint}>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
+              chip.ok
+                ? "bg-cn-p-ok-bg border-cn-p-accent-soft text-cn-p-accent"
+                : "bg-cn-p-page border-cn-p-line text-cn-p-muted"
+            }`}
+          >
+            {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+            {chip.label}
+          </span>
+        </Tooltip>
       ))}
     </span>
   );

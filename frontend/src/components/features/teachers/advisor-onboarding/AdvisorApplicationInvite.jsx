@@ -216,7 +216,7 @@ const REQUIREMENTS = [
   },
   {
     icon: Building2,
-    title: "Somewhere you practise now",
+    title: "Somewhere you practice now",
     body: "Your firm, your own practice, the company you work for. Each one needs a page we can open or a registration number and who issued it, so a reviewer can check it.",
   },
   {

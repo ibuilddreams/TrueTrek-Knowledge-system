@@ -26,6 +26,7 @@ import {
 } from "@/constants/studentOnboarding";
 import { isPartialUsPhoneNumber } from "@/lib/phone";
 import OnboardingSidebar from "@/components/features/teachers/onboarding/OnboardingSidebar";
+import StepRequirementNotice from "@/components/features/teachers/onboarding/StepRequirementNotice";
 import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS,
@@ -208,6 +209,90 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     evidence.verifiedGuardianCount,
   ]);
 
+  // Read by `validateStep` and by the standing notice below it, so the two
+  // can never disagree about whether the video is there: a file chosen this
+  // sitting counts, and so does one already uploaded that has not just been
+  // removed.
+  const hasVerificationVideo =
+    Boolean(pendingVideo) ||
+    (Boolean(application.verification_video_url) && !removeVideo);
+
+  /**
+   * What this step will not let the applicant past, named before Continue is
+   * pressed rather than after — see `StepRequirementNotice`.
+   *
+   * Only the steps whose requirement is something to *add* or *tick* are
+   * listed: a missing school name is reported against the school box, while a
+   * missing ID has no field of its own to hang off and is the thing people
+   * take for optional.
+   *
+   * **The two conditional steps list nothing when they do not apply**, which
+   * is the whole reason this reads `isMinor` rather than a fixed table: an
+   * adult applicant is never asked for a guardian and a minor is never asked
+   * for a government ID, and a notice telling either of them they cannot
+   * continue without the half that is not theirs would send them looking for
+   * a document nobody wants. That is the same rule the queue's chips follow.
+   *
+   * Every condition here is the one `validateStep` refuses on, written from
+   * the same values, so the notice can never promise a step the Continue
+   * button then turns back.
+   */
+  const stepRequirements = useMemo(() => {
+    if (activeStep.key === "GUARDIAN") {
+      if (!isMinor) return [];
+      return [
+        {
+          label: "A parent or guardian added below",
+          met: evidence.guardianCount > 0,
+        },
+        {
+          label: "Their own confirmation ticked, with a photo of their ID",
+          met: evidence.verifiedGuardianCount > 0,
+        },
+        {
+          label: "The permission box at the bottom ticked",
+          met: Boolean(form.guardian_consent_accepted),
+        },
+      ];
+    }
+    if (activeStep.key === "DOCUMENTS") {
+      if (isMinor) return [];
+      return [
+        {
+          label: "A photo of your government ID or driver's license, uploaded below",
+          met: evidence.qualifyingCount > 0,
+        },
+      ];
+    }
+    if (activeStep.key === "VERIFICATION") {
+      return [
+        {
+          label: "A video of you reading your code out loud",
+          met: hasVerificationVideo,
+        },
+        {
+          label: "The box confirming the video and documents are yours",
+          met: Boolean(form.identity_declaration_accepted),
+        },
+        {
+          label: "The commitments read and ticked",
+          met: Boolean(form.conduct_declaration_accepted),
+        },
+      ];
+    }
+    return [];
+  }, [
+    activeStep.key,
+    isMinor,
+    evidence.guardianCount,
+    evidence.verifiedGuardianCount,
+    evidence.qualifyingCount,
+    hasVerificationVideo,
+    form.guardian_consent_accepted,
+    form.identity_declaration_accepted,
+    form.conduct_declaration_accepted,
+  ]);
+
   const updateField = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
     setErrors((previous) => ({ ...previous, [field]: undefined }));
@@ -328,10 +413,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     }
 
     if (activeStep.key === "VERIFICATION") {
-      const hasVideo =
-        Boolean(pendingVideo) ||
-        (Boolean(application.verification_video_url) && !removeVideo);
-      if (!hasVideo) {
+      if (!hasVerificationVideo) {
         nextErrors.verification_video =
           "Record your video and choose it here before you continue.";
       }
@@ -596,6 +678,10 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
             />
           )}
         </div>
+
+        {/* Standing beside the button it is about, rather than at the top of
+            a step somebody has already scrolled past. */}
+        <StepRequirementNotice requirements={stepRequirements} />
 
         <div className="flex min-w-0 flex-col-reverse gap-3 border-t border-cn-p-line pt-6 sm:flex-row sm:justify-between">
           <button

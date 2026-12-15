@@ -97,7 +97,7 @@ const DECISIONS = [
       confirmLabel: "Approve",
       tone: "primary",
       message:
-        "Students will be able to find them on the advisor roster, send them questions and book one-to-one video meetings — including students who are under eighteen. Check the video, the documents and the places they practise agree with each other, and that they have accepted the safeguarding commitment. Approval is final here: to withdraw it later you clear their advisor flag in Admin → Teachers, or suspend the account.",
+        "Students will be able to find them on the advisor roster, send them questions and book one-to-one video meetings — including students who are under eighteen. Check the video, the documents and the places they practice agree with each other, and that they have accepted the safeguarding commitment. Approval is final here: to withdraw it later you clear their advisor flag in Admin → Teachers, or suspend the account.",
     },
   },
 ];
@@ -139,7 +139,7 @@ const REJECT_DECISIONS = {
       confirmLabel: "Reject and delete",
       tone: "danger",
       message:
-        "This account was created to apply to the council, so it is deleted along with the application, the places they practise, the documents and the video. There is nothing left to reopen, so if this is something they could put right, send it back for changes instead. They are emailed your notes, and they can apply again with the same email address.",
+        "This account was created to apply to the council, so it is deleted along with the application, the places they practice, the documents and the video. There is nothing left to reopen, so if this is something they could put right, send it back for changes instead. They are emailed your notes, and they can apply again with the same email address.",
     },
   },
   [APPLICATION_ORIGIN.EXISTING_TEACHER]: {

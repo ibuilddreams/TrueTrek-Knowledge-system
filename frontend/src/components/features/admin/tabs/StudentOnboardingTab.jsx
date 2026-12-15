@@ -11,8 +11,9 @@ import {
 } from "@/services/studentOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatDate } from "@/lib/adminFormatters";
-import { APPLICATION_STATUS } from "@/constants/studentOnboarding";
+import { AGE_OF_MAJORITY, APPLICATION_STATUS } from "@/constants/studentOnboarding";
 import Loader from "@/components/ui/Loader";
+import Tooltip from "@/components/ui/Tooltip";
 import SearchBar from "@/components/ui/SearchBar";
 import Pagination from "@/components/ui/Pagination";
 import StudentOnboardingDetailModal from "@/components/features/admin/StudentOnboardingDetailModal";
@@ -107,10 +108,22 @@ function summaryLine(row) {
  */
 function EvidenceChips({ row }) {
   const guardianCount = row.guardians_count ?? 0;
+  const verifiedGuardians = row.verified_guardians_count ?? 0;
+  const documents = row.documents_count ?? 0;
+  // Every chip carries the sentence behind it (`hint`) — see `ui/Tooltip`.
+  // Two of them are the ones a reviewer most needs explained, because what
+  // they mean swaps with the applicant's age: "Guardian n/a" and "ID sent"
+  // are both *complete*, and both read as gaps without the sentence.
   const chips = [
     {
       label: row.age === null || row.age === undefined ? "No age" : `Age ${row.age}`,
       ok: row.age !== null && row.age !== undefined,
+      hint:
+        row.age === null || row.age === undefined
+          ? "No date of birth on this application yet, so it is treated as a minor's until there is one — that is the safe way round when we do not know."
+          : row.is_minor
+            ? `${row.age} years old, so an adult has to stand behind this application: a guardian, their confirmation and a photo of their own ID.`
+            : `${row.age} years old, so this applicant carries their own government ID and a guardian is welcome rather than required.`,
     },
     {
       label: guardianCount
@@ -123,6 +136,13 @@ function EvidenceChips({ row }) {
       ok: row.is_minor
         ? guardianCount > 0 && Boolean(row.guardian_consent_accepted)
         : true,
+      hint: guardianCount
+        ? row.guardian_consent_accepted
+          ? `${guardianCount} parent or guardian listed, and the permission box is ticked.`
+          : `${guardianCount} parent or guardian listed, but the permission box has not been ticked.`
+        : row.is_minor
+          ? `Nobody listed, and this applicant is under ${AGE_OF_MAJORITY} — the application is not complete without an adult.`
+          : `Nobody listed, which is fine: this applicant is ${AGE_OF_MAJORITY} or over, and a guardian is optional for them.`,
     },
     // What counts as identity evidence swaps with the age, so the chip does
     // too: a minor's is the adult's confirmed ID, an adult's is their own
@@ -131,31 +151,52 @@ function EvidenceChips({ row }) {
     // half that does not apply.
     row.is_minor
       ? {
-          label: (row.verified_guardians_count ?? 0) > 0 ? "Adult's ID" : "No adult ID",
-          ok: (row.verified_guardians_count ?? 0) > 0,
+          label: verifiedGuardians > 0 ? "Adult's ID" : "No adult ID",
+          ok: verifiedGuardians > 0,
+          hint:
+            verifiedGuardians > 0
+              ? "An adult on this application both ticked their own confirmation and attached a photo of their ID. That is a minor's identity evidence — the applicant sends none of their own."
+              : "No adult here has both ticked their confirmation and attached their ID. Either half on its own proves nothing, so this counts as missing.",
         }
       : {
-          label: (row.documents_count ?? 0) > 0 ? "ID sent" : "No ID",
-          ok: (row.documents_count ?? 0) > 0,
+          label: documents > 0 ? "ID sent" : "No ID",
+          ok: documents > 0,
+          hint:
+            documents > 0
+              ? `${documents} document${documents === 1 ? "" : "s"} attached. Whether one is the required government ID or driver's license is shown inside the application, not here.`
+              : `No government ID or driver's license attached. This applicant is ${AGE_OF_MAJORITY} or over, so their own ID is what the application needs.`,
         },
-    { label: "Video", ok: Boolean(row.has_verification_video) },
-    { label: "Commitment", ok: Boolean(row.conduct_declaration_accepted) },
+    {
+      label: "Video",
+      ok: Boolean(row.has_verification_video),
+      hint: row.has_verification_video
+        ? "A video was uploaded. Watch it inside the application: it is the only thing that says whether this is a young person rather than an adult asking to join a cohort of minors."
+        : "No verification video. Nothing confirms who is behind this application.",
+    },
+    {
+      label: "Commitment",
+      ok: Boolean(row.conduct_declaration_accepted),
+      hint: row.conduct_declaration_accepted
+        ? "This applicant agreed to how people treat each other here — tell an adult rather than cover for somebody, keep it on the platform, and bullying is never handled as a disagreement. The full wording is in the application."
+        : "The conduct commitments have not been agreed to.",
+    },
   ];
 
   return (
     <span className="flex flex-wrap items-center gap-1.5 pt-1">
       {chips.map((chip) => (
-        <span
-          key={chip.label}
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
-            chip.ok
-              ? "border-cn-p-accent-soft bg-cn-p-ok-bg text-cn-p-accent"
-              : "border-cn-p-line bg-cn-p-page text-cn-p-muted"
-          }`}
-        >
-          {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
-          {chip.label}
-        </span>
+        <Tooltip key={chip.label} label={chip.hint}>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
+              chip.ok
+                ? "border-cn-p-accent-soft bg-cn-p-ok-bg text-cn-p-accent"
+                : "border-cn-p-line bg-cn-p-page text-cn-p-muted"
+            }`}
+          >
+            {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+            {chip.label}
+          </span>
+        </Tooltip>
       ))}
     </span>
   );

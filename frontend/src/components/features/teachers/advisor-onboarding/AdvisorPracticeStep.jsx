@@ -109,7 +109,7 @@ export default function AdvisorPracticeStep({ practices = [], queryKey, disabled
           tone="portal"
           icon={Building2}
           label="Nowhere added yet."
-          description="Add the first place you practise below."
+          description="Add the first place you practice below."
           compact
         />
       )}

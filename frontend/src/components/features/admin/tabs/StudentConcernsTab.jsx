@@ -13,6 +13,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import DataTable from "@/components/ui/DataTable";
 import Pagination from "@/components/ui/Pagination";
 import StatusBadge from "@/components/ui/StatusBadge";
+import Tooltip from "@/components/ui/Tooltip";
 import StudentConcernDetailModal from "@/components/features/admin/StudentConcernDetailModal";
 import { PortalPageHead } from "@/components/features/portal/shell/PortalUI";
 
@@ -140,10 +141,15 @@ export default function StudentConcernsTab() {
       header: "Attention",
       render: (concern) =>
         concern.requires_admin_attention ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-cn-p-bad">
-            <ShieldAlert className="w-3.5 h-3.5" />
-            Needed
-          </span>
+          // "Needed" on its own says neither what is needed nor why, and
+          // this is the one flag on this table that is about a student's
+          // safety rather than about housekeeping.
+          <Tooltip label="This concern was flagged as needing an admin to look at it, rather than being left to the student's teacher. Open it and read it.">
+            <span className="inline-flex items-center gap-1 text-[11px] text-cn-p-bad">
+              <ShieldAlert className="w-3.5 h-3.5" />
+              Needed
+            </span>
+          </Tooltip>
         ) : (
           <span className="text-[11px] text-cn-p-ink-2">—</span>
         ),

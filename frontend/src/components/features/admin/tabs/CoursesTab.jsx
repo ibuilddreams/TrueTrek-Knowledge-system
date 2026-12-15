@@ -29,6 +29,7 @@ import { toastError, toastSuccess } from "@/lib/toast";
 import { formatAmount, formatDate } from "@/lib/adminFormatters";
 import {
   DELIVERY_MODE_OPTIONS,
+  deliveryModeDescription,
   deliveryModeLabel,
 } from "@/lib/courseDeliveryMode";
 import SearchBar from "@/components/ui/SearchBar";
@@ -37,6 +38,7 @@ import DataTable from "@/components/ui/DataTable";
 import Pagination from "@/components/ui/Pagination";
 import StatusBadge from "@/components/ui/StatusBadge";
 import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
+import Tooltip from "@/components/ui/Tooltip";
 import ActionMenu from "@/components/ui/ActionMenu";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import CourseDetailModal from "@/components/features/admin/CourseDetailModal";
@@ -253,7 +255,17 @@ export default function CoursesTab() {
       key: "delivery_mode",
       header: "Type",
       sortable: true,
-      render: (course) => <DeliveryModeBadge tone="cobalt" mode={course.delivery_mode} />,
+      // "Read & watch" and "Teacher-led" do not say what they mean on their
+      // own, and the sentence that does already exists in one place — the
+      // same copy the course form shows under its type picker.
+      render: (course) => {
+        const badge = <DeliveryModeBadge tone="cobalt" mode={course.delivery_mode} />;
+        const description = deliveryModeDescription(course.delivery_mode);
+        // A mode saved before the field existed, or one from a newer server,
+        // has no copy to explain it — the badge renders alone rather than
+        // under an empty tooltip.
+        return description ? <Tooltip label={description}>{badge}</Tooltip> : badge;
+      },
     },
     {
       key: "amount",

@@ -60,7 +60,7 @@ const NEXT_STEPS = {
   [SIGNUP_ROLES.TEACHER]:
     "You'll land in the teacher portal and complete a short application. An admin reviews it before you can publish a course.",
   [SIGNUP_ROLES.ADVISOR]:
-    "You'll complete a short application — where you practise, your licence or resume, a verification video and a safeguarding commitment. An admin reads it before students can book you.",
+    "You'll complete a short application — where you practice, your licence or resume, a verification video and a safeguarding commitment. An admin reads it before students can book you.",
 };
 
 // And what the toast says the moment the account exists.

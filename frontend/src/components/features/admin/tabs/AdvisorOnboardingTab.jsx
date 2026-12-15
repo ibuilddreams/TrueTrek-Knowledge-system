@@ -16,6 +16,7 @@ import {
   APPLICATION_STATUS,
 } from "@/constants/advisorOnboarding";
 import Loader from "@/components/ui/Loader";
+import Tooltip from "@/components/ui/Tooltip";
 import SearchBar from "@/components/ui/SearchBar";
 import Pagination from "@/components/ui/Pagination";
 import AdvisorOnboardingDetailModal from "@/components/features/admin/AdvisorOnboardingDetailModal";
@@ -108,28 +109,67 @@ function summaryLine(row) {
  * application at all.
  */
 function EvidenceChips({ row }) {
+  const practices = row.practices_count ?? 0;
+  const documents = row.credentials_count ?? 0;
+  // Every chip carries the sentence behind it (`hint`), because five words in
+  // a row are read as a score rather than as five different questions — see
+  // `ui/Tooltip`. Safeguarding's says what was actually agreed to, since
+  // "signed" on its own tells a reviewer nothing about what was signed.
   const chips = [
-    { label: `${row.practices_count ?? 0} practice`, ok: (row.practices_count ?? 0) > 0 },
-    { label: `${row.credentials_count ?? 0} documents`, ok: (row.credentials_count ?? 0) > 0 },
-    { label: "Video", ok: Boolean(row.has_verification_video) },
-    { label: "Identity", ok: Boolean(row.identity_declaration_accepted) },
-    { label: "Safeguarding", ok: Boolean(row.safeguarding_declaration_accepted) },
+    {
+      label: `${practices} practice`,
+      ok: practices > 0,
+      hint:
+        practices > 0
+          ? `${practices} place${practices === 1 ? "" : "s"} listed where this advisor practices or has practiced. Whether any of them is current — which is what the application requires — is shown inside, not here.`
+          : "Nowhere listed where this advisor practices or has practiced. There is nothing here a reviewer can check against.",
+    },
+    {
+      label: `${documents} documents`,
+      ok: documents > 0,
+      hint:
+        documents > 0
+          ? `${documents} document${documents === 1 ? "" : "s"} attached. Whether one of them is the required licence or resume is shown inside the application, not here.`
+          : "No professional licence, resume or anything else attached.",
+    },
+    {
+      label: "Video",
+      ok: Boolean(row.has_verification_video),
+      hint: row.has_verification_video
+        ? "A video was uploaded. Watch it inside the application and check the face and the spoken code against the documents."
+        : "No verification video. Nothing ties the documents to the person who sent them.",
+    },
+    {
+      label: "Identity",
+      ok: Boolean(row.identity_declaration_accepted),
+      hint: row.identity_declaration_accepted
+        ? "This advisor signed the declaration that the video and the documents are their own."
+        : "The identity declaration has not been signed.",
+    },
+    {
+      label: "Safeguarding",
+      ok: Boolean(row.safeguarding_declaration_accepted),
+      hint: row.safeguarding_declaration_accepted
+        ? "This advisor agreed to the safeguarding commitments — meetings stay on the platform and never private, harm is reported the same day, nothing is sold in a meeting, and no student is recorded or identified. The full wording is in the application."
+        : "The safeguarding commitments have not been agreed to. An advisor meets a young person alone, so this one is not optional.",
+    },
   ];
 
   return (
     <span className="flex flex-wrap items-center gap-1.5 pt-1">
       {chips.map((chip) => (
-        <span
-          key={chip.label}
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
-            chip.ok
-              ? "border-cn-p-accent-soft bg-cn-p-ok-bg text-cn-p-accent"
-              : "border-cn-p-line bg-cn-p-page text-cn-p-muted"
-          }`}
-        >
-          {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
-          {chip.label}
-        </span>
+        <Tooltip key={chip.label} label={chip.hint}>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${
+              chip.ok
+                ? "border-cn-p-accent-soft bg-cn-p-ok-bg text-cn-p-accent"
+                : "border-cn-p-line bg-cn-p-page text-cn-p-muted"
+            }`}
+          >
+            {chip.ok ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+            {chip.label}
+          </span>
+        </Tooltip>
       ))}
     </span>
   );
