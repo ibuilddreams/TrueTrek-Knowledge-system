@@ -373,7 +373,7 @@ def missing_requirements(onboarding):
     practices = list(onboarding.practices.all())
     if not practices:
         missing.append(
-            "Add at least one place you practise — your firm, your own practice, "
+            "Add at least one place you practice — your firm, your own practice, "
             "or wherever you are working now."
         )
     elif not any(practice.is_current for practice in practices):

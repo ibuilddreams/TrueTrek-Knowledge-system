@@ -32,6 +32,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import DataTable from "@/components/ui/DataTable";
 import Pagination from "@/components/ui/Pagination";
 import StatusBadge from "@/components/ui/StatusBadge";
+import Tooltip from "@/components/ui/Tooltip";
 import ActionMenu from "@/components/ui/ActionMenu";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import CreateTeacherModal from "@/components/features/admin/CreateTeacherModal";
@@ -243,9 +244,14 @@ export default function TeachersTab() {
         <span className="font-semibold text-cn-p-ink inline-flex items-center gap-2">
           {teacher.full_name}
           {teacher.is_advisor && (
-            <span className="px-2 py-0.5 rounded-full bg-cn-p-soft text-cn-p-accent text-[10px]">
-              Advisor
-            </span>
+            // An advisor is a teacher account carrying `is_advisor`, not a
+            // fourth role — so the chip has to say what the extra capability
+            // actually is, or it reads as a second kind of teacher.
+            <Tooltip label="Also on the advisory council: students can book one-to-one meetings with this teacher and message them for advice.">
+              <span className="px-2 py-0.5 rounded-full bg-cn-p-soft text-cn-p-accent text-[10px]">
+                Advisor
+              </span>
+            </Tooltip>
           )}
         </span>
       ),

@@ -22,6 +22,7 @@ import {
   TEACHER_ONBOARDING_STATUS_QUERY_KEY,
 } from "./queryKeys";
 import OnboardingSidebar from "./OnboardingSidebar";
+import StepRequirementNotice from "./StepRequirementNotice";
 import ProfileStep from "./ProfileStep";
 import ExpertiseStep from "./ExpertiseStep";
 import TeachingStep from "./TeachingStep";
@@ -152,6 +153,64 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     evidence.qualifyingCount,
   ]);
 
+  // Read by `validateStep` and by the standing notice below it, so the two
+  // can never disagree about whether the video is there: a file chosen this
+  // sitting counts, and so does one already uploaded that has not just been
+  // removed.
+  const hasVerificationVideo =
+    Boolean(pendingVideo) || (Boolean(application.verification_video_url) && !removeVideo);
+
+  /**
+   * What this step will not let the teacher past, named before Continue is
+   * pressed rather than after — see `StepRequirementNotice`.
+   *
+   * Only the steps whose requirement is something to *add* are listed: a
+   * missing headline is reported against the headline box, which says it far
+   * better than a list could, while a missing document has no field of its
+   * own to hang off and is the thing people take for optional.
+   *
+   * Every condition here is the one `validateStep` refuses on, written from
+   * the same values, so the notice can never promise a step the Continue
+   * button then turns back.
+   */
+  const stepRequirements = useMemo(() => {
+    if (activeStep.key === "TEACHING") {
+      return [
+        {
+          label: "At least one place you teach right now",
+          met: evidence.currentPlatformCount > 0,
+        },
+      ];
+    }
+    if (activeStep.key === "CREDENTIALS") {
+      return [
+        {
+          label: "Your degree certificate or your resume, uploaded below",
+          met: evidence.qualifyingCount > 0,
+        },
+      ];
+    }
+    if (activeStep.key === "VERIFICATION") {
+      return [
+        {
+          label: "A video of you reading your code out loud",
+          met: hasVerificationVideo,
+        },
+        {
+          label: "The declaration ticked",
+          met: Boolean(form.identity_declaration_accepted),
+        },
+      ];
+    }
+    return [];
+  }, [
+    activeStep.key,
+    evidence.currentPlatformCount,
+    evidence.qualifyingCount,
+    hasVerificationVideo,
+    form.identity_declaration_accepted,
+  ]);
+
   const updateField = (field, value) => {
     setForm((previous) => ({ ...previous, [field]: value }));
     setErrors((previous) => ({ ...previous, [field]: undefined }));
@@ -250,9 +309,7 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     }
 
     if (activeStep.key === "VERIFICATION") {
-      const hasVideo =
-        Boolean(pendingVideo) || (Boolean(application.verification_video_url) && !removeVideo);
-      if (!hasVideo) {
+      if (!hasVerificationVideo) {
         nextErrors.verification_video =
           "Record your video and choose it here before you continue.";
       }
@@ -455,6 +512,10 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
             />
           )}
         </div>
+
+        {/* Standing beside the button it is about, rather than at the top of
+            a step somebody has already scrolled past. */}
+        <StepRequirementNotice requirements={stepRequirements} />
 
         <div className="flex min-w-0 flex-col-reverse gap-3 border-t border-cn-p-line pt-6 sm:flex-row sm:justify-between">
           <button

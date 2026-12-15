@@ -67,7 +67,7 @@ export const ONBOARDING_STEPS = [
   },
   {
     key: "PRACTICE",
-    label: "Where you practise",
+    label: "Where you practice",
     description: "Your firm, practice or company — somewhere checkable",
   },
   {
@@ -150,6 +150,58 @@ export const PRACTICE_TYPE_OPTIONS = [
   { value: "SPORTS_ORG", label: "Club, team or sports organisation" },
   { value: "OTHER", label: "Somewhere else" },
 ];
+
+/**
+ * What the applicant does at the place they practice — the "Your role there"
+ * dropdown.
+ *
+ * A list rather than free typing so the commonest answer is a tap, and so a
+ * reviewer reading a queue meets the same dozen words rather than a dozen
+ * spellings of each of them. `AdvisorPractice.role` is still a plain
+ * `CharField`, and what is stored is the string picked here, so entries made
+ * before this list existed still read back exactly as they were typed —
+ * there is deliberately **no** code mirrored on the server, because this is
+ * a convenience for the person filling the form rather than a rule about
+ * what a role may be.
+ *
+ * Which is also why `OTHER_PRACTICE_ROLE` is not optional. This council
+ * spans law, finance, medicine, coaching, business and academia, and a fixed
+ * list that cannot spell a real job refuses a whole profession for the wrong
+ * reason — the rule `AdvisorPractice` is built around. Picking it reveals a
+ * text field and what is stored is whatever was typed there, never the
+ * sentinel.
+ *
+ * The entries describe the **position** rather than the profession: the kind
+ * of place is asked beside this one and the speciality on the step before, so
+ * a list of job titles here would be a third way of asking the same thing.
+ */
+export const PRACTICE_ROLE_OPTIONS = [
+  { value: "Founder", label: "Founder" },
+  { value: "Owner", label: "Owner" },
+  { value: "Partner", label: "Partner" },
+  { value: "Principal", label: "Principal" },
+  { value: "Executive (CEO, CFO, COO)", label: "Executive (CEO, CFO, COO)" },
+  { value: "Director", label: "Director" },
+  { value: "Head of department", label: "Head of department" },
+  { value: "Manager", label: "Manager" },
+  { value: "Consultant", label: "Consultant" },
+  { value: "Advisor", label: "Advisor" },
+  { value: "Associate", label: "Associate" },
+  { value: "Practitioner", label: "Practitioner" },
+  { value: "Specialist", label: "Specialist" },
+  { value: "Coach", label: "Coach" },
+  { value: "Agent", label: "Agent" },
+  { value: "Professor or lecturer", label: "Professor or lecturer" },
+  { value: "Board member or trustee", label: "Board member or trustee" },
+  { value: "Volunteer", label: "Volunteer" },
+];
+
+/**
+ * The value the role dropdown reveals a text field for. A sentinel rather
+ * than a real answer: it is never sent to the server, which receives whatever
+ * was typed in its place.
+ */
+export const OTHER_PRACTICE_ROLE = "__OTHER__";
 
 // Mirrors advisor_onboarding/validators.py, which re-exports
 // teacher_onboarding's. Duplicated on purpose so the file picker can refuse a

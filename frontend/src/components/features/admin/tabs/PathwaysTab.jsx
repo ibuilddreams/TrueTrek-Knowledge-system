@@ -15,6 +15,7 @@ import Pagination from "@/components/ui/Pagination";
 import ActionMenu from "@/components/ui/ActionMenu";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import StatusBadge from "@/components/ui/StatusBadge";
+import Tooltip from "@/components/ui/Tooltip";
 import PathwayFormModal from "@/components/features/admin/PathwayFormModal";
 import ManagePathwayCoursesModal from "@/components/features/admin/ManagePathwayCoursesModal";
 import BundleRuleFormModal from "@/components/features/admin/BundleRuleFormModal";
@@ -129,17 +130,31 @@ export default function PathwaysTab() {
               // of the chips is the API's and means nothing.
               const isLead = audience.slug === pathway.primary_audience?.slug;
               return (
-                <abbr
+                // The three-letter code is all that fits in the cell, and on
+                // its own it says nothing — so the card's real name is one
+                // hover or one tab stop away. `title` did this before and was
+                // slower, unstyled and unreachable on a touch screen; see
+                // `ui/Tooltip`.
+                <Tooltip
                   key={audience.slug}
-                  title={isLead ? `${name} — written for, listed first` : name}
-                  className={`rounded-full px-2.5 py-1 font-sans text-[10px] font-semibold no-underline ${
+                  label={
                     isLead
-                      ? "bg-cn-p-accent text-white"
-                      : "bg-cn-p-ok-bg text-cn-p-accent"
-                  }`}
+                      ? `${name} — the card this pathway was written for, so it is listed first there`
+                      : `${name} — this pathway is listed on that audience page`
+                  }
                 >
-                  {code}
-                </abbr>
+                  {/* Still an <abbr>: it is an abbreviation whether or not
+                      a `title` is what explains it. */}
+                  <abbr
+                    className={`rounded-full px-2.5 py-1 font-sans text-[10px] font-semibold no-underline ${
+                      isLead
+                        ? "bg-cn-p-accent text-white"
+                        : "bg-cn-p-ok-bg text-cn-p-accent"
+                    }`}
+                  >
+                    {code}
+                  </abbr>
+                </Tooltip>
               );
             })}
           </div>
@@ -166,12 +181,18 @@ export default function PathwaysTab() {
         pathway.tiers?.length ? (
           <div className="flex flex-wrap gap-1">
             {pathway.tiers.map((tier) => (
-              <span
+              // Not the pathway's own bands (`PathwayTier`): these are the
+              // rungs of the unlock ladder it hangs from, and the number in
+              // front of the name is the rung. Two different things are
+              // called a tier in this product, so the chip says which.
+              <Tooltip
                 key={tier.id}
-                className="text-[11px] text-cn-p-ink-2 bg-cn-p-page border border-cn-p-line rounded-md px-2 py-1"
+                label={`Unlock ladder rung ${tier.level}: ${tier.name}. Students reach this pathway once they have cleared the rung below.`}
               >
-                #{tier.level} {tier.name}
-              </span>
+                <span className="text-[11px] text-cn-p-ink-2 bg-cn-p-page border border-cn-p-line rounded-md px-2 py-1">
+                  #{tier.level} {tier.name}
+                </span>
+              </Tooltip>
             ))}
           </div>
         ) : (
