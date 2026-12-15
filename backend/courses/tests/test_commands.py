@@ -14,6 +14,7 @@ from django.utils import timezone
 from class_sessions import services as class_services
 from class_sessions.exceptions import SessionScheduleError
 from class_sessions.models import ClassSession, ClassSessionAttendance
+from courses.management.commands import _instructor_images as instructor_images
 from courses.management.commands import seeddata as seed
 from common.models import Status
 from courses.grades import ADULT, FILTER_GRADES, GRADUATE_SCHOOL, UNDERGRADUATE, grade_name
@@ -40,6 +41,17 @@ from tiers.models import Tier, TierPathway
 from wargamer.models import RolePlayScenario, RolePlaySession, RolePlayTurn
 
 User = get_user_model()
+
+# Pathways the client has asked for but not yet written a curriculum for.
+# `seeddata` creates the bundle itself and nothing underneath it, so these are
+# the one shape the catalog assertions below have to make an exception for.
+# Read off the defs rather than listed by name, so a pathway stops being an
+# exception the moment its course codes are filled in.
+AWAITING_CURRICULUM = {
+    pathway_def["name"]
+    for pathway_def in seed.PATHWAY_DEFS
+    if not pathway_def["course_codes"]
+}
 
 
 def demo_teachers():
@@ -373,8 +385,21 @@ class SeedDataCommandTests(TestCase):
 
         # No pathway is empty, and every pathway hangs off at least one tier —
         # an unattached pathway is invisible in the tier-driven student UI.
+        #
+        # The one exception is a pathway whose def carries no course codes: the
+        # client has asked for the bundle and not yet sent its curriculum, so
+        # `seeddata` creates the pathway and nothing under it. It is still
+        # published and still on the ladder — only the courses are missing, and
+        # the assertion is inverted rather than skipped so an *unexpectedly*
+        # empty pathway is still caught. Derived from the defs rather than
+        # named here, so the day its codes land it is held to every rule above
+        # again with no test edit.
         for pathway in Pathway.objects.all():
-            self.assertTrue(pathway.pathway_courses.exists(), pathway.name)
+            if pathway.name in AWAITING_CURRICULUM:
+                self.assertFalse(pathway.pathway_courses.exists(), pathway.name)
+            else:
+                self.assertTrue(pathway.pathway_courses.exists(), pathway.name)
+            self.assertEqual(pathway.status, Status.PUBLISHED, pathway.name)
             self.assertTrue(pathway.tier_pathways.exists(), pathway.name)
 
         self.assertEqual(
@@ -390,6 +415,45 @@ class SeedDataCommandTests(TestCase):
             )
             self.assertEqual(orders, list(range(1, len(orders) + 1)), tier.name)
 
+    def test_the_emotional_intelligence_pathway_seeds_without_courses(self):
+        """The bundle the client asked for before sending its courses.
+
+        Everything about the pathway itself is seeded — copy, price, audience
+        cards, the lead card and its place on the tier ladder — and nothing
+        underneath it. It is published at the client's request, so until the
+        curriculum lands it is a live catalog entry with no courses in it.
+        """
+        seed_offline()
+
+        pathway = Pathway.objects.get(name="The Emotional Intelligence Pathway")
+        self.assertEqual(pathway.status, Status.PUBLISHED)
+        self.assertFalse(pathway.is_custom)
+        self.assertFalse(pathway.pathway_courses.exists())
+        self.assertFalse(pathway.pathway_tiers.exists())
+        self.assertTrue(pathway.summary)
+        self.assertTrue(pathway.description)
+
+        # On the ladder, so it is browsable the moment it has courses.
+        self.assertTrue(pathway.tier_pathways.exists())
+
+        # Reachable from every audience card, led by the one it is filed under.
+        self.assertEqual(
+            set(pathway.audiences.values_list("slug", flat=True)),
+            {
+                "student-athletes",
+                "cool-nerds",
+                "parents",
+                "coaches",
+                "entrepreneurs",
+                "institutions-academies",
+            },
+        )
+        self.assertEqual(pathway.primary_audience.slug, "student-athletes")
+
+        # Weighted in the questionnaire, so the onboarding wizard can
+        # recommend it rather than ranking it at 0 for ever.
+        self.assertTrue(pathway.question_weights.exists())
+
     def test_every_pathway_is_banded_into_its_own_tiers(self):
         """Pathway > Tier > Course, for the whole catalog.
 
@@ -402,6 +466,12 @@ class SeedDataCommandTests(TestCase):
 
         for pathway in Pathway.objects.filter(is_custom=False):
             tiers = list(pathway.pathway_tiers.order_by("order"))
+            if pathway.name in AWAITING_CURRICULUM:
+                # Bands are derived from the courses, so a pathway still
+                # waiting for its curriculum has none to derive. Nothing is
+                # left unfiled either, because nothing is filed.
+                self.assertEqual(tiers, [])
+                continue
             self.assertTrue(tiers, pathway.name)
             self.assertEqual(
                 [tier.order for tier in tiers],
@@ -496,9 +566,15 @@ class SeedDataCommandTests(TestCase):
         )
 
         ordered = pathway.pathway_courses.select_related("course").order_by("order")
+        # Looked up by key rather than taken off the end of PATHWAY_DEFS: a
+        # pathway appended after this one would silently compare the Coaching
+        # bundle against somebody else's course list.
+        coaching_def = next(
+            d for d in seed.PATHWAY_DEFS if d["key"] == "coaching"
+        )
         self.assertEqual(
             [pathway_course.course.code for pathway_course in ordered],
-            seed.PATHWAY_DEFS[-1]["course_codes"],
+            coaching_def["course_codes"],
         )
         # The sheet opens on COH-101 (its CN-101) and closes on COH-412 (CN-416).
         self.assertEqual(ordered.first().course.code, "COH-101")
@@ -1151,19 +1227,60 @@ class SeedDataAssetTests(TestCase):
         overrider.enable()
         self.addCleanup(overrider.disable)
 
+    def _seed_with_assets(self):
+        """A full seed with the network stubbed out. The portraits and course
+        photographs are copied from the repository, so they are real either
+        way; only the thumbnail/lesson downloads are faked."""
+        response = type(
+            "Response", (), {"content": b"stub-bytes", "raise_for_status": lambda self: None}
+        )
+        with patch.object(seed.requests, "get", return_value=response()):
+            call_command("seeddata", noinput=True)
+
+    def test_each_teacher_gets_the_portrait_named_after_them(self):
+        """A portrait is matched to a teacher by name, not by their position in
+        the seeding loop — position is what used to put a man's photograph on a
+        woman's name."""
+        self._seed_with_assets()
+
+        for teacher in demo_teachers():
+            expected = instructor_images.media_path(
+                instructor_images.file_name_for(teacher.first_name, teacher.last_name)
+            )
+            self.assertEqual(teacher.profile.avatar.name, expected, teacher.email)
+
+    def test_reseeding_keeps_a_photo_a_teacher_uploaded_themselves(self):
+        """A teacher's own upload survives a reseed while one of ours is
+        refreshed in place — the whole point of `is_seeded_avatar`."""
+        self._seed_with_assets()
+
+        mine, theirs = list(demo_teachers().order_by("pk")[:2])
+        seeded_name = mine.profile.avatar.name
+        theirs.profile.avatar = "avatars/their-own-headshot.jpg"
+        theirs.profile.save()
+
+        self._seed_with_assets()
+
+        mine.profile.refresh_from_db()
+        theirs.profile.refresh_from_db()
+        self.assertEqual(mine.profile.avatar.name, seeded_name)
+        self.assertEqual(theirs.profile.avatar.name, "avatars/their-own-headshot.jpg")
+
     def test_downloads_each_asset_once_and_attaches_it(self):
         response = type("Response", (), {"content": b"stub-bytes", "raise_for_status": lambda self: None})
 
         with patch.object(seed.requests, "get", return_value=response()) as mock_get:
             call_command("seeddata", noinput=True)
 
-        # One request per thumbnail, per instructor photo, plus one per shared lesson file — the PDF and
+        # One request per thumbnail, plus one per shared lesson file — the PDF and
         # DOCX are fetched once each and reused across every PDF/DOCX lesson.
+        # The course photographs, the advisory council's portraits and the
+        # instructor portraits are shipped in the repository, so none of them
+        # is a request.
         self.assertEqual(
             mock_get.call_count,
             sum(1 for url in seed.PROVIDER_THUMBNAILS.values() if url)
-            + len(seed.LESSON_ASSET_URLS)
-            + len(seed.INSTRUCTOR_AVATAR_IDS),
+            + len(seed.LESSON_ASSET_URLS),
         )
 
         # Providers with no logo on file are seeded without a thumbnail by design.
@@ -1175,6 +1292,8 @@ class SeedDataAssetTests(TestCase):
                 course = Course.objects.get(code=course_def["code"])
                 self.assertTrue(course.thumbnail, course.code)
 
+        # Copied out of the repository rather than downloaded, so they are here
+        # even on the stubbed-network run above.
         for teacher in demo_teachers():
             self.assertTrue(teacher.profile.avatar, teacher.email)
 

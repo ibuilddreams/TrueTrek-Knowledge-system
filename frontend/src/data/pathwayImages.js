@@ -5,7 +5,10 @@
 //
 // A slug with no entry here simply renders the card's gradient placeholder
 // rather than a broken image — a pathway an admin adds by hand has no
-// photograph of ours, and that is the correct outcome, not a bug.
+// photograph of ours, and that is the correct outcome, not a bug. The
+// Emotional Intelligence pathway is in that position deliberately: it was
+// added after the design file was cut, so it has no photograph until the
+// client supplies one, and a placeholder is the honest stand-in.
 const PATHWAY_IMAGES = {
   "the-coaching-pathway": "/images/design/path-coaching.webp",
   "the-entrepreneur-pathway": "/images/design/path-entrepreneur.webp",

@@ -1,75 +1,87 @@
+import Link from "next/link";
 import { BookOpen, Star, Users } from "lucide-react";
+import AdvisorAvatar from "@/components/ui/AdvisorAvatar";
 import { pluralize } from "@/lib/courseOutline";
+import { ROUTES } from "@/constants/routes";
 import InstructorSocialLinks from "./InstructorSocialLinks";
 
 function Stat({ icon: Icon, children }) {
   return (
-    <span className="inline-flex items-center gap-2 text-sm font-sans text-paper/85">
-      <Icon className="w-4 h-4 text-gold" aria-hidden="true" />
+    <li className="flex items-center gap-1.5">
+      <Icon
+        className="h-4 w-4 flex-none text-cn-accent-soft"
+        strokeWidth={1.9}
+        aria-hidden="true"
+      />
       {children}
-    </span>
+    </li>
   );
 }
 
-// Top banner of the instructor page: name, headline, headline numbers,
-// links and photo. The skills card below overlaps its bottom edge.
+// The top of the instructor page: name, headline, headline numbers, links and
+// photograph, on the cobalt design's ink band.
+//
+// It is the same band `/courses/<slug>` opens with (`CourseDetailHero`), and
+// deliberately so — an instructor page is reached from a course page and from
+// the homepage's expert strip, and a visitor crossing between them should not
+// feel they have left the site. The skills card below overlaps its bottom edge.
 export default function InstructorHero({ instructor }) {
   const { stats } = instructor;
-  const initial = (instructor.name || "?").trim().charAt(0).toUpperCase();
 
   return (
-    <header className="relative isolate overflow-hidden bg-pine text-paper">
-      <div
-        aria-hidden="true"
-        className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-gold/15 blur-[110px]"
-      />
-      <div className="relative max-w-6xl mx-auto px-6 pt-14 pb-28 flex flex-col-reverse md:flex-row md:items-center md:justify-between gap-10">
-        <div className="min-w-0 max-w-2xl space-y-5">
-          <p className="text-[11px] font-sans font-medium uppercase tracking-[0.25em] text-gold">
-            Instructor
-          </p>
+    <header className="bg-cn-ink py-14 text-cn-on-ink md:py-16">
+      <div className="cn-container grid grid-cols-1 items-center gap-10 md:grid-cols-[minmax(0,1fr)_auto] md:gap-14">
+        <div className="grid min-w-0 gap-4">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-2 text-cn-sm font-semibold text-cn-on-ink-2"
+          >
+            <Link
+              href={ROUTES.CURRICULUM}
+              className="text-cn-accent-soft no-underline hover:underline"
+            >
+              Curriculum
+            </Link>
+            <span aria-hidden="true">/</span>
+            <span>Instructor</span>
+          </nav>
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            {stats.students > 0 && <Stat icon={Users}>{pluralize(stats.students, "learner")}</Stat>}
-            {stats.rating != null && (
-              <Stat icon={Star}>
-                <span className="font-semibold text-paper">{stats.rating.toFixed(1)}</span>
-                <span className="text-paper/70">({pluralize(stats.reviews, "review")})</span>
-              </Stat>
-            )}
-            <Stat icon={BookOpen}>{pluralize(stats.courses, "course")}</Stat>
-          </div>
-
-          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight leading-[1.05]">
+          <h1 className="text-[clamp(2rem,2.4vw_+_1rem,3.25rem)] leading-[1.08] font-extrabold tracking-[-0.03em] text-balance text-cn-on-ink">
             {instructor.name}
           </h1>
 
           {instructor.headline && (
-            <p className="text-base md:text-lg font-light leading-relaxed text-paper/80">
+            <p className="max-w-[52ch] text-cn-lg leading-[1.55] text-cn-on-ink-2">
               {instructor.headline}
             </p>
           )}
 
-          <InstructorSocialLinks instructor={instructor} />
+          <ul className="m-0 flex list-none flex-wrap items-center gap-x-6 gap-y-3 p-0 text-cn-sm text-cn-on-ink-2">
+            <Stat icon={BookOpen}>{pluralize(stats.courses, "course")}</Stat>
+            {stats.students > 0 && (
+              <Stat icon={Users}>{pluralize(stats.students, "learner")}</Stat>
+            )}
+            {stats.rating != null && (
+              <Stat icon={Star}>
+                <span className="font-semibold text-cn-on-ink">
+                  {stats.rating.toFixed(1)}
+                </span>
+                <span>({pluralize(stats.reviews, "review")})</span>
+              </Stat>
+            )}
+          </ul>
+
+          <InstructorSocialLinks instructor={instructor} tone="ink" />
         </div>
 
-        <div className="shrink-0 self-start md:self-center">
-          {instructor.avatar ? (
-            <img
-              src={instructor.avatar}
-              alt={instructor.name}
-              className="w-36 h-36 md:w-52 md:h-52 rounded-full object-cover ring-4 ring-gold/60 shadow-elevated"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              className="w-36 h-36 md:w-52 md:h-52 rounded-full bg-gradient-to-br from-moss to-ink ring-4 ring-gold/60 shadow-elevated flex items-center justify-center text-6xl md:text-7xl text-gold"
-            >
-              {initial}
-            </span>
-          )}
-        </div>
+        {/* The same 4:5 portrait the homepage's expert card shows, so the face
+            a visitor clicked is the face that greets them here. */}
+        <AdvisorAvatar
+          name={instructor.name}
+          src={instructor.avatar}
+          className="aspect-[4/5] w-40 shrink-0 justify-self-start rounded-cn-lg object-cover object-[50%_22%] shadow-cn-3 md:w-56 md:justify-self-end lg:w-64"
+          fallbackClassName="bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))] text-[clamp(3rem,6vw,5rem)] leading-none tracking-[-0.03em] text-white"
+        />
       </div>
     </header>
   );

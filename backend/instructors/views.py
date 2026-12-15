@@ -12,16 +12,53 @@ from users.permissions import IsStudent, IsTeacher
 
 from .models import InstructorFeedback
 from .serializers import (
+    InstructorCardSerializer,
     InstructorFeedbackSerializer,
     InstructorFeedbackWriteSerializer,
     InstructorProfileWriteSerializer,
     InstructorPublicSerializer,
 )
-from .services import eligible_courses, get_public_instructor, instructor_stats, published_courses_for
+from .services import (
+    eligible_courses,
+    get_public_instructor,
+    instructor_stats,
+    instructor_stats_for,
+    public_instructors,
+    published_courses_for,
+)
 
 
 def _not_found():
     return error_response(message="Instructor not found.", status_code=404)
+
+
+class PublicInstructorListView(generics.GenericAPIView):
+    """The public teacher gallery — the homepage's "Cool Nerdz experts" strip,
+    and anywhere else a visitor is shown who teaches here.
+
+    Anonymous by design: it is a free preview of profiles a signed-out visitor
+    is being asked to be impressed by, so gating it would defeat its purpose.
+    It is safe that way because it adds no field and no person to what the
+    catalog already publishes — every teacher in it teaches a published course,
+    whose public page already carries their name, headline, photo, bio and
+    headline numbers — and because `InstructorPublicSerializer`, which the card
+    extends, has never carried an email or any other contact detail.
+    """
+
+    permission_classes = [AllowAny]
+    pagination_class = Pagination
+
+    def get(self, request):
+        page = self.paginate_queryset(public_instructors())
+        context = self.get_serializer_context()
+        # The page's headline numbers in three queries rather than four per
+        # card; the serializer falls back to computing its own if this is absent.
+        context["instructor_stats"] = instructor_stats_for(page)
+        serializer = InstructorCardSerializer(page, many=True, context=context)
+        return success_response(
+            self.paginator.get_paginated_response(serializer.data).data,
+            message="Instructors fetched successfully",
+        )
 
 
 class InstructorDetailView(generics.GenericAPIView):

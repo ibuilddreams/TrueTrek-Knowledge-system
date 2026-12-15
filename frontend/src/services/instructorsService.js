@@ -1,5 +1,14 @@
 import { backendClient } from "./apiClient";
 
+// The public teacher gallery: every teacher who teaches a published course,
+// each with the same profile fields and headline numbers their own page
+// shows. Anonymous-safe — it is what the homepage's expert strip previews.
+export async function getPublicInstructors({ page = 1, pageSize = 8 } = {}) {
+  return backendClient.get(
+    `/instructors/public/?page=${page}&page_size=${pageSize}`,
+  );
+}
+
 // Public instructor page: profile, stats and published courses.
 export async function getInstructor(instructorId) {
   return backendClient.get(`/instructors/${instructorId}/`);

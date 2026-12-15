@@ -8,9 +8,11 @@ from .views import (
     InstructorFeedbackListCreateView,
     MyInstructorFeedbackView,
     MyInstructorProfileView,
+    PublicInstructorListView,
 )
 
 urlpatterns = [
+    path("public/", PublicInstructorListView.as_view(), name="instructor-public-list"),
     path("me/profile/", MyInstructorProfileView.as_view(), name="instructor-my-profile"),
     path("me/feedback/", MyInstructorFeedbackView.as_view(), name="instructor-my-feedback"),
     path("course/<slug:slug>/feedback/", CourseFeedbackListView.as_view(), name="course-instructor-feedback"),
