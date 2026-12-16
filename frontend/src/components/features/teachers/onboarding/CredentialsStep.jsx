@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import {
   deleteTeacherCredential,
+  updateTeacherCredential,
   uploadTeacherCredential,
 } from "@/services/teacherOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
@@ -15,31 +16,55 @@ import CredentialRow from "./CredentialRow";
 import CredentialUploadForm from "./CredentialUploadForm";
 
 /**
-  * Step 4 — the documents: a degree certificate or a resume, plus anything
-  * else worth attaching.
+  * Step 4 — supporting documents.
+   *
+   * For now any successfully uploaded supported file satisfies the step; the
+   * older degree-or-resume type gate is off. Types still help a reviewer sort
+   * what they are looking at.
    *
    * Unlike the other steps, this one writes as it goes rather than on Continue:
    * a file upload is its own request, so there is nothing for the wizard's save
    * to batch. Both mutations invalidate the application query, which is what the
    * list below (and the review step's checklist) re-reads.
+   *
+   * **Edit** reuses the same upload form prefilled, so a mistake is corrected
+   * without deleting the row and creating it again from scratch.
    */
 export default function CredentialsStep({ credentials = [], queryKey, disabled }) {
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey });
 
   const uploadMutation = useMutation({ mutationFn: uploadTeacherCredential });
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }) => updateTeacherCredential(id, payload),
+  });
   const deleteMutation = useMutation({ mutationFn: deleteTeacherCredential });
+
+  const isSaving = uploadMutation.isPending || updateMutation.isPending;
 
   const handleUpload = async (payload) => {
     try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload });
+        await invalidate();
+        toastSuccess("Document updated.");
+        setEditing(null);
+        return true;
+      }
       await uploadMutation.mutateAsync(payload);
       await invalidate();
       toastSuccess("Document added.");
       return true;
     } catch (error) {
-      toastError(getApiErrorMessage(error, "Unable to upload that document."));
+      toastError(
+        getApiErrorMessage(
+          error,
+          editing ? "Unable to update that document." : "Unable to upload that document.",
+        ),
+      );
       return false;
     }
   };
@@ -50,6 +75,7 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
       await deleteMutation.mutateAsync(credential.id);
       await invalidate();
       toastSuccess("Document removed.");
+      if (editing?.id === credential.id) setEditing(null);
     } catch (error) {
       toastError(getApiErrorMessage(error, "Unable to remove that document."));
     } finally {
@@ -58,15 +84,17 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
   };
 
   const isFull = credentials.length >= MAX_CREDENTIALS;
+  // Editing an existing row must still show the form even at the cap — the
+  // limit is on *adding*, not on correcting what is already attached.
+  const showForm = Boolean(editing) || !isFull;
 
   return (
     <div className="space-y-5">
       <p className="text-sm text-cn-p-ink-2 font-light leading-relaxed">
-        Upload <strong className="font-semibold text-cn-p-ink">your degree certificate or
-        your resume</strong> — either one satisfies the application, and both is better. A
-        teaching licence, a certification or an award is worth attaching alongside it, but
-        none of those can stand in for the first two. You can add up to {MAX_CREDENTIALS},
-        and a clear photo of a certificate is as good as a scan.
+        Upload <strong className="font-semibold text-cn-p-ink">at least one supporting
+        document</strong> — a degree, resume, licence, certification or award all count.
+        You can add up to {MAX_CREDENTIALS}, and a clear photo of a certificate is as good
+        as a scan.
       </p>
 
       {credentials.length > 0 ? (
@@ -75,6 +103,7 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
             <CredentialRow
               key={credential.id}
               credential={credential}
+              onEdit={setEditing}
               onDelete={handleDelete}
               isDeleting={deletingId === credential.id}
             />
@@ -84,19 +113,22 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
         <EmptyState tone="portal"
           icon={FileText}
           label="No documents yet."
-          description="Add your degree certificate or your resume below."
+          description="Add a supporting document below."
           compact
         />
       )}
 
-      {isFull ? (
+      {!showForm ? (
         <p className="text-xs text-cn-p-ink-2 text-center p-4 bg-cn-p-page border border-cn-p-line rounded-xl">
           You have reached the limit of {MAX_CREDENTIALS} documents. Remove one to add another.
         </p>
       ) : (
         <CredentialUploadForm
+          key={editing ? `edit-${editing.id}` : "add"}
+          initial={editing}
+          onCancel={editing ? () => setEditing(null) : undefined}
           onUpload={handleUpload}
-          isUploading={uploadMutation.isPending}
+          isUploading={isSaving}
           disabled={disabled}
         />
       )}

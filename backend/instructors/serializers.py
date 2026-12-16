@@ -4,6 +4,7 @@ from django.http import QueryDict
 from rest_framework import serializers
 
 from common.image import build_absolute_image_url
+from common.urls import apply_https_urls
 from courses.models import Course
 from users.models import UserProfile
 
@@ -118,6 +119,12 @@ class InstructorProfileWriteSerializer(serializers.Serializer):
             data = {key: data.getlist(key)[-1] for key in data}
         else:
             data = dict(data)
+        # Before URLField runs: a paste without `https://` is completed rather
+        # than refused. Same rule as `frontend/src/lib/urls.js`.
+        data = apply_https_urls(
+            data,
+            ("website", "linkedin_url", "x_url", "youtube_url", "intro_video_url"),
+        )
         skills = data.get("skills")
         if isinstance(skills, str):
             try:

@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText } from "lucide-react";
 import {
   deleteAdvisorCredential,
+  updateAdvisorCredential,
   uploadAdvisorCredential,
 } from "@/services/advisorOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
@@ -18,8 +19,11 @@ import CredentialRow from "../onboarding/CredentialRow";
 import CredentialUploadForm from "../onboarding/CredentialUploadForm";
 
 /**
- * Step 4 — the documents: a professional licence or a resume, plus anything
- * else worth attaching.
+ * Step 4 — supporting documents.
+ *
+ * For now any successfully uploaded supported file satisfies the step; the
+ * older licence-or-resume type gate is off. Types still help a reviewer sort
+ * what they are looking at.
  *
  * `CredentialRow` and `CredentialUploadForm` are the teacher application's own
  * components, reused rather than reimplemented: a licence and a degree
@@ -31,24 +35,45 @@ import CredentialUploadForm from "../onboarding/CredentialUploadForm";
  * Unlike most steps, this one writes as it goes rather than on Continue: a
  * file upload is its own request, so there is nothing for the wizard's save to
  * batch.
+ *
+ * **Edit** reuses the same upload form prefilled, so a mistake is corrected
+ * without deleting the row and creating it again from scratch.
  */
 export default function AdvisorCredentialsStep({ credentials = [], queryKey, disabled }) {
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey });
 
   const uploadMutation = useMutation({ mutationFn: uploadAdvisorCredential });
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }) => updateAdvisorCredential(id, payload),
+  });
   const deleteMutation = useMutation({ mutationFn: deleteAdvisorCredential });
+
+  const isSaving = uploadMutation.isPending || updateMutation.isPending;
 
   const handleUpload = async (payload) => {
     try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload });
+        await invalidate();
+        toastSuccess("Document updated.");
+        setEditing(null);
+        return true;
+      }
       await uploadMutation.mutateAsync(payload);
       await invalidate();
       toastSuccess("Document added.");
       return true;
     } catch (error) {
-      toastError(getApiErrorMessage(error, "Unable to upload that document."));
+      toastError(
+        getApiErrorMessage(
+          error,
+          editing ? "Unable to update that document." : "Unable to upload that document.",
+        ),
+      );
       return false;
     }
   };
@@ -59,6 +84,7 @@ export default function AdvisorCredentialsStep({ credentials = [], queryKey, dis
       await deleteMutation.mutateAsync(credential.id);
       await invalidate();
       toastSuccess("Document removed.");
+      if (editing?.id === credential.id) setEditing(null);
     } catch (error) {
       toastError(getApiErrorMessage(error, "Unable to remove that document."));
     } finally {
@@ -67,18 +93,17 @@ export default function AdvisorCredentialsStep({ credentials = [], queryKey, dis
   };
 
   const isFull = credentials.length >= MAX_CREDENTIALS;
+  const showForm = Boolean(editing) || !isFull;
 
   return (
     <div className="space-y-5">
       <p className="text-sm leading-relaxed font-light text-cn-p-ink-2">
         Upload{" "}
         <strong className="font-semibold text-cn-p-ink">
-          your professional licence or your resume
+          at least one supporting document
         </strong>{" "}
-        — either one satisfies the application, and both is better. A degree, a
-        certification or an award is worth attaching alongside, but none of those can
-        stand in for the first two: what matters here is either a regulator vouching for
-        you now, or a career that shows the work.
+        — a licence, resume, degree, certification or award all count. Choose the kind
+        that matches what you are attaching so the review team can sort it.
       </p>
 
       <p className="rounded-xl border border-cn-p-line bg-cn-p-page p-4 text-[13px] leading-relaxed font-light text-cn-p-ink-2">
@@ -97,6 +122,7 @@ export default function AdvisorCredentialsStep({ credentials = [], queryKey, dis
             <CredentialRow
               key={credential.id}
               credential={credential}
+              onEdit={setEditing}
               onDelete={handleDelete}
               isDeleting={deletingId === credential.id}
             />
@@ -107,20 +133,23 @@ export default function AdvisorCredentialsStep({ credentials = [], queryKey, dis
           tone="portal"
           icon={FileText}
           label="No documents yet."
-          description="Add your professional licence or your resume below."
+          description="Choose a file, then click Add document to attach a supporting document."
           compact
         />
       )}
 
-      {isFull ? (
+      {!showForm ? (
         <p className="rounded-xl border border-cn-p-line bg-cn-p-page p-4 text-center text-xs text-cn-p-ink-2">
           You have reached the limit of {MAX_CREDENTIALS} documents. Remove one to add
           another.
         </p>
       ) : (
         <CredentialUploadForm
+          key={editing ? `edit-${editing.id}` : "add"}
+          initial={editing}
+          onCancel={editing ? () => setEditing(null) : undefined}
           onUpload={handleUpload}
-          isUploading={uploadMutation.isPending}
+          isUploading={isSaving}
           disabled={disabled}
           typeOptions={CREDENTIAL_TYPE_OPTIONS}
           titlePlaceholder="e.g. State bar admission"

@@ -2,6 +2,7 @@
 
 import { getInitials } from "@/lib/initials";
 import { formatDayMonth, formatTime, isSameZonedDay } from "@/lib/datetime";
+import AccountStatusDot from "./AccountStatusDot";
 
 // On the programme's clock, like every other time in the app
 // (`lib/datetime.js`). The zone is left off the face of a chat row — it is
@@ -29,13 +30,19 @@ export default function ConversationListItem({ conversation, isSelected, onSelec
           isSelected ? "bg-cn-p-soft" : "hover:bg-cn-p-page"
         }`}
       >
-        <span className="w-10 h-10 rounded-full bg-cn-p-neutral-bg border border-cn-p-line-2 text-cn-p-ink-2 flex items-center justify-center shrink-0 text-sm font-bold overflow-hidden">
-          {other?.avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={other.avatar} alt="" className="w-full h-full object-cover" />
-          ) : (
-            getInitials(other?.name)
-          )}
+        <span className="relative shrink-0">
+          <span className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-cn-p-line-2 bg-cn-p-neutral-bg text-sm font-bold text-cn-p-ink-2">
+            {other?.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={other.avatar} alt="" className="h-full w-full object-cover" />
+            ) : (
+              getInitials(other?.name)
+            )}
+          </span>
+          <AccountStatusDot
+            isOnline={other?.is_online}
+            accountStatus={other?.account_status}
+          />
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">

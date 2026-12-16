@@ -7,6 +7,7 @@ import Loader from "@/components/ui/Loader";
 import { PortalEmpty } from "@/components/features/portal/shell/PortalUI";
 import { getInitials } from "@/lib/initials";
 import { getConversationMessages, markConversationRead } from "@/services/messagingService";
+import AccountStatusDot from "./AccountStatusDot";
 import MessageBubble from "./MessageBubble";
 import MessageComposer from "./MessageComposer";
 
@@ -80,13 +81,19 @@ export default function MessageThread({ conversation, onBack }) {
             <ArrowLeft className="w-4 h-4" />
           </button>
         )}
-        <span className="w-9 h-9 rounded-full bg-cn-p-neutral-bg border border-cn-p-line-2 text-cn-p-ink-2 flex items-center justify-center shrink-0 text-xs font-bold overflow-hidden">
-          {other?.avatar ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={other.avatar} alt="" className="w-full h-full object-cover" />
-          ) : (
-            getInitials(other?.name)
-          )}
+        <span className="relative shrink-0">
+          <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-cn-p-line-2 bg-cn-p-neutral-bg text-xs font-bold text-cn-p-ink-2">
+            {other?.avatar ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={other.avatar} alt="" className="h-full w-full object-cover" />
+            ) : (
+              getInitials(other?.name)
+            )}
+          </span>
+          <AccountStatusDot
+            isOnline={other?.is_online}
+            accountStatus={other?.account_status}
+          />
         </span>
         <div className="min-w-0">
           <p className="text-sm font-semibold text-cn-p-ink truncate">{other?.name || "Unknown"}</p>

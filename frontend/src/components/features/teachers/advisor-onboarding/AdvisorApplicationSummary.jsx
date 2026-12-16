@@ -215,7 +215,7 @@ export default function AdvisorApplicationSummary({ application }) {
             ))}
           </ul>
         ) : (
-          <EmptyNote>No licence or resume attached yet.</EmptyNote>
+          <EmptyNote>No supporting documents attached yet.</EmptyNote>
         )}
       </Section>
 

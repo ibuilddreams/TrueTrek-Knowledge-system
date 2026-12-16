@@ -38,7 +38,18 @@ export async function loginAsFaculty({ email, password, name }) {
 }
 
 export async function logout() {
-  return apiClient.post("/api/auth/logout", {});
+  // Tell the backend first so messaging `last_seen_at` clears and the other
+  // person's avatar dot goes gray immediately. Then drop the local cookies.
+  try {
+    await backendClient.post("/auth/logout/", {});
+  } catch {
+    // Offline or already expired — still clear the client session below.
+  }
+  try {
+    await apiClient.post("/api/auth/logout", {});
+  } catch {
+    // Legacy demo-scaffold cookie clear; never block real cleanup.
+  }
 }
 
 export async function fetchCurrentUser() {

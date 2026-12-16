@@ -190,7 +190,7 @@ export default function ApplicationSummary({ application }) {
             ))}
           </ul>
         ) : (
-          <EmptyNote>No degree certificate or resume attached yet.</EmptyNote>
+          <EmptyNote>No supporting documents attached yet.</EmptyNote>
         )}
       </Section>
 

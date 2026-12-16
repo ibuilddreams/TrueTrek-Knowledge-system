@@ -8,6 +8,7 @@ import {
   FileText,
   FileType,
   Loader2,
+  Pencil,
   Trash2,
 } from "lucide-react";
 import { formatDate } from "@/lib/adminFormatters";
@@ -29,8 +30,11 @@ const KIND_ICONS = {
  * One uploaded qualification document.
  *
  * `readOnly` is what the admin review modal and the teacher's own read-only
- * summary render it with: the same row, minus the delete button, so everybody
+ * summary render it with: the same row, minus edit and delete, so everybody
  * is looking at the same list rather than at three renderings of it.
+ *
+ * **Edit** opens the same upload form prefilled (see `CredentialsStep`) so a
+ * mistake can be fixed without deleting the row and creating it again.
  *
  * **The document opens inside the row**, not in a new tab and not in a dialog.
  * A reviewer's job is to read what was sent against the rest of the
@@ -42,6 +46,7 @@ const KIND_ICONS = {
  */
 export default function CredentialRow({
   credential,
+  onEdit,
   onDelete,
   isDeleting = false,
   readOnly = false,
@@ -104,7 +109,19 @@ export default function CredentialRow({
               )}
             </button>
           )}
-          {!readOnly && (
+          {!readOnly && onEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(credential)}
+              disabled={isDeleting}
+              title={`Edit ${credential.title}`}
+              aria-label={`Edit ${credential.title}`}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-cn-p-ink-2 transition hover:bg-cn-p-card hover:text-cn-p-accent disabled:opacity-60"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          )}
+          {!readOnly && onDelete && (
             <button
               type="button"
               onClick={() => onDelete(credential)}

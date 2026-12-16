@@ -211,8 +211,8 @@ export default function AdvisorApplicationInvite() {
 const REQUIREMENTS = [
   {
     icon: FileText,
-    title: "Your licence or your resume",
-    body: "Either one. A professional registration a regulator issued you, or a resume showing the work — a degree on its own doesn’t stand in for them. PDF, Word or a photo.",
+    title: "At least one supporting document",
+    body: "A licence, resume, degree, certification or award — any supported file counts. PDF, Word or a photo.",
   },
   {
     icon: Building2,

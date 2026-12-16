@@ -164,6 +164,20 @@ export async function uploadStudentDocument({
   return backendClient.post("/student-onboarding/me/documents/", formData);
 }
 
+export async function updateStudentDocument(
+  id,
+  { file, credentialType, title, institution, yearAwarded },
+) {
+  const formData = new FormData();
+  formData.append("document_type", credentialType);
+  formData.append("title", title);
+  formData.append("institution", institution || "");
+  formData.append("year_awarded", yearAwarded || "");
+  // File is optional on edit — keep the existing upload when nothing new is chosen.
+  if (file) formData.append("document", file);
+  return backendClient.patch(`/student-onboarding/me/documents/${id}/`, formData);
+}
+
 export async function deleteStudentDocument(id) {
   return backendClient.delete(`/student-onboarding/me/documents/${id}/`);
 }

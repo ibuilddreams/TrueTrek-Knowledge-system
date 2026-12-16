@@ -22,6 +22,7 @@ import CredentialRow from "@/components/features/teachers/onboarding/CredentialR
  */
 export default function StudentDocumentRow({
   document,
+  onEdit,
   onDelete,
   isDeleting = false,
   readOnly = false,
@@ -38,6 +39,7 @@ export default function StudentDocumentRow({
   return (
     <CredentialRow
       credential={credential}
+      onEdit={onEdit ? () => onEdit(document) : undefined}
       onDelete={onDelete ? () => onDelete(document) : undefined}
       isDeleting={isDeleting}
       readOnly={readOnly}

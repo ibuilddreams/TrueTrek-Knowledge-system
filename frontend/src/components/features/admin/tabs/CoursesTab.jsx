@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   BookPlus,
   Edit3,
@@ -67,6 +68,9 @@ const STATUS_FILTER_OPTIONS = [
 ];
 
 export default function CoursesTab() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { items, status, error, loadCourses } = useAdminCourses();
   const { loadEnrollments } = useAdminEnrollments();
 
@@ -83,6 +87,13 @@ export default function CoursesTab() {
   const [sortConfig, toggleSort] = useSortConfig();
 
   const [viewCourseId, setViewCourseId] = useState(null);
+
+  // Topbar search deep-links here with `?courseId=` — same param the teacher
+  // courses screen already uses — so picking a course opens its detail modal.
+  useEffect(() => {
+    const linkedId = searchParams.get("courseId");
+    if (linkedId) setViewCourseId(linkedId);
+  }, [searchParams]);
   const [enrollCourseId, setEnrollCourseId] = useState(null);
   const [editingCourse, setEditingCourse] = useState(null);
   const [statusUpdatingCourse, setStatusUpdatingCourse] = useState(null);
@@ -447,7 +458,16 @@ export default function CoursesTab() {
 
       <CourseDetailModal
         isOpen={Boolean(viewCourseId)}
-        onClose={() => setViewCourseId(null)}
+        onClose={() => {
+          setViewCourseId(null);
+          if (!searchParams.get("courseId")) return;
+          const params = new URLSearchParams(searchParams.toString());
+          params.delete("courseId");
+          const query = params.toString();
+          router.replace(query ? `${pathname}?${query}` : pathname, {
+            scroll: false,
+          });
+        }}
         courseId={viewCourseId}
       />
 

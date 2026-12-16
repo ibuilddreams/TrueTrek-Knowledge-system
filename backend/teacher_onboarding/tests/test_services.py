@@ -163,11 +163,11 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
         missing = missing_requirements(self.onboarding)
 
         # The four pieces of evidence, each asked for separately — where they
-        # teach now, a degree or resume, the video and the declaration — plus
-        # the confirmed address the decision on them is sent to.
+        # teach now, a supporting document, the video and the declaration —
+        # plus the confirmed address the decision on them is sent to.
         self.assertEqual(len(missing), 5)
         self.assertTrue(any("place you teach" in item for item in missing))
-        self.assertTrue(any("degree certificate or your resume" in item for item in missing))
+        self.assertTrue(any("supporting document" in item for item in missing))
         self.assertTrue(any("verification video" in item for item in missing))
         self.assertTrue(any("declaration" in item for item in missing))
 
@@ -225,7 +225,7 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
         self.assertFalse(any("place you teach" in item for item in missing))
         self.assertTrue(any("teach right now" in item for item in missing))
 
-    def test_a_resume_satisfies_the_document_requirement_as_a_degree_does(self):
+    def test_a_resume_satisfies_the_document_requirement(self):
         fill_profile(self.onboarding)
         add_credential(
             self.onboarding,
@@ -234,12 +234,15 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
         )
 
         self.assertFalse(
-            any("resume" in item for item in missing_requirements(self.onboarding))
+            any(
+                "supporting document" in item
+                for item in missing_requirements(self.onboarding)
+            )
         )
 
-    def test_a_certificate_on_its_own_does_not_satisfy_it(self):
-        # An award or a CPD certificate is worth attaching, but neither says
-        # where somebody studied or where they have worked.
+    def test_any_supported_document_satisfies_the_document_requirement(self):
+        # Type gates are off for now: an award alone is enough to clear the
+        # document line. Degree/resume preference can return later.
         fill_profile(self.onboarding)
         add_credential(
             self.onboarding,
@@ -247,9 +250,9 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
             title="Teacher of the year",
         )
 
-        self.assertTrue(
+        self.assertFalse(
             any(
-                "degree certificate or your resume" in item
+                "supporting document" in item
                 for item in missing_requirements(self.onboarding)
             )
         )

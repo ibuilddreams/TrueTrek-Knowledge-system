@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Paperclip, Upload } from "lucide-react";
 import {
   ACCEPTED_DOCUMENT_TYPES,
@@ -14,6 +14,7 @@ import {
   HINT_CLASS,
   LABEL_CLASS,
   PRIMARY_BUTTON_CLASS,
+  SECONDARY_BUTTON_CLASS,
 } from "./fieldStyles";
 
 /**
@@ -65,6 +66,10 @@ export default function CredentialUploadForm({
   onUpload,
   isUploading,
   disabled,
+  // When set, the form is editing that row rather than adding a new one —
+  // same fields, file optional, Save / Cancel instead of Add document.
+  initial = null,
+  onCancel = null,
   typeOptions = CREDENTIAL_TYPE_OPTIONS,
   titlePlaceholder = "e.g. BSc Mathematics",
   institutionLabel = "Institution",
@@ -86,10 +91,37 @@ export default function CredentialUploadForm({
     institution_choice: "",
     year_awarded: "",
   };
-  const [form, setForm] = useState(emptyForm);
+
+  const formFromInitial = (entry) => {
+    if (!entry) return emptyForm;
+    const institution = entry.institution || "";
+    const listed =
+      Boolean(institutionOptions) &&
+      institutionOptions.some((group) => group.options.includes(institution));
+    return {
+      credential_type: entry.credential_type || typeOptions[0].value,
+      title: entry.title || "",
+      institution: listed ? "" : institution,
+      institution_choice: listed ? institution : institution ? OTHER_INSTITUTION : "",
+      year_awarded: entry.year_awarded ? String(entry.year_awarded) : "",
+    };
+  };
+
+  const [form, setForm] = useState(() => formFromInitial(initial));
   const [file, setFile] = useState(null);
   const [errors, setErrors] = useState({});
   const fileInputRef = useRef(null);
+  const isEditing = Boolean(initial?.id);
+
+  // Switching which row is being edited (or leaving edit) reloads the fields
+  // from that row; otherwise the previous edit would stick in the boxes.
+  useEffect(() => {
+    setForm(formFromInitial(initial));
+    setFile(null);
+    setErrors({});
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the edited row changes
+  }, [initial?.id]);
 
   const isResume = form.credential_type === "RESUME";
   const picksInstitution = Boolean(institutionOptions);
@@ -154,7 +186,8 @@ export default function CredentialUploadForm({
 
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = "Give this document a name.";
-    if (!file) nextErrors.file = "Choose a file to upload.";
+    // New rows need a file; edits keep the existing upload unless replaced.
+    if (!isEditing && !file) nextErrors.file = "Choose a file to upload.";
     // The field itself is optional, but "Somewhere else" with nothing typed
     // under it would save a blank — which is not what was meant by picking it.
     if (pickedOtherInstitution && !institution) {
@@ -304,7 +337,7 @@ export default function CredentialUploadForm({
 
       <div>
         <span className={LABEL_CLASS}>
-          File <span className="text-cn-p-warn">*</span>
+          File {!isEditing && <span className="text-cn-p-warn">*</span>}
         </span>
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <button
@@ -314,10 +347,18 @@ export default function CredentialUploadForm({
             className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-cn-p-line bg-cn-p-page hover:bg-cn-p-card text-sm text-cn-p-ink transition disabled:opacity-60"
           >
             <Paperclip className="w-4 h-4" />
-            {file ? "Choose a different file" : "Choose a file"}
+            {file
+              ? "Choose a different file"
+              : isEditing
+                ? "Replace file"
+                : "Choose a file"}
           </button>
           <p className="text-xs text-cn-p-ink-2 truncate min-w-0">
-            {file ? file.name : "No file chosen"}
+            {file
+              ? file.name
+              : isEditing
+                ? initial.original_name || "Keeping the current file"
+                : "No file chosen"}
           </p>
           <input
             ref={fileInputRef}
@@ -335,27 +376,47 @@ export default function CredentialUploadForm({
           <p className={HINT_CLASS}>
             PDF, Word or an image, up to {MAX_DOCUMENT_SIZE_MB}MB. A scan or a clear
             photo is fine.
-            {isResume
-              ? " A .docx straight out of Word is read on screen by the review team, so there is no need to export it first."
-              : ""}
+            {isEditing
+              ? " Leave the file alone to keep what is already attached."
+              : isResume
+                ? " A .docx straight out of Word is read on screen by the review team, so there is no need to export it first."
+                : ""}
           </p>
         )}
       </div>
 
-      <div className="flex justify-end">
-        <button type="submit" disabled={disabled || isUploading} className={PRIMARY_BUTTON_CLASS}>
-          {isUploading ? (
-            <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Uploading...
-            </>
-          ) : (
-            <>
-              <Upload className="w-3.5 h-3.5" />
-              Add document
-            </>
+      <div className="flex flex-col items-end gap-1.5">
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {isEditing && onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={disabled || isUploading}
+              className={SECONDARY_BUTTON_CLASS}
+            >
+              Cancel
+            </button>
           )}
-        </button>
+          <button type="submit" disabled={disabled || isUploading} className={PRIMARY_BUTTON_CLASS}>
+            {isUploading ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                {isEditing ? "Saving..." : "Uploading..."}
+              </>
+            ) : (
+              <>
+                <Upload className="w-3.5 h-3.5" />
+                {isEditing ? "Save changes" : "Add document"}
+              </>
+            )}
+          </button>
+        </div>
+        {!isEditing && (
+          <p className="max-w-[16rem] text-right text-[11px] leading-relaxed text-cn-p-ink-2">
+            Choosing a file is not enough — click Add document to attach it. Save
+            and continue unlocks after that.
+          </p>
+        )}
       </div>
     </form>
   );

@@ -294,11 +294,26 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
 
 
 class StudentDocumentCreateSerializer(serializers.ModelSerializer):
-    document = serializers.FileField(validators=[validate_credential_document])
+    # Optional on PATCH so an applicant can fix the title/type without
+    # re-uploading; still required on create via `validate` below.
+    document = serializers.FileField(
+        validators=[validate_credential_document], required=False, allow_null=True
+    )
 
     class Meta:
         model = StudentDocument
         fields = ["document_type", "title", "institution", "year_awarded", "document"]
+
+    def to_internal_value(self, data):
+        # Multipart sends blank year as "" which IntegerField refuses before
+        # validate_year_awarded can turn it into None.
+        if hasattr(data, "copy"):
+            data = data.copy()
+        else:
+            data = dict(data)
+        if data.get("year_awarded") in ("", None):
+            data["year_awarded"] = None
+        return super().to_internal_value(data)
 
     def validate_title(self, value):
         value = value.strip()
@@ -308,13 +323,18 @@ class StudentDocumentCreateSerializer(serializers.ModelSerializer):
 
     def validate_year_awarded(self, value):
         if value is None:
-            return value
+            return None
         latest = timezone.now().year + 1
         if not MIN_YEAR <= value <= latest:
             raise serializers.ValidationError(
                 f"Enter a year between {MIN_YEAR} and {latest}."
             )
         return value
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("document"):
+            raise serializers.ValidationError({"document": "Choose a file to upload."})
+        return attrs
 
     def create(self, validated_data):
         document = validated_data["document"]
@@ -323,6 +343,19 @@ class StudentDocumentCreateSerializer(serializers.ModelSerializer):
             file_size=document.size,
             **validated_data,
         )
+
+    def update(self, instance, validated_data):
+        document = validated_data.pop("document", None)
+        if document is not None:
+            if instance.document:
+                instance.document.delete(save=False)
+            instance.document = document
+            instance.original_name = document.name[:255]
+            instance.file_size = document.size
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save()
+        return instance
 
     def to_representation(self, instance):
         return StudentDocumentSerializer(instance, context=self.context).data

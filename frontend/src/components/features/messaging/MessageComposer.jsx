@@ -43,6 +43,11 @@ export default function MessageComposer({ conversationId, editingMessage, onFini
     queryClient.invalidateQueries({ queryKey: ["conversations"] });
   };
 
+  const focusComposer = () => {
+    // After send/edit the field must stay ready to type — no second click.
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
   const sendMutation = useMutation({
     mutationFn: () => sendMessage(conversationId, { body: body.trim(), attachment }),
     onSuccess: () => {
@@ -50,9 +55,11 @@ export default function MessageComposer({ conversationId, editingMessage, onFini
       setAttachment(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       invalidateMessages();
+      focusComposer();
     },
     onError: (error) => {
       toastError(getApiErrorMessage(error, "Unable to send message."));
+      focusComposer();
     },
   });
 
@@ -62,9 +69,11 @@ export default function MessageComposer({ conversationId, editingMessage, onFini
       setBody("");
       onFinishEditing();
       invalidateMessages();
+      focusComposer();
     },
     onError: (error) => {
       toastError(getApiErrorMessage(error, "Unable to edit message."));
+      focusComposer();
     },
   });
 
@@ -176,8 +185,10 @@ export default function MessageComposer({ conversationId, editingMessage, onFini
           onKeyDown={handleKeyDown}
           rows={1}
           placeholder="Write a message..."
-          disabled={isSubmitting}
-          className="flex-1 resize-none px-3.5 py-2.5 text-sm border border-cn-p-line-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-cn-p-accent/20 focus:border-cn-p-accent disabled:opacity-60 max-h-28"
+          // Keep focus while sending — `disabled` would blur and force a
+          // second click before the next message.
+          readOnly={isSubmitting}
+          className="flex-1 resize-none px-3.5 py-2.5 text-sm border border-cn-p-line-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-cn-p-accent/20 focus:border-cn-p-accent max-h-28"
         />
         <button
           type="submit"

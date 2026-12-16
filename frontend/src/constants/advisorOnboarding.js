@@ -73,7 +73,7 @@ export const ONBOARDING_STEPS = [
   {
     key: "CREDENTIALS",
     label: "Documents",
-    description: "Your professional licence or your resume",
+    description: "At least one supporting document",
   },
   {
     key: "VERIFICATION",

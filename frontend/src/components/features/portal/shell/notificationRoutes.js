@@ -77,6 +77,13 @@ const SHARED_DESTINATIONS = {
   invitation_feedback: "/feedback",
 };
 
+/** The portal slug a notification type opens for this role, or null. */
+export function notificationDestinationSlug(role, relatedObjectType) {
+  if (!relatedObjectType) return null;
+  if (SHARED_DESTINATIONS[relatedObjectType]) return null;
+  return DESTINATIONS[role]?.[relatedObjectType]?.slug || null;
+}
+
 /** The href a notification should open, or null if it points at nothing. */
 export function notificationHref(role, notification) {
   const type = notification?.related_object_type;

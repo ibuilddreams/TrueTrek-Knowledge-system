@@ -157,7 +157,8 @@ export const ADVISORY_COUNCIL = [
     // Client asked this homepage portrait removed — a blank seat is better
     // than a poor photograph (same rule as the teaching advisor seat).
     photo: null,
-    onHomeRail: true,
+    // Client: remove this topic chip from the public homepage rail.
+    onHomeRail: false,
     prompts: [
       "How does an athlete train through a long season without breaking down?",
       "What does real development look like at 15 versus 18?",
@@ -177,7 +178,8 @@ export const ADVISORY_COUNCIL = [
     role: "Development and mentorship advisor",
     focus: "Mentorship",
     photo: "/images/advisors/rodney-pryor.jpg",
-    onHomeRail: true,
+    // Client: remove this topic chip from the public homepage rail.
+    onHomeRail: false,
     prompts: [
       "How do we find a mentor who is actually worth the time?",
       "What should a young person expect from mentoring?",

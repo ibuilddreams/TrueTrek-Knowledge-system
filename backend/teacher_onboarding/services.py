@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from notifications.services import create_notifications_for_users
 
-from .models import TeacherCredential, TeacherOnboarding
+from .models import TeacherOnboarding
 
 UserModel = get_user_model()
 
@@ -151,10 +151,14 @@ def missing_requirements(onboarding):
 
     The last four entries are the verification requirements, and they are
     four rather than one on purpose (see `TeacherOnboarding`'s docstring):
-    somewhere they teach now, a degree *or* a resume, a video of their face
-    reading this application's own code, and their declaration that both are
-    theirs. A reviewer holding only one of those is being asked to take the
-    rest on trust.
+    somewhere they teach now, at least one supporting document, a video of
+    their face reading this application's own code, and their declaration
+    that both are theirs. A reviewer holding only one of those is being asked
+    to take the rest on trust.
+
+    Document types are not gated for now: any successfully uploaded supported
+    file counts. The old degree-or-resume rule can return later without
+    changing the rest of this checklist.
     """
     missing = []
 
@@ -191,10 +195,8 @@ def missing_requirements(onboarding):
         # gap rather than a tidier way of saying the same thing.
         missing.append("Mark at least one of those as somewhere you teach right now.")
 
-    if not onboarding.credentials.filter(
-        credential_type__in=TeacherCredential.QUALIFYING_TYPES
-    ).exists():
-        missing.append("Upload your degree certificate or your resume.")
+    if not onboarding.credentials.exists():
+        missing.append("Upload at least one supporting document.")
     if not onboarding.verification_video:
         missing.append(
             "Record and upload your verification video, saying the code on screen."

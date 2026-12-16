@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from common.image import build_absolute_image_url
+from users.presence import is_user_online
 
 from .models import Conversation, Message
 from .validators import validate_message_attachment
@@ -12,6 +13,11 @@ class ParticipantSerializer(serializers.Serializer):
     email = serializers.EmailField()
     role = serializers.CharField()
     is_advisor = serializers.BooleanField()
+    # Same field admin Teachers/Students already show — ACTIVE / SUSPENDED /
+    # DEACTIVATED. Kept for callers that need the admin status; the avatar
+    # dot reads `is_online` (recent activity + active account).
+    account_status = serializers.CharField()
+    is_online = serializers.SerializerMethodField()
     avatar = serializers.SerializerMethodField()
 
     def get_avatar(self, instance):
@@ -19,6 +25,9 @@ class ParticipantSerializer(serializers.Serializer):
         if profile is None:
             return None
         return build_absolute_image_url(self.context.get("request"), profile.avatar)
+
+    def get_is_online(self, instance):
+        return is_user_online(instance)
 
 
 class ReactionSummarySerializer(serializers.Serializer):

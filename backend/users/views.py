@@ -36,6 +36,7 @@ from .serializers import (
 from courses.models import Course
 from courses.services import get_course_students_detail, is_course_instructor
 
+from .presence import clear_last_seen, touch_last_seen
 from .services import (
     bulk_import_students,
     bulk_import_teachers,
@@ -93,6 +94,11 @@ class CustomTokenObtainPairView(TokenObtainPairView):
     def post(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        # CustomTokenObtainPairSerializer puts the user on validated_data
+        # (it does not call SimpleJWT's validate, so `serializer.user` is unset).
+        user = serializer.validated_data.get("user")
+        if user is not None:
+            touch_last_seen(user)
         return success_response(serializer.data, message="Login Successful")
 
 
@@ -106,6 +112,20 @@ class CustomTokenRefreshView(TokenRefreshView):
             # so an expired/invalid refresh token surfaced as a 500.
             raise InvalidToken(exc.args[0]) from exc
         return success_response(serializer.validated_data, message="Token refreshed")
+
+
+class LogoutView(APIView):
+    """Clear messaging presence so the avatar dot goes gray immediately.
+
+    Tokens are dropped on the client; this endpoint's job is only the
+    `last_seen_at` row the other person's Messages UI reads.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, *args, **kwargs):
+        clear_last_seen(request.user)
+        return success_response(None, message="Logged out")
 
 
 class SignupView(generics.GenericAPIView):
@@ -129,6 +149,7 @@ class SignupView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        touch_last_seen(user)
         return success_response(
             serializer.to_representation(user), message="Account created successfully", status_code=201
         )
@@ -146,6 +167,7 @@ class GoogleAuthView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user = serializer.save()
+        touch_last_seen(user)
         return success_response(
             serializer.to_representation(user), message="Signed in with Google successfully"
         )

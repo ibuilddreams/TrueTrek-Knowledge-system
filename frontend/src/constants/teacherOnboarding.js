@@ -44,7 +44,7 @@ export const ONBOARDING_STEPS = [
   { key: "PROFILE", label: "Profile", description: "Who you are and how long you have taught" },
   { key: "EXPERTISE", label: "Expertise", description: "Your subjects and how you teach them" },
   { key: "TEACHING", label: "Where you teach", description: "Udemy, a school, anywhere we can see you" },
-  { key: "CREDENTIALS", label: "Documents", description: "Your degree certificate or your resume" },
+  { key: "CREDENTIALS", label: "Documents", description: "At least one supporting document" },
   { key: "VERIFICATION", label: "Identity", description: "A short video and your declaration" },
   { key: "REVIEW", label: "Review", description: "Check it over, then send it" },
 ];

@@ -107,6 +107,49 @@ class RecipientsViewTests(MessagingTestCase):
 
         self.assertEqual(len(response.data["data"]), 20)
 
+    def test_recipients_include_account_status(self):
+        self.student.account_status = UserModel.AccountStatus.DEACTIVATED
+        self.student.save(update_fields=["account_status"])
+
+        self.client.force_authenticate(user=self.teacher)
+        response = self.client.get(reverse("messaging-recipients"))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        by_id = {row["id"]: row for row in response.data["data"]}
+        self.assertEqual(
+            by_id[self.student.id]["account_status"],
+            UserModel.AccountStatus.DEACTIVATED,
+        )
+        self.assertEqual(
+            by_id[self.admin.id]["account_status"],
+            UserModel.AccountStatus.ACTIVE,
+        )
+        self.assertFalse(by_id[self.student.id]["is_online"])
+
+    def test_recipients_is_online_follows_last_seen(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from users.presence import touch_last_seen
+
+        touch_last_seen(self.admin)
+        self.student.last_seen_at = None
+        self.student.save(update_fields=["last_seen_at"])
+
+        self.client.force_authenticate(user=self.teacher)
+        response = self.client.get(reverse("messaging-recipients"))
+        by_id = {row["id"]: row for row in response.data["data"]}
+
+        self.assertTrue(by_id[self.admin.id]["is_online"])
+        self.assertFalse(by_id[self.student.id]["is_online"])
+
+        self.admin.last_seen_at = timezone.now() - timedelta(minutes=30)
+        self.admin.save(update_fields=["last_seen_at"])
+        response = self.client.get(reverse("messaging-recipients"))
+        by_id = {row["id"]: row for row in response.data["data"]}
+        self.assertFalse(by_id[self.admin.id]["is_online"])
+
 
 class ConversationCreateTests(MessagingTestCase):
     def test_admin_can_start_conversation_with_teacher(self):
@@ -116,6 +159,10 @@ class ConversationCreateTests(MessagingTestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Conversation.objects.count(), 1)
+        self.assertEqual(
+            response.data["data"]["other_participant"]["account_status"],
+            UserModel.AccountStatus.ACTIVE,
+        )
 
     def test_starting_conversation_twice_reuses_the_same_row(self):
         self.client.force_authenticate(user=self.admin)
