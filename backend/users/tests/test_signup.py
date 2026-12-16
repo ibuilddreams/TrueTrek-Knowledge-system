@@ -3,6 +3,8 @@ from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
 
+from notifications.models import Notification
+
 UserModel = get_user_model()
 
 #: What the browser sends from `npm run dev`. The API is on another origin, so
@@ -193,6 +195,34 @@ class SignupViewTests(APITestCase):
         )
         response = self.client.post(self.url, self._payload(), format="json")
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_signup_notifies_active_admins(self):
+        """Public signup fans out an in-app notice to every active admin —
+        same shape as a teacher/advisor application submit."""
+        admin = UserModel.objects.create_user(
+            username="siteadmin",
+            email="siteadmin@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.ADMIN,
+            is_verified=True,
+        )
+        inactive = UserModel.objects.create_user(
+            username="oldadmin",
+            email="oldadmin@example.com",
+            password="StrongPass123!",
+            role=UserModel.Roles.ADMIN,
+            account_status=UserModel.AccountStatus.DEACTIVATED,
+        )
+
+        response = self.client.post(self.url, self._payload(), format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        notice = Notification.objects.get(recipient=admin, verb="USER_SIGNED_UP")
+        self.assertIn("student", notice.title.lower())
+        self.assertEqual(notice.related_object_type, "student_onboarding")
+        self.assertFalse(
+            Notification.objects.filter(recipient=inactive, verb="USER_SIGNED_UP").exists()
+        )
 
 
 class PublicAuthCsrfTests(APITestCase):

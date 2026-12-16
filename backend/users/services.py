@@ -610,3 +610,32 @@ def get_teacher_import_sample(file_format):
             "text/csv",
         )
     raise ImportFileError("Sample format must be csv or xlsx.")
+
+
+def notify_admins_of_signup(
+    user, *, kind, related_object_type, related_object_id
+):
+    """In-app notice for every active admin when somebody signs up publicly.
+
+    Same fan-out as teacher/advisor application submit
+    (`create_notifications_for_users`). `kind` is the label on the form
+    (student / teacher / advisor). `related_object_type` + id reuse the
+    existing admin notification routes so the tap opens that application's
+    queue rather than a dead link.
+    """
+    from notifications.services import create_notifications_for_users
+
+    admin_ids = UserModel.objects.filter(
+        role=UserModel.Roles.ADMIN,
+        account_status=UserModel.AccountStatus.ACTIVE,
+    ).values_list("id", flat=True)
+
+    who = user.name or user.email
+    create_notifications_for_users(
+        admin_ids,
+        verb="USER_SIGNED_UP",
+        title=f"New {kind} signup: {who}",
+        message=f"{who} ({user.email}) just signed up as a {kind}.",
+        related_object_type=related_object_type,
+        related_object_id=related_object_id,
+    )
