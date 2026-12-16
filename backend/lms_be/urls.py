@@ -10,6 +10,7 @@ from users.views import (
     CustomTokenRefreshView,
     ForgotPasswordView,
     GoogleAuthView,
+    LogoutView,
     PublicResendVerificationEmailView,
     ResendVerificationEmailView,
     ResetPasswordView,

@@ -205,7 +205,7 @@ function EvidenceStrip({ application }) {
     },
     {
       icon: FileText,
-      label: "Licence or resume",
+      label: "Supporting document",
       detail: `${application.credentials?.length || 0} document${
         (application.credentials?.length || 0) === 1 ? "" : "s"
       }`,

@@ -1,6 +1,7 @@
 "use client";
 
 import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
+import HttpsUrlInput from "@/components/ui/HttpsUrlInput";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -201,11 +202,10 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
           <label htmlFor="onboarding-linkedin" className={LABEL_CLASS}>
             LinkedIn
           </label>
-          <input
+          <HttpsUrlInput
             id="onboarding-linkedin"
-            type="url"
             value={form.linkedin_url}
-            onChange={(event) => onChange("linkedin_url", event.target.value)}
+            onChange={(next) => onChange("linkedin_url", next)}
             disabled={disabled}
             placeholder="https://linkedin.com/in/you"
             className={FIELD_CLASS}
@@ -217,11 +217,10 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
           <label htmlFor="onboarding-portfolio" className={LABEL_CLASS}>
             Website or portfolio
           </label>
-          <input
+          <HttpsUrlInput
             id="onboarding-portfolio"
-            type="url"
             value={form.portfolio_url}
-            onChange={(event) => onChange("portfolio_url", event.target.value)}
+            onChange={(next) => onChange("portfolio_url", next)}
             disabled={disabled}
             placeholder="https://yoursite.com"
             className={FIELD_CLASS}
@@ -234,11 +233,10 @@ export default function ProfileStep({ form, errors, onChange, disabled }) {
         <label htmlFor="onboarding-public-video" className={LABEL_CLASS}>
           A video of you teaching
         </label>
-        <input
+        <HttpsUrlInput
           id="onboarding-public-video"
-          type="url"
           value={form.public_video_url}
-          onChange={(event) => onChange("public_video_url", event.target.value)}
+          onChange={(next) => onChange("public_video_url", next)}
           disabled={disabled}
           placeholder="https://youtu.be/a-lesson-you-taught"
           className={FIELD_CLASS}

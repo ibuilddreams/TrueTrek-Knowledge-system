@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from notifications.services import create_notifications_for_users
 
-from .models import AdvisorCredential, AdvisorOnboarding
+from .models import AdvisorOnboarding
 
 UserModel = get_user_model()
 
@@ -332,12 +332,16 @@ def missing_requirements(onboarding):
     rejects.
 
     The last five entries are the verification requirements (see
-    `AdvisorOnboarding`'s docstring): somewhere they practise now, a licence
-    *or* a resume, a video of their face reading this application's own code,
-    their declaration that both are theirs, and the safeguarding declaration.
-    A reviewer holding only some of those is being asked to take the rest on
-    trust — and the last one is the one a teacher is never asked for, because
-    an advisor meets a young person alone.
+    `AdvisorOnboarding`'s docstring): somewhere they practise now, at least
+    one supporting document, a video of their face reading this application's
+    own code, their declaration that both are theirs, and the safeguarding
+    declaration. A reviewer holding only some of those is being asked to take
+    the rest on trust — and the last one is the one a teacher is never asked
+    for, because an advisor meets a young person alone.
+
+    Document types are not gated for now: any successfully uploaded supported
+    file counts. The old licence-or-resume rule can return later without
+    changing the rest of this checklist.
     """
     missing = []
 
@@ -382,10 +386,8 @@ def missing_requirements(onboarding):
         # gap rather than a tidier way of saying the same thing.
         missing.append("Mark at least one of those as somewhere you are now.")
 
-    if not onboarding.credentials.filter(
-        credential_type__in=AdvisorCredential.QUALIFYING_TYPES
-    ).exists():
-        missing.append("Upload your professional licence or your resume.")
+    if not onboarding.credentials.exists():
+        missing.append("Upload at least one supporting document.")
     if not onboarding.verification_video:
         missing.append(
             "Record and upload your verification video, saying the code on screen."

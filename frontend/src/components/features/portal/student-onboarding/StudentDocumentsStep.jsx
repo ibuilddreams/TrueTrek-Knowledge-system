@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText, ShieldCheck } from "lucide-react";
 import {
   deleteStudentDocument,
+  updateStudentDocument,
   uploadStudentDocument,
 } from "@/services/studentOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
@@ -44,6 +45,9 @@ import StudentDocumentRow from "./StudentDocumentRow";
  * Unlike most steps, this one writes as it goes rather than on Continue: a
  * file upload is its own request, so there is nothing for the wizard's save to
  * batch.
+ *
+ * **Edit** reuses the same upload form prefilled, so a mistake is corrected
+ * without deleting the row and creating it again from scratch.
  */
 export default function StudentDocumentsStep({
   documents = [],
@@ -53,20 +57,38 @@ export default function StudentDocumentsStep({
 }) {
   const queryClient = useQueryClient();
   const [deletingId, setDeletingId] = useState(null);
+  const [editing, setEditing] = useState(null);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey });
 
   const uploadMutation = useMutation({ mutationFn: uploadStudentDocument });
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }) => updateStudentDocument(id, payload),
+  });
   const deleteMutation = useMutation({ mutationFn: deleteStudentDocument });
+
+  const isSaving = uploadMutation.isPending || updateMutation.isPending;
 
   const handleUpload = async (payload) => {
     try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload });
+        await invalidate();
+        toastSuccess("Document updated.");
+        setEditing(null);
+        return true;
+      }
       await uploadMutation.mutateAsync(payload);
       await invalidate();
       toastSuccess("Document added.");
       return true;
     } catch (error) {
-      toastError(getApiErrorMessage(error, "Unable to upload that document."));
+      toastError(
+        getApiErrorMessage(
+          error,
+          editing ? "Unable to update that document." : "Unable to upload that document.",
+        ),
+      );
       return false;
     }
   };
@@ -77,6 +99,7 @@ export default function StudentDocumentsStep({
       await deleteMutation.mutateAsync(document.id);
       await invalidate();
       toastSuccess("Document removed.");
+      if (editing?.id === document.id) setEditing(null);
     } catch (error) {
       toastError(getApiErrorMessage(error, "Unable to remove that document."));
     } finally {
@@ -85,6 +108,7 @@ export default function StudentDocumentsStep({
   };
 
   const isFull = documents.length >= MAX_DOCUMENTS;
+  const showForm = Boolean(editing) || !isFull;
 
   return (
     <div className="space-y-5">
@@ -119,6 +143,7 @@ export default function StudentDocumentsStep({
             <StudentDocumentRow
               key={document.id}
               document={document}
+              onEdit={setEditing}
               onDelete={handleDelete}
               isDeleting={deletingId === document.id}
             />
@@ -136,7 +161,7 @@ export default function StudentDocumentsStep({
         )
       )}
 
-      {isFull ? (
+      {!showForm ? (
         <p className="rounded-xl border border-cn-p-line bg-cn-p-page p-4 text-center text-xs text-cn-p-ink-2">
           You have reached the limit of {MAX_DOCUMENTS} documents. Remove one to
           add another.
@@ -145,9 +170,20 @@ export default function StudentDocumentsStep({
         // Still offered to a minor, below the note saying nothing is needed:
         // an applicant who wants to attach something is not refused, and a
         // form that disappeared would make the note look like a refusal.
+        // Edit maps `document_type` onto the form's `credential_type` field.
         <CredentialUploadForm
+          key={editing ? `edit-${editing.id}` : "add"}
+          initial={
+            editing
+              ? {
+                  ...editing,
+                  credential_type: editing.document_type,
+                }
+              : null
+          }
+          onCancel={editing ? () => setEditing(null) : undefined}
           onUpload={handleUpload}
-          isUploading={uploadMutation.isPending}
+          isUploading={isSaving}
           disabled={disabled}
           typeOptions={DOCUMENT_TYPE_OPTIONS}
           titlePlaceholder="e.g. Driver's license"

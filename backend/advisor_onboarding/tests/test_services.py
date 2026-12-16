@@ -183,9 +183,8 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
             missing_requirements(self.onboarding),
         )
 
-    def test_a_degree_alone_does_not_place_an_advisor(self):
-        """`QUALIFYING_TYPES` is a licence or a resume here, deliberately not
-        the teacher application's degree-or-resume."""
+    def test_a_degree_alone_places_an_advisor(self):
+        """Any supported document type counts for now — type gates are off."""
         complete_application(self.onboarding)
         self.onboarding.credentials.all().delete()
         add_credential(
@@ -194,10 +193,7 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
             title="LLB",
         )
 
-        self.assertIn(
-            "Upload your professional licence or your resume.",
-            missing_requirements(self.onboarding),
-        )
+        self.assertEqual(missing_requirements(self.onboarding), [])
 
     def test_a_resume_alone_places_an_advisor(self):
         complete_application(self.onboarding)
@@ -210,9 +206,10 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
 
         self.assertEqual(missing_requirements(self.onboarding), [])
 
-    def test_a_background_check_is_welcome_and_never_required(self):
-        """Required checks differ by country, profession and regulator, so one
-        is invited as a document and never demanded."""
+    def test_a_background_check_alone_places_an_advisor(self):
+        """Required checks differ by country, profession and regulator; for
+        now any uploaded document — including a background check — clears the
+        document line."""
         complete_application(self.onboarding)
         self.assertEqual(missing_requirements(self.onboarding), [])
 
@@ -222,12 +219,7 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
             credential_type=AdvisorCredential.CredentialType.BACKGROUND_CHECK,
             title="DBS certificate",
         )
-        # Still short of a licence or a resume — a check is supporting
-        # evidence, not a qualifying document.
-        self.assertIn(
-            "Upload your professional licence or your resume.",
-            missing_requirements(self.onboarding),
-        )
+        self.assertEqual(missing_requirements(self.onboarding), [])
 
     def test_only_past_practices_is_a_real_gap(self):
         complete_application(self.onboarding)

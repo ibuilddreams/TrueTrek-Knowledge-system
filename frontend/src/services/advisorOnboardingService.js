@@ -146,6 +146,20 @@ export async function uploadAdvisorCredential({
   return backendClient.post("/advisor-onboarding/me/credentials/", formData);
 }
 
+export async function updateAdvisorCredential(
+  id,
+  { file, credentialType, title, institution, yearAwarded },
+) {
+  const formData = new FormData();
+  formData.append("credential_type", credentialType);
+  formData.append("title", title);
+  formData.append("institution", institution || "");
+  formData.append("year_awarded", yearAwarded || "");
+  // File is optional on edit — keep the existing upload when nothing new is chosen.
+  if (file) formData.append("document", file);
+  return backendClient.patch(`/advisor-onboarding/me/credentials/${id}/`, formData);
+}
+
 export async function deleteAdvisorCredential(id) {
   return backendClient.delete(`/advisor-onboarding/me/credentials/${id}/`);
 }

@@ -53,6 +53,9 @@ export default function PortalSidebar({
   activeSlug,
   user,
   badges = {},
+  // Keys from unread messages / notifications — painted as the design's
+  // pulsing live dot (same as the top-bar bell), not as a roster count pill.
+  alertBadgeKeys,
   lockedSlugs,
   lockedHint = "Not available yet",
   isOpen = false,

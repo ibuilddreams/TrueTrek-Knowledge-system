@@ -10,12 +10,12 @@ import {
 } from "@/services/teacherOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
+import { ensureHttpsUrl, isHttpUrl } from "@/lib/urls";
 import {
   MAX_VIDEO_SIZE_MB,
   MIN_BIO_LENGTH,
   MIN_TEACHING_STATEMENT_LENGTH,
   ONBOARDING_STEPS,
-  QUALIFYING_CREDENTIAL_TYPES,
 } from "@/constants/teacherOnboarding";
 import {
   TEACHER_APPLICATION_QUERY_KEY,
@@ -45,8 +45,8 @@ const STEP_COPY = {
     subtitle: "Udemy, a school, your own tutoring — anywhere we can see you teaching.",
   },
   CREDENTIALS: {
-    title: "Your degree or resume",
-    subtitle: "One of the two is required; attach anything else that backs you up.",
+    title: "Your documents",
+    subtitle: "Upload at least one supporting document — degree, resume, or anything that backs you up.",
   },
   VERIFICATION: {
     title: "Check it's really you",
@@ -57,8 +57,6 @@ const STEP_COPY = {
     subtitle: "Check it over, then send it to the review team.",
   },
 };
-
-const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test(value);
 
 function toForm(application) {
   return {
@@ -134,10 +132,8 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     return {
       platformCount: platforms.length,
       currentPlatformCount: platforms.filter((entry) => entry.is_current).length,
+      // Any uploaded document counts for now — no degree/resume type gate.
       documentCount: credentials.length,
-      qualifyingCount: credentials.filter((entry) =>
-        QUALIFYING_CREDENTIAL_TYPES.includes(entry.credential_type),
-      ).length,
     };
   }, [application.teaching_platforms, application.credentials]);
 
@@ -150,7 +146,6 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     evidence.platformCount,
     evidence.currentPlatformCount,
     evidence.documentCount,
-    evidence.qualifyingCount,
   ]);
 
   // Read by `validateStep` and by the standing notice below it, so the two
@@ -185,8 +180,8 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     if (activeStep.key === "CREDENTIALS") {
       return [
         {
-          label: "Your degree certificate or your resume, uploaded below",
-          met: evidence.qualifyingCount > 0,
+          label: "At least one supporting document, uploaded below",
+          met: evidence.documentCount > 0,
         },
       ];
     }
@@ -206,7 +201,7 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
   }, [
     activeStep.key,
     evidence.currentPlatformCount,
-    evidence.qualifyingCount,
+    evidence.documentCount,
     hasVerificationVideo,
     form.identity_declaration_accepted,
   ]);
@@ -269,14 +264,30 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
       if (form.years_of_experience === "" || !Number.isInteger(years) || years < 0 || years > 70) {
         nextErrors.years_of_experience = "Enter a whole number between 0 and 70.";
       }
-      if (form.linkedin_url.trim() && !isHttpUrl(form.linkedin_url.trim())) {
-        nextErrors.linkedin_url = "Enter a full URL starting with http:// or https://";
+      // Missing `https://` is completed rather than refused — see `lib/urls.js`.
+      const linkedin_url = ensureHttpsUrl(form.linkedin_url);
+      const portfolio_url = ensureHttpsUrl(form.portfolio_url);
+      const public_video_url = ensureHttpsUrl(form.public_video_url);
+      if (
+        linkedin_url !== form.linkedin_url ||
+        portfolio_url !== form.portfolio_url ||
+        public_video_url !== form.public_video_url
+      ) {
+        setForm((previous) => ({
+          ...previous,
+          linkedin_url,
+          portfolio_url,
+          public_video_url,
+        }));
       }
-      if (form.portfolio_url.trim() && !isHttpUrl(form.portfolio_url.trim())) {
-        nextErrors.portfolio_url = "Enter a full URL starting with http:// or https://";
+      if (linkedin_url && !isHttpUrl(linkedin_url)) {
+        nextErrors.linkedin_url = "Enter a valid link, for example linkedin.com/in/you";
       }
-      if (form.public_video_url.trim() && !isHttpUrl(form.public_video_url.trim())) {
-        nextErrors.public_video_url = "Enter a full URL starting with http:// or https://";
+      if (portfolio_url && !isHttpUrl(portfolio_url)) {
+        nextErrors.portfolio_url = "Enter a valid link, for example yoursite.com";
+      }
+      if (public_video_url && !isHttpUrl(public_video_url)) {
+        nextErrors.public_video_url = "Enter a valid link, for example youtube.com/watch?v=…";
       }
     }
 
@@ -300,11 +311,9 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
     }
 
     if (activeStep.key === "CREDENTIALS") {
-      if (evidence.qualifyingCount === 0) {
+      if (evidence.documentCount === 0) {
         nextErrors.step =
-          evidence.documentCount > 0
-            ? "Add your degree certificate or your resume. What you have uploaded so far supports your application without standing in for either."
-            : "Upload your degree certificate or your resume before you continue. Either one is enough.";
+          "Upload at least one supporting document before you continue.";
       }
     }
 
@@ -333,9 +342,9 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
         state: form.state.trim(),
         highest_qualification: form.highest_qualification,
         years_of_experience: Number(form.years_of_experience),
-        linkedin_url: form.linkedin_url.trim(),
-        portfolio_url: form.portfolio_url.trim(),
-        public_video_url: form.public_video_url.trim(),
+        linkedin_url: ensureHttpsUrl(form.linkedin_url),
+        portfolio_url: ensureHttpsUrl(form.portfolio_url),
+        public_video_url: ensureHttpsUrl(form.public_video_url),
       };
     }
     if (activeStep.key === "EXPERTISE") {

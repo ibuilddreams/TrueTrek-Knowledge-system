@@ -1,8 +1,9 @@
 "use client";
 
-import { Flame, Menu, Search } from "lucide-react";
+import { Flame, Menu } from "lucide-react";
 import NotificationBell from "@/components/ui/NotificationBell";
 import { formatWeekdayDateFull } from "@/lib/datetime";
+import PortalSearchField from "./PortalSearchField";
 
 // The design's `.top`: today's date over the page title, a search field, one
 // role-specific chip and the notification bell. It sticks to the top of the
@@ -20,6 +21,8 @@ function formatToday(date) {
 
 export default function PortalTopbar({
   role,
+  user,
+  lockedSlugs,
   title,
   today,
   chip,
@@ -45,16 +48,13 @@ export default function PortalTopbar({
         </h1>
       </div>
 
-      <label className="ml-auto flex h-11 w-[300px] items-center gap-2.5 rounded-cn-p-sm border border-cn-p-line-2 bg-cn-p-card px-3.5 text-cn-p-ink-2 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-cn-p-accent max-[60rem]:hidden">
-        <Search className="h-[18px] w-[18px] flex-none" />
-        <input
-          type="search"
-          placeholder={searchPlaceholder}
-          aria-label="Search"
-          onChange={(event) => onSearch?.(event.target.value)}
-          className="w-full border-0 bg-transparent text-sm text-cn-p-ink outline-none"
-        />
-      </label>
+      <PortalSearchField
+        role={role}
+        user={user}
+        lockedSlugs={lockedSlugs}
+        placeholder={searchPlaceholder}
+        onSearch={onSearch}
+      />
 
       {chip ? <div className="max-[60rem]:hidden">{chip}</div> : null}
 

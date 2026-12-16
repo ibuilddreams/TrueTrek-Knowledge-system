@@ -189,7 +189,9 @@ REST_FRAMEWORK = {
         'rest_framework.permissions.IsAuthenticated',
     ],
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        # Subclass of SimpleJWT that also bumps `last_seen_at` for the
+        # messaging online/offline avatar dot (`users.authentication`).
+        'users.authentication.LastSeenJWTAuthentication',
         'rest_framework.authentication.SessionAuthentication',
     ],
     'EXCEPTION_HANDLER': 'common.exceptions.custom_exception_handler',

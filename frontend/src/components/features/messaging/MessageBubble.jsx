@@ -108,7 +108,7 @@ export default function MessageBubble({ conversationId, message, isBeingEdited, 
 
         <div className="min-w-0">
           <div
-            className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed space-y-1.5 transition-shadow ${
+            className={`rounded-2xl px-3 py-1.5 text-sm leading-relaxed transition-shadow ${
               isMine
                 ? "bg-cn-p-accent text-white rounded-br-sm"
                 : "bg-cn-p-neutral-bg text-cn-p-ink rounded-bl-sm"
@@ -116,9 +116,16 @@ export default function MessageBubble({ conversationId, message, isBeingEdited, 
           >
             <MessageAttachment message={message} />
             <MessageCourseCard course={message.course} />
-            {message.body && <p className="whitespace-pre-wrap wrap-break-word">{message.body}</p>}
-            <p className="text-[10px] text-cn-p-muted flex items-center gap-1">
-              {message.is_edited && <span>edited ·</span>}
+            {message.body ? (
+              <p className="whitespace-pre-wrap wrap-break-word">{message.body}</p>
+            ) : null}
+            <p
+              className={`mt-0.5 block w-full text-right text-[10px] leading-none font-medium ${
+                isMine ? "text-white" : "text-cn-p-ink-2"
+              }`}
+              title={message.created_at}
+            >
+              {message.is_edited ? "edited · " : ""}
               {formatTime(message.created_at)}
             </p>
           </div>

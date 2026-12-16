@@ -15,6 +15,8 @@ import {
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { pluralize } from "@/lib/courseOutline";
 import { toastError, toastSuccess } from "@/lib/toast";
+import { ensureHttpsUrl, isHttpUrl } from "@/lib/urls";
+import HttpsUrlInput from "@/components/ui/HttpsUrlInput";
 import Loader from "@/components/ui/Loader";
 import { PortalPageHead } from "@/components/features/portal/shell/PortalUI";
 import InstructorFeedbackCard from "@/components/features/instructors/InstructorFeedbackCard";
@@ -59,8 +61,6 @@ function toForm(profile) {
     skills: profile.skills || [],
   };
 }
-
-const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test(value);
 
 // Teacher portal tab: edit the public instructor profile that students see at
 // /instructors/<id>, and read the feedback students have left.
@@ -173,10 +173,20 @@ export default function InstructorProfileTab() {
   const handleSubmit = (event) => {
     event.preventDefault();
 
+    // Missing `https://` is completed rather than refused — see `lib/urls.js`.
+    const website = ensureHttpsUrl(form.website);
+    const linkedin_url = ensureHttpsUrl(form.linkedin_url);
+    const x_url = ensureHttpsUrl(form.x_url);
+    const youtube_url = ensureHttpsUrl(form.youtube_url);
+    const intro_video_url = ensureHttpsUrl(form.intro_video_url);
+    const normalized = { website, linkedin_url, x_url, youtube_url, intro_video_url };
+    setForm((previous) => ({ ...previous, ...normalized }));
+
     const errors = {};
-    [...URL_FIELDS.map((field) => field.key), "intro_video_url"].forEach((key) => {
-      const value = form[key].trim();
-      if (value && !isHttpUrl(value)) errors[key] = "Enter a full link starting with http:// or https://";
+    Object.entries(normalized).forEach(([key, value]) => {
+      if (value && !isHttpUrl(value)) {
+        errors[key] = "Enter a valid link, for example linkedin.com/in/you";
+      }
     });
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -187,11 +197,11 @@ export default function InstructorProfileTab() {
     const payload = new FormData();
     payload.append("headline", form.headline.trim());
     payload.append("bio", form.bio.trim());
-    payload.append("website", form.website.trim());
-    payload.append("linkedin_url", form.linkedin_url.trim());
-    payload.append("x_url", form.x_url.trim());
-    payload.append("youtube_url", form.youtube_url.trim());
-    payload.append("intro_video_url", form.intro_video_url.trim());
+    payload.append("website", website);
+    payload.append("linkedin_url", linkedin_url);
+    payload.append("x_url", x_url);
+    payload.append("youtube_url", youtube_url);
+    payload.append("intro_video_url", intro_video_url);
     payload.append("skills", JSON.stringify(form.skills));
     if (avatarFile) payload.append("avatar", avatarFile, "avatar.jpg");
     else if (removeAvatar) payload.append("remove_avatar", "true");
@@ -364,15 +374,16 @@ export default function InstructorProfileTab() {
           {URL_FIELDS.map(({ key, label, placeholder }) => (
             <div key={key}>
               <label className={LABEL_CLASS} htmlFor={`instructor-${key}`}>{label}</label>
-              <input
+              <HttpsUrlInput
                 id={`instructor-${key}`}
-                type="url"
                 value={form[key]}
-                onChange={updateField(key)}
+                onChange={(next) => {
+                  setForm((previous) => ({ ...previous, [key]: next }));
+                  setFieldErrors((previous) => ({ ...previous, [key]: null }));
+                }}
                 disabled={isBusy}
                 placeholder={placeholder}
                 className={FIELD_CLASS}
-                autoComplete="off"
               />
               {fieldErrors[key] && <p className={ERROR_CLASS}>{fieldErrors[key]}</p>}
             </div>
@@ -381,15 +392,16 @@ export default function InstructorProfileTab() {
 
         <div>
           <label className={LABEL_CLASS} htmlFor="instructor-intro-video">Introduction video (YouTube or Vimeo link)</label>
-          <input
+          <HttpsUrlInput
             id="instructor-intro-video"
-            type="url"
             value={form.intro_video_url}
-            onChange={updateField("intro_video_url")}
+            onChange={(next) => {
+              setForm((previous) => ({ ...previous, intro_video_url: next }));
+              setFieldErrors((previous) => ({ ...previous, intro_video_url: null }));
+            }}
             disabled={isBusy}
             placeholder="https://www.youtube.com/watch?v=…"
             className={FIELD_CLASS}
-            autoComplete="off"
           />
           {fieldErrors.intro_video_url && <p className={ERROR_CLASS}>{fieldErrors.intro_video_url}</p>}
         </div>

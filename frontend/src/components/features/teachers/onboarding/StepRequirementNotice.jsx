@@ -25,8 +25,16 @@ import { Check, CircleDashed, Lock } from "lucide-react";
  * whether a step is finished. A step with nothing to list (every field on it
  * is an ordinary one, or the requirement does not apply to this applicant)
  * passes an empty list and renders nothing at all.
+ *
+ * `pendingTitle` / `readyTitle` let a step name the real action when the
+ * default wording would mislead — e.g. documents, where choosing a file is
+ * not enough until Add document has attached it.
  */
-export default function StepRequirementNotice({ requirements = [] }) {
+export default function StepRequirementNotice({
+  requirements = [],
+  pendingTitle,
+  readyTitle,
+}) {
   if (requirements.length === 0) return null;
 
   const isReady = requirements.every((requirement) => requirement.met);
@@ -55,8 +63,10 @@ export default function StepRequirementNotice({ requirements = [] }) {
             }`}
           >
             {isReady
-              ? "This step has everything it needs — you can save and continue."
-              : "You can't save and continue until this step has:"}
+              ? readyTitle ||
+                "This step has everything it needs — you can save and continue."
+              : pendingTitle ||
+                "You can't save and continue until this step has:"}
           </p>
           <ul className="space-y-1.5">
             {requirements.map((requirement) => (

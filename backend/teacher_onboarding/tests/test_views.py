@@ -309,7 +309,7 @@ class SubmitViewTests(TempMediaMixin, APITestCase):
         self._complete()
         cases = {
             "place you teach": lambda: self.onboarding.teaching_platforms.all().delete(),
-            "degree certificate or your resume": (
+            "supporting document": (
                 lambda: self.onboarding.credentials.all().delete()
             ),
             "verification video": lambda: TeacherOnboarding.objects.filter(

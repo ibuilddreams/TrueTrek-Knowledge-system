@@ -3,6 +3,8 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework import serializers
 
+from common.urls import apply_https_urls
+
 from .models import TeacherCredential, TeacherOnboarding, TeachingPlatform
 from .services import (
     MAX_BIO_LENGTH,
@@ -98,6 +100,12 @@ class TeachingPlatformWriteSerializer(serializers.ModelSerializer):
             value = getattr(self.instance, field, "")
         return (value or "").strip() if isinstance(value, str) or value is None else value
 
+    def to_internal_value(self, data):
+        # Before URLField runs: a paste without `https://` is completed rather
+        # than refused. Same rule as `frontend/src/lib/urls.js`.
+        data = apply_https_urls(data, ("profile_url",))
+        return super().to_internal_value(data)
+
     def validate_learners_taught(self, value):
         if value is not None and value > 10_000_000:
             raise serializers.ValidationError("Enter a realistic number of learners.")
@@ -183,11 +191,26 @@ class TeacherCredentialSerializer(serializers.ModelSerializer):
 
 
 class TeacherCredentialCreateSerializer(serializers.ModelSerializer):
-    document = serializers.FileField(validators=[validate_credential_document])
+    # Optional on PATCH so an applicant can fix the title/type without
+    # re-uploading; still required on create via `validate` below.
+    document = serializers.FileField(
+        validators=[validate_credential_document], required=False, allow_null=True
+    )
 
     class Meta:
         model = TeacherCredential
         fields = ["credential_type", "title", "institution", "year_awarded", "document"]
+
+    def to_internal_value(self, data):
+        # Multipart sends blank year as "" which IntegerField refuses before
+        # validate_year_awarded can turn it into None.
+        if hasattr(data, "copy"):
+            data = data.copy()
+        else:
+            data = dict(data)
+        if data.get("year_awarded") in ("", None):
+            data["year_awarded"] = None
+        return super().to_internal_value(data)
 
     def validate_title(self, value):
         value = value.strip()
@@ -197,13 +220,18 @@ class TeacherCredentialCreateSerializer(serializers.ModelSerializer):
 
     def validate_year_awarded(self, value):
         if value is None:
-            return value
+            return None
         latest = timezone.now().year + 1
         if not MIN_CREDENTIAL_YEAR <= value <= latest:
             raise serializers.ValidationError(
                 f"Enter a year between {MIN_CREDENTIAL_YEAR} and {latest}."
             )
         return value
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("document"):
+            raise serializers.ValidationError({"document": "Choose a file to upload."})
+        return attrs
 
     def create(self, validated_data):
         document = validated_data["document"]
@@ -212,6 +240,19 @@ class TeacherCredentialCreateSerializer(serializers.ModelSerializer):
             file_size=document.size,
             **validated_data,
         )
+
+    def update(self, instance, validated_data):
+        document = validated_data.pop("document", None)
+        if document is not None:
+            if instance.document:
+                instance.document.delete(save=False)
+            instance.document = document
+            instance.original_name = document.name[:255]
+            instance.file_size = document.size
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        instance.save()
+        return instance
 
     def to_representation(self, instance):
         return TeacherCredentialSerializer(instance, context=self.context).data
@@ -297,13 +338,9 @@ class TeacherOnboardingSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_has_qualifying_document(self, obj):
-        # Read off the prefetched list rather than re-querying: the admin
-        # detail view prefetches `credentials` and this is the same question
-        # `missing_requirements` answers with a filter.
-        return any(
-            credential.credential_type in TeacherCredential.QUALIFYING_TYPES
-            for credential in obj.credentials.all()
-        )
+        # Any uploaded document counts for now — same bar as
+        # `missing_requirements`. Prefetched list, no extra query.
+        return any(True for _ in obj.credentials.all())
 
     def get_verification_video_url(self, obj):
         return verification_video_url(obj, self.context.get("request"))
@@ -361,6 +398,14 @@ class TeacherOnboardingUpdateSerializer(serializers.ModelSerializer):
             "public_video_url": {"required": False, "allow_blank": True},
             "teaching_statement": {"required": False, "allow_blank": True},
         }
+
+    def to_internal_value(self, data):
+        # Before URLField runs: a paste without `https://` is completed rather
+        # than refused. Same rule as `frontend/src/lib/urls.js`.
+        data = apply_https_urls(
+            data, ("linkedin_url", "portfolio_url", "public_video_url")
+        )
+        return super().to_internal_value(data)
 
     def validate_state(self, value):
         """The USPS code, in the one case it is written in.

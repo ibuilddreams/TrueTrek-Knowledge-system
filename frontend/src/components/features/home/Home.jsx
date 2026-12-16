@@ -13,6 +13,8 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Flame,
   HelpCircle,
   Lock,
@@ -347,6 +349,9 @@ export default function Home() {
   const [isChatLoading, setIsChatLoading] = useState(false);
   const isChatReplySlow = useDelayedFlag(isChatLoading, 6000);
   const messagesEndRef = useRef(null);
+  const chatAdvisorStripRef = useRef(null);
+  const [canScrollChatStripPrev, setCanScrollChatStripPrev] = useState(false);
+  const [canScrollChatStripNext, setCanScrollChatStripNext] = useState(false);
 
   // The opening line, rewritten whenever the topic changes.
   useEffect(() => {
@@ -359,6 +364,41 @@ export default function Home() {
       messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
     }
   }, [chatMessages, isChatLoading, isChatOpen]);
+
+  // Advisor topic strip: keep the prev/next arrows honest, and scroll the
+  // active chip into view when the topic changes (or the panel opens).
+  useEffect(() => {
+    if (!isChatOpen) return undefined;
+    const track = chatAdvisorStripRef.current;
+    if (!track) return undefined;
+
+    const updateArrows = () => {
+      setCanScrollChatStripPrev(track.scrollLeft > 4);
+      setCanScrollChatStripNext(
+        track.scrollLeft + track.clientWidth < track.scrollWidth - 4,
+      );
+    };
+
+    updateArrows();
+    track.addEventListener("scroll", updateArrows, { passive: true });
+    window.addEventListener("resize", updateArrows);
+
+    const active = track.querySelector(
+      `[data-chat-strip-id="${selectedChatAdvisorId}"]`,
+    );
+    if (active?.scrollIntoView) {
+      active.scrollIntoView({
+        behavior: "smooth",
+        inline: "nearest",
+        block: "nearest",
+      });
+    }
+
+    return () => {
+      track.removeEventListener("scroll", updateArrows);
+      window.removeEventListener("resize", updateArrows);
+    };
+  }, [isChatOpen, selectedChatAdvisorId]);
 
   /**
    * Send the question to the advisor. Nothing is generated here.
@@ -1335,17 +1375,21 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
           >
             {/* The topic rail. Picking a topic picks the specialist, which is
                 the same selection the card and the portrait both read. */}
-            <fieldset className="m-0 border-0 p-0 lg:col-span-2">
+            {/* `min-w-0` defeats the fieldset min-content quirk that was
+                shoving the last topic chip onto a second row. */}
+            <fieldset className="m-0 min-w-0 border-0 p-0 lg:col-span-2">
               <legend className="mb-3 p-0 text-cn-sm text-cn-muted">
                 Choose a topic
               </legend>
-              <div className="flex flex-wrap gap-2">
+              {/* Full-width rail: equal gaps so the last chip meets the
+                  right edge of the section (same as the card below). */}
+              <div className="flex w-full min-w-0 flex-nowrap items-center justify-between gap-2">
                 {ADVISORY_TOPICS.map((option) => {
                   const isActive = selectedConsultAdvisorId === option.id;
                   return (
                     <label
                       key={option.id}
-                      className={`relative flex items-center gap-3 rounded-full border py-1.5 pr-3.5 pl-1.5 text-cn-sm font-semibold transition-[background-color,border-color,color] duration-200 ease-cn-out ${
+                      className={`relative flex shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-cn-sm font-semibold transition-[background-color,border-color,color] duration-200 ease-cn-out ${
                         isActive
                           ? "border-cn-ink bg-cn-ink text-white"
                           : "border-cn-rule bg-white text-cn-ink hover:border-cn-rule-strong"
@@ -1369,7 +1413,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                         <AdvisorAvatar
                           name={option.role}
                           src={option.photo}
-                          className="h-8 w-8 rounded-full object-cover text-cn-xs"
+                          className="h-7 w-7 rounded-full object-cover text-cn-xs"
                         />
                       </span>
                       <span className="whitespace-nowrap">{option.topic}</span>
@@ -1918,32 +1962,87 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 </div>
               </div>
 
-              {/* Chat Advisor Tab strip selector */}
-              <div className="flex shrink-0 items-center justify-start gap-1.5 overflow-x-auto border-b border-cn-ink-line bg-white/5 p-2 scrollbar-none">
-                {ADVISORY_TOPICS.map((adv) => (
+              {/* Chat Advisor Tab strip selector — arrows make the overflow
+                  obvious; wheel over the strip also scrolls sideways so a
+                  mouse user is not stuck on the first few topics. */}
+              <div className="relative flex shrink-0 items-center border-b border-cn-ink-line bg-white/5">
+                {canScrollChatStripPrev && (
                   <button
-                    id={`chat-strip-btn-${adv.id}`}
-                    key={adv.id}
-                    onClick={() => setSelectedChatAdvisorId(adv.id)}
-                    title={adv.topic}
-                    className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-cn-sm border px-2 py-1 text-cn-xs font-semibold transition-colors duration-150 ${
-                      selectedChatAdvisorId === adv.id
-                        ? "border-cn-accent-soft/40 bg-cn-accent/25 text-white"
-                        : "border-cn-ink-line bg-black/20 text-cn-on-ink-2 hover:text-white"
-                    }`}
+                    type="button"
+                    id="chat-strip-prev-btn"
+                    aria-label="Previous advisors"
+                    onClick={() => {
+                      const track = chatAdvisorStripRef.current;
+                      if (!track) return;
+                      track.scrollBy({
+                        left: -Math.max(120, track.clientWidth * 0.7),
+                        behavior: "smooth",
+                      });
+                    }}
+                    className="absolute top-1/2 left-1 z-10 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-cn-ink/90 text-cn-on-ink-2 shadow-cn-2 transition-colors duration-150 hover:bg-white/10 hover:text-white"
                   >
-                    <AdvisorAvatar
-                      name={adv.role}
-                      src={adv.photo}
-                      className="h-5 w-5 shrink-0 rounded-full object-cover text-[9px]"
-                      fallbackClassName="bg-cn-accent/30 text-white"
-                    />
-                    {/* The strip picks a topic, so it is labelled with one.
-                        Labelling it with a surname made nine faces and nine
-                        names the visitor has no way to choose between. */}
-                    <span className="whitespace-nowrap">{adv.topic}</span>
+                    <ChevronLeft className="h-3.5 w-3.5" />
                   </button>
-                ))}
+                )}
+                <div
+                  ref={chatAdvisorStripRef}
+                  onWheel={(event) => {
+                    const track = chatAdvisorStripRef.current;
+                    if (!track || Math.abs(event.deltaY) < Math.abs(event.deltaX)) {
+                      return;
+                    }
+                    if (track.scrollWidth <= track.clientWidth) return;
+                    event.preventDefault();
+                    track.scrollLeft += event.deltaY;
+                  }}
+                  className={`flex items-center justify-start gap-1.5 overflow-x-auto scroll-smooth py-2 [scrollbar-width:thin] [scrollbar-color:rgba(255,255,255,0.25)_transparent] [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/25 ${
+                    canScrollChatStripPrev ? "pl-9" : "pl-2"
+                  } ${canScrollChatStripNext ? "pr-9" : "pr-2"}`}
+                >
+                  {ADVISORY_TOPICS.map((adv) => (
+                    <button
+                      id={`chat-strip-btn-${adv.id}`}
+                      data-chat-strip-id={adv.id}
+                      key={adv.id}
+                      onClick={() => setSelectedChatAdvisorId(adv.id)}
+                      title={adv.topic}
+                      className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-cn-sm border px-2 py-1 text-cn-xs font-semibold transition-colors duration-150 ${
+                        selectedChatAdvisorId === adv.id
+                          ? "border-cn-accent-soft/40 bg-cn-accent/25 text-white"
+                          : "border-cn-ink-line bg-black/20 text-cn-on-ink-2 hover:text-white"
+                      }`}
+                    >
+                      <AdvisorAvatar
+                        name={adv.role}
+                        src={adv.photo}
+                        className="h-5 w-5 shrink-0 rounded-full object-cover text-[9px]"
+                        fallbackClassName="bg-cn-accent/30 text-white"
+                      />
+                      {/* The strip picks a topic, so it is labelled with one.
+                          Labelling it with a surname made nine faces and nine
+                          names the visitor has no way to choose between. */}
+                      <span className="whitespace-nowrap">{adv.topic}</span>
+                    </button>
+                  ))}
+                </div>
+                {canScrollChatStripNext && (
+                  <button
+                    type="button"
+                    id="chat-strip-next-btn"
+                    aria-label="More advisors"
+                    onClick={() => {
+                      const track = chatAdvisorStripRef.current;
+                      if (!track) return;
+                      track.scrollBy({
+                        left: Math.max(120, track.clientWidth * 0.7),
+                        behavior: "smooth",
+                      });
+                    }}
+                    className="absolute top-1/2 right-1 z-10 grid h-7 w-7 -translate-y-1/2 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-cn-ink/90 text-cn-on-ink-2 shadow-cn-2 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
 
               {/* Message scroll area pane */}

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import PortalSidebar from "./PortalSidebar";
 import PortalTopbar from "./PortalTopbar";
 import { portalTitle } from "./portalNav";
 import { useSignInCelebration } from "@/hooks/useSignInCelebration";
+import { usePortalNavBadges } from "@/hooks/usePortalNavBadges";
 
 /**
  * The frame every signed-in screen sits in: the design's `.app` grid — a
@@ -37,6 +38,19 @@ export default function PortalShell({
   children,
 }) {
   const [isNavOpen, setIsNavOpen] = useState(false);
+  const alertBadges = usePortalNavBadges(role);
+  // Caller badges (application queues, student roster counts) win on a shared
+  // key; alert badges fill Messages / Live classes / etc. from unread data.
+  // Only keys the caller did not supply keep the pulsing "new" dot — an admin
+  // applications count stays a number pill, not a live blink.
+  const mergedBadges = useMemo(
+    () => ({ ...alertBadges, ...badges }),
+    [alertBadges, badges],
+  );
+  const alertBadgeKeys = useMemo(() => {
+    const caller = badges || {};
+    return new Set(Object.keys(alertBadges).filter((key) => !(key in caller)));
+  }, [alertBadges, badges]);
 
   // The welcome burst for somebody who has just signed in. It lives here
   // rather than in one dashboard because all three roles share this frame, and
@@ -69,7 +83,8 @@ export default function PortalShell({
         role={role}
         activeSlug={activeSlug}
         user={user}
-        badges={badges}
+        badges={mergedBadges}
+        alertBadgeKeys={alertBadgeKeys}
         lockedSlugs={lockedSlugs}
         lockedHint={lockedHint}
         isOpen={isNavOpen}
@@ -90,6 +105,8 @@ export default function PortalShell({
       <div className="flex min-w-0 flex-col">
         <PortalTopbar
           role={role}
+          user={user}
+          lockedSlugs={lockedSlugs}
           title={title ?? portalTitle(role, activeSlug)}
           today={today}
           chip={chip}

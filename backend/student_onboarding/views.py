@@ -294,21 +294,43 @@ class MyStudentDocumentListCreateView(generics.GenericAPIView):
 
 
 class MyStudentDocumentDetailView(generics.GenericAPIView):
-    """Removing a document from the current applicant's own application.
-    Another applicant's document is a 404, never a 403."""
+    """Editing or removing a document from the current applicant's own
+    application. Another applicant's document is a 404, never a 403."""
 
     permission_classes = [IsStudent]
     serializer_class = StudentDocumentCreateSerializer
 
     def get_queryset(self):
-        return StudentDocument.objects.filter(onboarding__user=self.request.user)
+        return StudentDocument.objects.filter(
+            onboarding__user=self.request.user
+        ).select_related("onboarding")
 
-    def delete(self, request, pk):
+    def _get_editable(self, pk):
         document = self.get_queryset().filter(pk=pk).first()
         if document is None:
-            return error_response(message="Document not found.", status_code=404)
+            return None, error_response(message="Document not found.", status_code=404)
         if not document.onboarding.is_editable:
-            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+            return None, error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        return document, None
+
+    def patch(self, request, pk):
+        # Same shape as the teacher/advisor credential edit: fix a mistake
+        # without deleting the row and creating it again from scratch.
+        document, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
+
+        serializer = self.get_serializer(document, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        return success_response(
+            serializer.to_representation(updated), message="Document updated successfully"
+        )
+
+    def delete(self, request, pk):
+        document, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
 
         delete_document(document)
         return success_response(None, message="Document removed successfully")

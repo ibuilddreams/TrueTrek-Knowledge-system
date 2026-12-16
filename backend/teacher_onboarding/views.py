@@ -241,22 +241,44 @@ class MyTeacherCredentialListCreateView(generics.GenericAPIView):
 
 
 class MyTeacherCredentialDetailView(generics.GenericAPIView):
-    """Removing a document from the current teacher's own application.
-    Another teacher's document is a 404, never a 403 — the same rule the
-    custom-pathway endpoints follow."""
+    """Editing or removing a document from the current teacher's own
+    application. Another teacher's document is a 404, never a 403 — the same
+    rule the custom-pathway endpoints follow."""
 
     permission_classes = [IsTeacher]
     serializer_class = TeacherCredentialCreateSerializer
 
     def get_queryset(self):
-        return TeacherCredential.objects.filter(onboarding__user=self.request.user)
+        return TeacherCredential.objects.filter(
+            onboarding__user=self.request.user
+        ).select_related("onboarding")
 
-    def delete(self, request, pk):
+    def _get_editable(self, pk):
         credential = self.get_queryset().filter(pk=pk).first()
         if credential is None:
-            return error_response(message="Document not found.", status_code=404)
+            return None, error_response(message="Document not found.", status_code=404)
         if not credential.onboarding.is_editable:
-            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+            return None, error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+        return credential, None
+
+    def patch(self, request, pk):
+        # Same shape as teaching-platform edit: fix a mistake without deleting
+        # the row and creating it again from scratch.
+        credential, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
+
+        serializer = self.get_serializer(credential, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save()
+        return success_response(
+            serializer.to_representation(updated), message="Document updated successfully"
+        )
+
+    def delete(self, request, pk):
+        credential, refusal = self._get_editable(pk)
+        if refusal is not None:
+            return refusal
 
         delete_credential(credential)
         return success_response(None, message="Document removed successfully")

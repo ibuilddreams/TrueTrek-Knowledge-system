@@ -9,6 +9,8 @@ import {
   credentialYearOptions,
 } from "@/constants/advisorOnboarding";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import { ensureHttpsUrl, isHttpUrl } from "@/lib/urls";
+import HttpsUrlInput from "@/components/ui/HttpsUrlInput";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -58,8 +60,6 @@ const STARTED_YEAR_OPTIONS = [
   })),
 ];
 
-const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test(value);
-
 /**
  * Adds one place the applicant practises.
  *
@@ -107,9 +107,12 @@ export default function AdvisorPracticeForm({ onAdd, isAdding, disabled }) {
     // The sentinel is a question, not an answer: what is sent is whatever was
     // typed in the field it revealed.
     const role = (isOtherRole ? form.role_other : form.role).trim();
-    const profileUrl = form.profile_url.trim();
+    const profileUrl = ensureHttpsUrl(form.profile_url);
     const registrationNumber = form.registration_number.trim();
     const regulator = form.regulator.trim();
+    if (profileUrl !== form.profile_url.trim()) {
+      setForm((previous) => ({ ...previous, profile_url: profileUrl }));
+    }
 
     if (!organization) nextErrors.organization = "Name the firm, company or practice.";
     if (!role) {
@@ -120,7 +123,7 @@ export default function AdvisorPracticeForm({ onAdd, isAdding, disabled }) {
       }
     }
     if (profileUrl && !isHttpUrl(profileUrl)) {
-      nextErrors.profile_url = "Enter a full URL starting with http:// or https://";
+      nextErrors.profile_url = "Enter a valid link, for example yourfirm.com/people/you";
     }
     if (!profileUrl && !registrationNumber) {
       nextErrors.checkable =
@@ -261,11 +264,13 @@ export default function AdvisorPracticeForm({ onAdd, isAdding, disabled }) {
             <label htmlFor="advisor-practice-url" className={LABEL_CLASS}>
               A page about you there
             </label>
-            <input
+            <HttpsUrlInput
               id="advisor-practice-url"
-              type="url"
               value={form.profile_url}
-              onChange={updateField("profile_url")}
+              onChange={(next) => {
+                setForm((previous) => ({ ...previous, profile_url: next }));
+                setErrors((previous) => ({ ...previous, profile_url: undefined }));
+              }}
               disabled={isBusy}
               placeholder="https://yourfirm.com/people/you"
               className={FIELD_CLASS}

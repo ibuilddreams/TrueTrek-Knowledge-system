@@ -6,6 +6,8 @@ import {
   TEACHING_PLATFORM_OPTIONS,
   isOnlineTeachingPlatform,
 } from "@/constants/teacherOnboarding";
+import { ensureHttpsUrl, isHttpUrl } from "@/lib/urls";
+import HttpsUrlInput from "@/components/ui/HttpsUrlInput";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -22,8 +24,6 @@ const EMPTY_FORM = {
   learners_taught: "",
   is_current: true,
 };
-
-const isHttpUrl = (value) => /^https?:\/\/\S+$/i.test(value);
 
 /**
   * Adds one place the applicant teaches.
@@ -53,13 +53,16 @@ export default function TeachingPlatformForm({ onAdd, isAdding, disabled }) {
     event.preventDefault();
 
     const nextErrors = {};
-    const url = form.profile_url.trim();
+    const url = ensureHttpsUrl(form.profile_url);
     const organization = form.organization.trim();
+    if (url !== form.profile_url.trim()) {
+      setForm((previous) => ({ ...previous, profile_url: url }));
+    }
 
     if (isOnline && !url) {
       nextErrors.profile_url = "Paste the link to your profile there.";
     } else if (url && !isHttpUrl(url)) {
-      nextErrors.profile_url = "Enter a full URL starting with http:// or https://";
+      nextErrors.profile_url = "Enter a valid link, for example udemy.com/user/you";
     }
     if (needsName && !organization) {
       nextErrors.organization = isOnline
@@ -143,11 +146,13 @@ export default function TeachingPlatformForm({ onAdd, isAdding, disabled }) {
         <label htmlFor="teaching-url" className={LABEL_CLASS}>
           Profile link {isOnline && <span className="text-cn-p-warn">*</span>}
         </label>
-        <input
+        <HttpsUrlInput
           id="teaching-url"
-          type="url"
           value={form.profile_url}
-          onChange={updateField("profile_url")}
+          onChange={(next) => {
+            setForm((previous) => ({ ...previous, profile_url: next }));
+            setErrors((previous) => ({ ...previous, profile_url: undefined }));
+          }}
           disabled={busy}
           placeholder="https://www.udemy.com/user/your-name/"
           className={FIELD_CLASS}

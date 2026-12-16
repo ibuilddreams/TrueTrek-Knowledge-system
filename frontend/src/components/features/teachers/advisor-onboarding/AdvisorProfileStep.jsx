@@ -1,6 +1,7 @@
 "use client";
 
 import { APP_TIME_ZONE_LABEL } from "@/lib/datetime";
+import HttpsUrlInput from "@/components/ui/HttpsUrlInput";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -245,11 +246,10 @@ export default function AdvisorProfileStep({ form, errors, onChange, disabled })
           <label htmlFor="advisor-onboarding-linkedin" className={LABEL_CLASS}>
             LinkedIn
           </label>
-          <input
+          <HttpsUrlInput
             id="advisor-onboarding-linkedin"
-            type="url"
             value={form.linkedin_url}
-            onChange={(event) => onChange("linkedin_url", event.target.value)}
+            onChange={(next) => onChange("linkedin_url", next)}
             disabled={disabled}
             placeholder="https://linkedin.com/in/you"
             className={FIELD_CLASS}
@@ -261,11 +261,10 @@ export default function AdvisorProfileStep({ form, errors, onChange, disabled })
           <label htmlFor="advisor-onboarding-portfolio" className={LABEL_CLASS}>
             Website
           </label>
-          <input
+          <HttpsUrlInput
             id="advisor-onboarding-portfolio"
-            type="url"
             value={form.portfolio_url}
-            onChange={(event) => onChange("portfolio_url", event.target.value)}
+            onChange={(next) => onChange("portfolio_url", next)}
             disabled={disabled}
             placeholder="https://yourfirm.com"
             className={FIELD_CLASS}
@@ -278,11 +277,10 @@ export default function AdvisorProfileStep({ form, errors, onChange, disabled })
         <label htmlFor="advisor-onboarding-public-video" className={LABEL_CLASS}>
           A video of you speaking
         </label>
-        <input
+        <HttpsUrlInput
           id="advisor-onboarding-public-video"
-          type="url"
           value={form.public_video_url}
-          onChange={(event) => onChange("public_video_url", event.target.value)}
+          onChange={(next) => onChange("public_video_url", next)}
           disabled={disabled}
           placeholder="https://youtu.be/a-talk-you-gave"
           className={FIELD_CLASS}

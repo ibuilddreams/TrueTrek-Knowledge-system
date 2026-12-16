@@ -68,6 +68,9 @@ class CustomUser(AbstractUser):
     verification_token_version = models.PositiveIntegerField(default=0)
     is_advisor = models.BooleanField(default=False)
     last_login_ip = models.GenericIPAddressField(null=True, blank=True)
+    # Messaging avatar green/gray: bumped on authenticated API traffic and
+    # cleared on logout (`users.presence`). Null means not currently online.
+    last_seen_at = models.DateTimeField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

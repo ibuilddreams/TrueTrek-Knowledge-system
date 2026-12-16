@@ -86,16 +86,34 @@ const STUDENT_NAV = [
     items: [
       { slug: "daily", label: "Daily activity", icon: CalendarCheck, title: "Daily activity" },
       { slug: "wargamer", label: "Tactical wargamer", icon: Target, title: "Tactical wargamer" },
-      { slug: "brand-validator", label: "Brand validator", icon: ShieldCheck, title: "Brand validator" },
-      { slug: "warroom-live", label: "War room live", icon: Headphones, title: "War room live" },
+      {
+        slug: "brand-validator",
+        label: "Brand validator",
+        icon: ShieldCheck,
+        title: "Brand validator",
+        badge: "brandValidator",
+      },
+      {
+        slug: "warroom-live",
+        label: "War room live",
+        icon: Headphones,
+        title: "War room live",
+        badge: "warroomLive",
+      },
     ],
   },
   {
     heading: "You",
     items: [
       { slug: "rewards", label: "Rewards", icon: Gift, title: "Rewards" },
-      { slug: "advisor", label: "Ask an advisor", icon: MessageCircle, title: "Ask an advisor" },
-      { slug: "messages", label: "Messages", icon: Mail, title: "Messages" },
+      {
+        slug: "advisor",
+        label: "Ask an advisor",
+        icon: MessageCircle,
+        title: "Ask an advisor",
+        badge: "advisor",
+      },
+      { slug: "messages", label: "Messages", icon: Mail, title: "Messages", badge: "messages" },
     ],
   },
 ];
@@ -114,9 +132,15 @@ const TEACHER_NAV = [
   {
     heading: "Engage",
     items: [
-      { slug: "classes", label: "Live classes", icon: Video, title: "Live classes" },
+      {
+        slug: "classes",
+        label: "Live classes",
+        icon: Video,
+        title: "Live classes",
+        badge: "classes",
+      },
       { slug: "warroom", label: "War room", icon: MessageCircle, title: "War room" },
-      { slug: "messages", label: "Messages", icon: Mail, title: "Messages" },
+      { slug: "messages", label: "Messages", icon: Mail, title: "Messages", badge: "messages" },
       // Only for a teacher an admin has flagged as an advisor. `requires` is
       // read by `portalNavGroups` / `isValidPortalSlug` below — before this,
       // every teacher saw the entry and a non-advisor who clicked it got an
@@ -127,6 +151,7 @@ const TEACHER_NAV = [
         icon: MessageCircleQuestion,
         title: "Ask an advisor",
         requires: "advisor",
+        badge: "advisor",
       },
       // The other side of that entry: how a teacher who is *not* an advisor
       // asks to become one. The two are mutually exclusive by construction —
@@ -240,8 +265,15 @@ const ADMIN_NAV = [
         label: "Sponsor introductions",
         icon: Handshake,
         title: "Sponsor introductions",
+        badge: "brandKits",
       },
-      { slug: "live-sessions", label: "War room live", icon: Headphones, title: "War room live" },
+      {
+        slug: "live-sessions",
+        label: "War room live",
+        icon: Headphones,
+        title: "War room live",
+        badge: "liveSessions",
+      },
       { slug: "questionnaire", label: "Onboarding questions", icon: List, title: "Onboarding questions" },
     ],
   },
@@ -267,7 +299,13 @@ const ADMIN_NAV = [
     heading: "Support",
     items: [
       { slug: "teacher-requests", label: "Teacher requests", icon: Inbox, title: "Teacher requests" },
-      { slug: "student-concerns", label: "Student concerns", icon: Flag, title: "Student concerns" },
+      {
+        slug: "student-concerns",
+        label: "Student concerns",
+        icon: Flag,
+        title: "Student concerns",
+        badge: "studentConcerns",
+      },
       { slug: "testimonials", label: "Testimonials", icon: Star, title: "Testimonials" },
     ],
   },
@@ -463,6 +501,22 @@ export function isValidPortalSlug(role, slug, user) {
     portalSlugs(role, user).includes(slug) ||
     (HIDDEN_PORTAL_SLUGS[role] ?? []).includes(slug)
   );
+}
+
+/**
+ * The `badges` map key for a sidebar slug, if that row carries one.
+ *
+ * Used by the nav-alert hook so an unread notification for `class_session`
+ * lights the same `badge` the rail already knows how to paint — rather than
+ * inventing a second map of slug → indicator.
+ */
+export function portalBadgeKeyForSlug(role, slug) {
+  if (!slug) return null;
+  for (const group of PORTAL_NAV_BY_ROLE[role] ?? []) {
+    const match = group.items.find((item) => item.slug === slug);
+    if (match?.badge) return match.badge;
+  }
+  return null;
 }
 
 /** The heading shown in the top bar for a slug. */
