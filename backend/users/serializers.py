@@ -288,6 +288,11 @@ class SignupSerializer(serializers.ModelSerializer):
 
         transaction.on_commit(_send)
 
+        # Admins get an in-app notification for every public signup — same
+        # fan-out as application submit. Wired after the DRAFT application
+        # exists so the tap can open that queue (see `notificationRoutes`).
+        from .services import notify_admins_of_signup
+
         if is_advisor_applicant:
             # An advisor who signed themselves up is the one kind of advisor
             # nobody has vouched for, so they get an application to complete
@@ -295,11 +300,23 @@ class SignupSerializer(serializers.ModelSerializer):
             # gates on, which is why the advisors `seeddata` creates from the
             # client's council roster — who get no record here — keep working
             # exactly as they always did.
-            start_advisor_onboarding(user)
+            onboarding = start_advisor_onboarding(user)
+            notify_admins_of_signup(
+                user,
+                kind="advisor",
+                related_object_type="advisor_onboarding",
+                related_object_id=onboarding.id,
+            )
         elif user.role == UserModel.Roles.TEACHER:
             # The same story for a teacher, and the reason `can_teach` reads
             # the row's existence rather than a flag on the account.
-            start_onboarding_for_signup(user)
+            onboarding = start_onboarding_for_signup(user)
+            notify_admins_of_signup(
+                user,
+                kind="teacher",
+                related_object_type="teacher_onboarding",
+                related_object_id=onboarding.id,
+            )
         elif user.role == UserModel.Roles.STUDENT:
             # And the same story again for a student who signed themselves up.
             # Cool Nerdz is a programme people apply to — the public form says
@@ -313,7 +330,13 @@ class SignupSerializer(serializers.ModelSerializer):
             # they always did — which is what `student_onboarding.can_learn`
             # reads, and why adding this took nothing away from anybody who was
             # already learning here.
-            start_student_onboarding(user)
+            onboarding = start_student_onboarding(user)
+            notify_admins_of_signup(
+                user,
+                kind="student",
+                related_object_type="student_onboarding",
+                related_object_id=onboarding.id,
+            )
 
         return user
 

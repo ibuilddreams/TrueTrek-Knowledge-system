@@ -388,6 +388,17 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
       };
     }
     if (activeStep.key === "VERIFICATION") {
+      // Same rule as the teacher application: only go multipart when a file
+      // is actually moving. Declarations alone are JSON — an empty multipart
+      // body is what was blowing up Save and continue after the video was
+      // already on the application.
+      if (!pendingVideo && !removeVideo) {
+        return {
+          step: nextStepKey,
+          identity_declaration_accepted: form.identity_declaration_accepted,
+          safeguarding_declaration_accepted: form.safeguarding_declaration_accepted,
+        };
+      }
       return {
         multipart: true,
         file: pendingVideo,

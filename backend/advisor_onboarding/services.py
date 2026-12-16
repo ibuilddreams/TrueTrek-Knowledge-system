@@ -345,15 +345,24 @@ def missing_requirements(onboarding):
     """
     missing = []
 
-    if not onboarding.headline.strip():
+    headline = (onboarding.headline or "").strip()
+    bio = (onboarding.bio or "").strip()
+    current_role = (onboarding.current_role or "").strip()
+    current_organization = (onboarding.current_organization or "").strip()
+    country = (onboarding.country or "").strip()
+    advisory_category = (onboarding.advisory_category or "").strip()
+    advisory_statement = (onboarding.advisory_statement or "").strip()
+    expertise = onboarding.expertise or []
+
+    if not headline:
         missing.append("Add a professional headline.")
-    if len(onboarding.bio.strip()) < MIN_BIO_LENGTH:
+    if len(bio) < MIN_BIO_LENGTH:
         missing.append(f"Write a bio of at least {MIN_BIO_LENGTH} characters.")
-    if not onboarding.current_role.strip():
+    if not current_role:
         missing.append("Say what your current role is.")
-    if not onboarding.current_organization.strip():
+    if not current_organization:
         missing.append("Name the organisation you are at now.")
-    if not onboarding.country.strip():
+    if not country:
         # Asked of all three applications, and required on all three for the
         # same reason: it is what a reviewer reads a queue by, and what the
         # team needs before they ring anybody. The state beside it narrows the
@@ -362,11 +371,11 @@ def missing_requirements(onboarding):
     if onboarding.years_of_experience is None:
         missing.append("State your years of professional experience.")
 
-    if not onboarding.advisory_category.strip():
+    if not advisory_category:
         missing.append("Choose the speciality you are applying to advise on.")
-    if not [item for item in onboarding.expertise if str(item).strip()]:
+    if not [item for item in expertise if str(item).strip()]:
         missing.append("Add at least one topic you can advise on.")
-    if len(onboarding.advisory_statement.strip()) < MIN_ADVISORY_STATEMENT_LENGTH:
+    if len(advisory_statement) < MIN_ADVISORY_STATEMENT_LENGTH:
         missing.append(
             "Describe how you would advise a young person in at least "
             f"{MIN_ADVISORY_STATEMENT_LENGTH} characters."
@@ -418,7 +427,12 @@ def verification_video_url(onboarding, request=None):
     """
     if not onboarding.verification_video:
         return None
-    url = onboarding.verification_video.url
+    try:
+        url = onboarding.verification_video.url
+    except (ValueError, OSError):
+        # A row that names a file the storage can no longer resolve must not
+        # turn every save/fetch of the application into a 500.
+        return None
     return request.build_absolute_uri(url) if request else url
 
 
