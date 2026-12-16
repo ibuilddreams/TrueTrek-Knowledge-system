@@ -419,16 +419,16 @@ class TeacherOnboardingUpdateSerializer(serializers.ModelSerializer):
         `student_onboarding` already follows, so the three queues sort the
         same way.
         """
-        return value.strip().upper()
+        return (value or "").strip().upper()
 
     def validate_country(self, value):
-        return value.strip()
+        return (value or "").strip()
 
     def validate_bio(self, value):
-        return value.strip()[:MAX_BIO_LENGTH]
+        return (value or "").strip()[:MAX_BIO_LENGTH]
 
     def validate_teaching_statement(self, value):
-        return value.strip()[:MAX_TEACHING_STATEMENT_LENGTH]
+        return (value or "").strip()[:MAX_TEACHING_STATEMENT_LENGTH]
 
     def validate_years_of_experience(self, value):
         if value is not None and value > 70:

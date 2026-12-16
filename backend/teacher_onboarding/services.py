@@ -162,11 +162,17 @@ def missing_requirements(onboarding):
     """
     missing = []
 
-    if not onboarding.headline.strip():
+    headline = (onboarding.headline or "").strip()
+    bio = (onboarding.bio or "").strip()
+    country = (onboarding.country or "").strip()
+    teaching_statement = (onboarding.teaching_statement or "").strip()
+    expertise = onboarding.expertise or []
+
+    if not headline:
         missing.append("Add a professional headline.")
-    if len(onboarding.bio.strip()) < MIN_BIO_LENGTH:
+    if len(bio) < MIN_BIO_LENGTH:
         missing.append(f"Write a bio of at least {MIN_BIO_LENGTH} characters.")
-    if not onboarding.country.strip():
+    if not country:
         # Asked of all three applications, and required on all three for the
         # same reason: it is what a reviewer reads a queue by, and what the
         # team needs before they ring anybody. The state beside it narrows the
@@ -176,9 +182,9 @@ def missing_requirements(onboarding):
         missing.append("Choose your highest qualification.")
     if onboarding.years_of_experience is None:
         missing.append("State your years of teaching experience.")
-    if not [item for item in onboarding.expertise if str(item).strip()]:
+    if not [item for item in expertise if str(item).strip()]:
         missing.append("Add at least one subject you can teach.")
-    if len(onboarding.teaching_statement.strip()) < MIN_TEACHING_STATEMENT_LENGTH:
+    if len(teaching_statement) < MIN_TEACHING_STATEMENT_LENGTH:
         missing.append(
             f"Describe your teaching approach in at least {MIN_TEACHING_STATEMENT_LENGTH} characters."
         )
@@ -236,7 +242,10 @@ def verification_video_url(onboarding, request=None):
     """
     if not onboarding.verification_video:
         return None
-    url = onboarding.verification_video.url
+    try:
+        url = onboarding.verification_video.url
+    except (ValueError, OSError):
+        return None
     return request.build_absolute_uri(url) if request else url
 
 

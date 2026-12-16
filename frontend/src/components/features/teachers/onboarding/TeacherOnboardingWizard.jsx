@@ -355,6 +355,14 @@ export default function TeacherOnboardingWizard({ application, queryKey }) {
       };
     }
     if (activeStep.key === "VERIFICATION") {
+      // Only go multipart when a file is actually moving. Declarations alone
+      // are JSON — same shape the backend tests already use for this step.
+      if (!pendingVideo && !removeVideo) {
+        return {
+          step: nextStepKey,
+          identity_declaration_accepted: form.identity_declaration_accepted,
+        };
+      }
       return {
         multipart: true,
         file: pendingVideo,

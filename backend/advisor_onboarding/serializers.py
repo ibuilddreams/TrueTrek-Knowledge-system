@@ -29,7 +29,11 @@ MIN_CREDENTIAL_YEAR = 1950
 def _absolute_url(file_field, request):
     if not file_field:
         return None
-    return request.build_absolute_uri(file_field.url) if request else file_field.url
+    try:
+        url = file_field.url
+    except (ValueError, OSError):
+        return None
+    return request.build_absolute_uri(url) if request else url
 
 
 class AdvisorOnboardingUserSerializer(serializers.ModelSerializer):
@@ -485,16 +489,16 @@ class AdvisorOnboardingUpdateSerializer(serializers.ModelSerializer):
         `student_onboarding` already follows, so the three queues sort the
         same way.
         """
-        return value.strip().upper()
+        return (value or "").strip().upper()
 
     def validate_country(self, value):
-        return value.strip()
+        return (value or "").strip()
 
     def validate_bio(self, value):
-        return value.strip()[:MAX_BIO_LENGTH]
+        return (value or "").strip()[:MAX_BIO_LENGTH]
 
     def validate_advisory_statement(self, value):
-        return value.strip()[:MAX_ADVISORY_STATEMENT_LENGTH]
+        return (value or "").strip()[:MAX_ADVISORY_STATEMENT_LENGTH]
 
     def validate_advisory_category(self, value):
         """The speciality, checked against the live council roster.
@@ -551,7 +555,10 @@ class AdvisorOnboardingUpdateSerializer(serializers.ModelSerializer):
             setattr(instance, field, value)
 
         if remove_video and instance.verification_video:
-            instance.verification_video.delete(save=False)
+            try:
+                instance.verification_video.delete(save=False)
+            except (OSError, ValueError):
+                pass
             instance.verification_video = None
             instance.verification_video_name = ""
             instance.verification_video_size = None
@@ -559,7 +566,10 @@ class AdvisorOnboardingUpdateSerializer(serializers.ModelSerializer):
             if instance.verification_video:
                 # One verification video per application — replacing it should
                 # not leave the old file orphaned in MEDIA_ROOT forever.
-                instance.verification_video.delete(save=False)
+                try:
+                    instance.verification_video.delete(save=False)
+                except (OSError, ValueError):
+                    pass
             instance.verification_video = new_video
             instance.verification_video_name = new_video.name[:255]
             instance.verification_video_size = new_video.size

@@ -40,11 +40,17 @@ def apply_https_urls(data, fields):
     Used from serializer ``to_internal_value`` **before** ``URLField`` runs, so
     a paste without a scheme is accepted rather than refused. Non-string values
     (and missing keys) are left alone.
+
+    Multipart ``QueryDict`` / ``MultiValueDict`` values are flattened to the
+    last scalar (including uploaded files) so FileField and BooleanField see
+    the same shapes JSON sends — ``dict(querydict)`` would wrap every value in
+    a list and break the update.
     """
     if data is None:
         return data
-    # QueryDict is immutable unless copied; a plain dict is fine to mutate via copy.
-    if hasattr(data, "copy"):
+    if hasattr(data, "getlist"):
+        out = {key: data.get(key) for key in data.keys()}
+    elif hasattr(data, "copy"):
         out = data.copy()
     else:
         out = dict(data)
