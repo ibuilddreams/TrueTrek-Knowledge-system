@@ -7,7 +7,7 @@ import Navbar from "./Navbar";
 import FeedbackBanner from "@/components/features/feedback/FeedbackBanner";
 import MobileMenu from "./MobileMenu";
 import Footer from "./Footer";
-import { ROUTES } from "@/constants/routes";
+import { isPortalPathname, ROUTES } from "@/constants/routes";
 import { selectLogoutStage, setLogoutStage } from "@/store/slices/ui/uiSlice";
 import LogoutOverlay from "@/components/ui/LogoutOverlay";
 
@@ -28,14 +28,9 @@ export default function SiteShell({ children }) {
   // bar (`features/portal/shell/PortalShell`). They are rendered bare, with
   // no site navbar, mobile menu or footer over them, or the window would
   // carry two headers and the sidebar would start below the wrong one.
-  const PORTAL_ROUTES = [
-    ROUTES.STUDENT_PORTAL,
-    ROUTES.TEACHER_PORTAL,
-    ROUTES.ADMIN_PORTAL,
-  ];
-  const isPortalRoute = PORTAL_ROUTES.some(
-    (route) => pathname === route || pathname?.startsWith(`${route}/`),
-  );
+  // Shared with `useSiteNavbarOffset`, so the decision to omit the navbar and
+  // the offset a sticky header uses to clear one can never disagree.
+  const isPortalRoute = isPortalPathname(pathname);
 
   // These pages are on the cobalt design system (white paper, one cobalt
   // signal); every other public page still runs the porcelain recipe. The

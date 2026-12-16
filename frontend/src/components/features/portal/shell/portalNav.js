@@ -417,10 +417,10 @@ export const HIDDEN_PORTAL_SLUGS = {
  * Three stay open, and each is why the lock is not a dead end: `dashboard`
  * carries the application's own status banner and is where every portal link
  * falls back to, `messages` is how an applicant reaches the admin reviewing
- * them, and `profile` is their own account details — the same two the gate
- * already lets through ahead of approval (`UNGATED_SLUGS` in
- * `TeacherPortalRoute`). Signing out lives in the account menu below the rail
- * and is never locked.
+ * them, and `profile` is their own account details — the same two an
+ * applicant can still open *before* submitting, which the application screen
+ * hosts itself (`SIDE_ROOM_SLUGS` in `teachers/onboarding/sideRooms.js`).
+ * Signing out lives in the account menu below the rail and is never locked.
  *
  * `advisor-application` is the fourth, and it is open for the same reason as
  * the other three rather than as an exception to them: for an advisor

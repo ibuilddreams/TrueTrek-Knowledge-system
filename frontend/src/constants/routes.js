@@ -60,6 +60,37 @@ export const ROUTE_KEYS = {
   AUDIENCES: "audiences",
 };
 
+/**
+ * The three signed-in portals, by root path.
+ *
+ * They bring their own frame — a sidebar and a sticky top bar
+ * (`features/portal/shell/PortalShell`) — so `SiteShell` renders them with no
+ * site navbar, mobile menu or footer over them.
+ */
+export const PORTAL_ROOT_ROUTES = [
+  ROUTES.STUDENT_PORTAL,
+  ROUTES.TEACHER_PORTAL,
+  ROUTES.ADMIN_PORTAL,
+];
+
+/**
+ * Whether this path is served inside a portal, and therefore **without** the
+ * site navbar above it.
+ *
+ * Written once and read twice, because the two readers must not disagree:
+ * `SiteShell` uses it to decide whether to render the navbar at all, and
+ * `useSiteNavbarOffset` uses it to decide how far down a sticky header has to
+ * start to clear one. A screen that can be reached from both sides of that
+ * line — the student application, which renders at /onboarding *and* inside
+ * the student portal — would otherwise either slide under the navbar on one
+ * route or float a gap below nothing on the other.
+ */
+export function isPortalPathname(pathname) {
+  return PORTAL_ROOT_ROUTES.some(
+    (route) => pathname === route || pathname?.startsWith(`${route}/`),
+  );
+}
+
 export function getPortalRouteForRole(role) {
   if (role === AUTH_ROLES.ADMIN) return ROUTES.ADMIN_PORTAL;
   if (role === AUTH_ROLES.FACULTY) return ROUTES.TEACHER_PORTAL;

@@ -11,13 +11,27 @@ import { getProfile } from "@/services/profileService";
 
 const FALLBACK_LABEL = "My account";
 const MENU_WIDTH = 240;  // the design's `.pop.menu`
-const NAVBAR_HEIGHT = 80;
 
 function getFirstName(name) {
   const firstWord = name?.trim().split(/\s+/)[0];
   return firstWord || FALLBACK_LABEL;
 }
 
+/**
+ * `topBoundary` is how much of the top of the window is covered by something
+ * sticky — the site navbar where there is one, and nothing at all inside a
+ * portal, which renders none.
+ *
+ * It used to be a hard-coded 80, from back when this menu hung off that
+ * navbar and could assume it. It is now used only by the three application
+ * screens, whose own header sits at the very top of the page on a portal
+ * route — so the old constant meant the trigger measured as "hidden behind
+ * the navbar" the instant it opened, and the menu simply never appeared on
+ * the teacher's and the advisor's applications, nor on the student's once the
+ * page had been scrolled far enough to tuck the header under the real navbar.
+ * With no other navigation on those screens, that left an applicant with no
+ * way to reach their profile, their messages or sign out.
+ */
 export default function AccountMenu({
   label,
   onProfile,
@@ -25,6 +39,7 @@ export default function AccountMenu({
   variant = "light",
   className = "",
   size = "base",
+  topBoundary = 0,
 }) {
   const isDark = variant === "dark";
   const { user } = useAuth();
@@ -76,7 +91,10 @@ export default function AccountMenu({
     if (!trigger) return;
 
     const rect = trigger.getBoundingClientRect();
-    if (rect.bottom <= NAVBAR_HEIGHT || rect.top >= window.innerHeight) {
+    // Only close when the button itself has gone — behind whatever is stuck
+    // above it, or off the bottom of the window. A menu left floating over a
+    // trigger nobody can see has nothing to point at.
+    if (rect.bottom <= topBoundary || rect.top >= window.innerHeight) {
       setIsOpen(false);
       return;
     }
@@ -88,16 +106,22 @@ export default function AccountMenu({
       viewportWidth - MENU_WIDTH - 16
     );
 
-    setMenuPosition({
-      top: Math.max(rect.bottom + gap, NAVBAR_HEIGHT + gap),
-      left,
-    });
+    const top = Math.max(rect.bottom + gap, topBoundary + gap);
+    // Keep the same object when nothing moved: this now runs on every scroll
+    // event, and a sticky trigger does not move at all, so a fresh object
+    // would re-render the menu all the way down the page for nothing.
+    setMenuPosition((previous) =>
+      previous.top === top && previous.left === left
+        ? previous
+        : { top, left },
+    );
   };
 
   useLayoutEffect(() => {
     if (!isOpen) return;
     updateMenuPosition();
-  }, [isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, topBoundary]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -117,22 +141,28 @@ export default function AccountMenu({
       }
     };
 
-    const handleScroll = () => {
-      setIsOpen(false);
+    // Follow the trigger rather than dismissing on any scroll: on a screen
+    // whose header is sticky the button has not moved relative to the window,
+    // so closing the menu under the reader is the wrong answer.
+    // `updateMenuPosition` closes it by itself once the trigger is actually
+    // gone.
+    const handleReflow = () => {
+      updateMenuPosition();
     };
 
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("keydown", handleEscape);
-    window.addEventListener("resize", handleScroll);
-    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleReflow);
+    window.addEventListener("scroll", handleReflow, true);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleEscape);
-      window.removeEventListener("resize", handleScroll);
-      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleReflow);
+      window.removeEventListener("scroll", handleReflow, true);
     };
-  }, [isOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, topBoundary]);
 
   useEffect(() => {
     if (isOpen) {
