@@ -34,10 +34,22 @@ import StudentOnboardingScreen from "./StudentOnboardingScreen";
  *   the application comes first — so what they get instead is their own
  *   application: the wizard while it is theirs to edit, and the read-only
  *   status panel while it is with the team.
+ *
+ * `sideRoom` is the slug the portal route asked for when it is one of the two
+ * the application screen hosts itself (`SIDE_ROOM_SLUGS`). Those two used to
+ * bypass the gate outright, which let a half-finished applicant into the
+ * portal's own frame — a rail, a top bar and an unlocked dashboard tab; the
+ * gate catches them now and the screen renders them with a way back to the
+ * application.
+ *
+ * There is deliberately **no way to switch this gate off.** `enabled` used to
+ * do exactly that for the two side-room slugs, and letting those past is the
+ * bug that put a half-finished applicant inside the portal; the screen hosts
+ * them itself now, so nothing needs the bypass.
  */
 export default function StudentOnboardingGate({
-  enabled = true,
   blockUntilApproved = false,
+  sideRoom = null,
   children,
 }) {
   // The query, and the minute's poll that reopens a portal the moment an
@@ -45,8 +57,6 @@ export default function StudentOnboardingGate({
   // locks and the portal's questionnaire redirect read the same one, so they
   // can never disagree about the state.
   const { state, isLoading, isError } = useStudentApprovalState();
-
-  if (!enabled) return children;
 
   if (isLoading) {
     return <Loader tone="portal" label="Checking your access..." />;
@@ -62,5 +72,5 @@ export default function StudentOnboardingGate({
     ? !state.is_approved
     : !state.can_access_portal;
 
-  return isWaiting ? <StudentOnboardingScreen /> : children;
+  return isWaiting ? <StudentOnboardingScreen sideRoom={sideRoom} /> : children;
 }

@@ -25,6 +25,13 @@ import { Check, GraduationCap } from "lucide-react";
    * that passes nothing renders exactly what it always did. `steps` is read
    * generically, so the student application's seven render as readily as the
    * other two's six.
+   *
+   * It sticks below `OnboardingTopBar` rather than at the top of the window:
+   * that bar is sticky too, and is the applicant's only way to their profile,
+   * their messages or the way out, so a rail that slid underneath it would
+   * cover the one door this screen has. `--cn-onboarding-top` is the bar's own
+   * measurement of where it ends; the fallback of `0px` is what a rail
+   * rendered without one gets.
    */
 export default function OnboardingSidebar({
   steps,
@@ -38,7 +45,7 @@ export default function OnboardingSidebar({
   icon: Icon = GraduationCap,
 }) {
   return (
-    <aside className="relative grid min-w-0 content-start gap-6 overflow-hidden rounded-cn-p bg-cn-p-accent p-6 text-white sm:p-8 min-[60rem]:sticky min-[60rem]:top-6">
+    <aside className="relative grid min-w-0 content-start gap-6 overflow-hidden rounded-cn-p bg-cn-p-accent p-6 text-white sm:p-8 min-[60rem]:sticky min-[60rem]:top-[calc(var(--cn-onboarding-top,0px)+1.5rem)]">
       {/* The design's faint watermark, bled off the bottom-right corner. */}
       <Icon
         aria-hidden="true"

@@ -8,6 +8,7 @@ import { getPortalRouteForRole, ROUTES } from "@/constants/routes";
 import Loader from "@/components/ui/Loader";
 import StudentPortal from "./StudentPortal";
 import StudentOnboardingGate from "./student-onboarding/StudentOnboardingGate";
+import { sideRoomForSlug } from "@/components/features/teachers/onboarding/sideRooms";
 import { DEFAULT_PORTAL_SLUG, isValidPortalSlug } from "./shell/portalNav";
 import { PORTAL_LOADING_LABEL } from "./portalConstants";
 
@@ -21,13 +22,17 @@ import { PORTAL_LOADING_LABEL } from "./portalConstants";
 // the server which this is rather than guessing, exactly as
 // `TeacherPortalRoute`'s two gates do.
 //
-// Messages and Profile & settings are the two screens it doesn't stand in
-// front of. Neither is a learning surface — one is how somebody still drafting
-// an application reaches the admin reviewing them, the other is their own
-// account details — and both are reachable from the account menu. Every other
-// slug still meets the gate, so following any other link lands back on the
-// application.
-const UNGATED_SLUGS = new Set(["messages", "profile"]);
+// Messages and Profile & settings are the two screens an applicant still
+// drafting may open. Neither is a learning surface — one is how they reach the
+// admin who will read the application, the other is their own account details
+// — and both are reachable from the account menu on the application screen.
+//
+// They used to be let *past* the gate, which is the bug this replaces: opening
+// either one handed somebody with a half-finished application the portal's own
+// frame, a rail listing every screen and a dashboard tab that was not locked,
+// which reads as having got past an application they have not sent. The gate
+// takes them now and the application screen renders them as side rooms with a
+// way back (`OnboardingSideRoom`). Every other slug meets the gate as before.
 
 export default function StudentPortalRoute({ slug }) {
   const router = useRouter();
@@ -53,7 +58,7 @@ export default function StudentPortalRoute({ slug }) {
   if (isWrongRole) return <Loader tone="portal" label="Redirecting..." />;
 
   return (
-    <StudentOnboardingGate enabled={!UNGATED_SLUGS.has(resolvedSlug)}>
+    <StudentOnboardingGate sideRoom={sideRoomForSlug(resolvedSlug)}>
       <StudentPortal slug={isUnknownSlug ? DEFAULT_PORTAL_SLUG : resolvedSlug} />
     </StudentOnboardingGate>
   );

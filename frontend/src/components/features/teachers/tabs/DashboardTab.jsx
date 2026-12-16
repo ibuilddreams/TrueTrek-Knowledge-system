@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Users, TrendingUp, AlertCircle, Sparkles, RefreshCw,
   GraduationCap, BookOpen, ClipboardList, CircleHelp, BookText,
@@ -50,8 +50,84 @@ function wrapAxisLabel(value, maxCharsPerLine = 16) {
   return lines;
 }
 
-function CourseAxisTick({ x, y, payload }) {
-  const lines = wrapAxisLabel(axisLabelFor(payload.value));
+function truncateAxisLabel(value, maxChars) {
+  const text = String(value);
+  return text.length > maxChars ? `${text.slice(0, maxChars - 1)}\u2026` : text;
+}
+
+// Below this many pixels per bar there is not enough room to print a course
+// code flat under each one, and the labels start overlapping each other.
+const UPRIGHT_TICK_BAND_PX = 58;
+
+// Roughly what the Y axis and the chart's own margins take off the card's
+// width before any bar is drawn (a 60px axis against a -20px left margin).
+const CHART_AXIS_GUTTER_PX = 44;
+
+/**
+ * Whether a chart this wide has to turn its labels to fit this many bars.
+ *
+ * This is measured rather than taken from a Tailwind breakpoint on purpose:
+ * the two cards are one column on a phone and half a column from `lg` up, and
+ * how many courses a teacher holds decides the rest, so the viewport's width
+ * says very little about the space one label actually gets.
+ */
+function axisNeedsTurnedLabels(containerWidth, tickCount) {
+  if (!containerWidth || !tickCount) return false;
+  return (containerWidth - CHART_AXIS_GUTTER_PX) / tickCount < UPRIGHT_TICK_BAND_PX;
+}
+
+/**
+ * The width of an element, watched, so the charts can lay their axis out
+ * against the room they have. Returns 0 until the first measurement lands,
+ * which reads as "plenty of room" — the upright labels these started as.
+ */
+function useMeasuredWidth() {
+  const [width, setWidth] = useState(0);
+  const observerRef = useRef(null);
+
+  const ref = useCallback((node) => {
+    if (observerRef.current) {
+      observerRef.current.disconnect();
+      observerRef.current = null;
+    }
+    if (!node) return;
+    setWidth(node.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) setWidth(entry.contentRect.width);
+    });
+    observer.observe(node);
+    observerRef.current = observer;
+  }, []);
+
+  useEffect(() => () => observerRef.current?.disconnect(), []);
+
+  return [ref, width];
+}
+
+function CourseAxisTick({ x, y, payload, turned }) {
+  const label = axisLabelFor(payload.value);
+
+  if (turned) {
+    return (
+      <g transform={`translate(${x},${y})`}>
+        <text
+          x={0}
+          y={0}
+          dy={12}
+          textAnchor="end"
+          transform="rotate(-45)"
+          fontSize={10}
+          fill="#6b7280"
+        >
+          {truncateAxisLabel(label, 12)}
+        </text>
+      </g>
+    );
+  }
+
+  const lines = wrapAxisLabel(label);
   return (
     <g transform={`translate(${x},${y})`}>
       {lines.map((line, index) => (
@@ -62,7 +138,7 @@ function CourseAxisTick({ x, y, payload }) {
           dy={12 + index * 13}
           textAnchor="middle"
           fontSize={11}
-                    fill="#6b7280"
+          fill="#6b7280"
         >
           {line}
         </text>
@@ -225,6 +301,20 @@ export default function DashboardTab({ students }) {
     }))
     .sort((a, b) => b.Completion - a.Completion)
     .slice(0, CHART_COURSE_LIMIT);
+
+  // Each chart is measured on its own: the two cards sit side by side from
+  // `lg` up and stack below it, so they do not always have the same room.
+  const [studentsChartRef, studentsChartWidth] = useMeasuredWidth();
+  const [completionChartRef, completionChartWidth] = useMeasuredWidth();
+
+  const studentsAxisTurned = axisNeedsTurnedLabels(
+    studentsChartWidth,
+    liveStudentsPerCourse.length,
+  );
+  const completionAxisTurned = axisNeedsTurnedLabels(
+    completionChartWidth,
+    liveCompletionByCourse.length,
+  );
 
   const handleGenerateClassReport = async () => {
     setIsGeneratingAiReport(true);
@@ -487,7 +577,7 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
 
             <PortalCard>
-              <div className="flex items-center justify-between gap-4 border-b border-cn-p-line px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-cn-p-line px-5 py-4">
                 <h3 className="text-base font-bold tracking-[-0.01em] text-cn-p-ink">
                   Enrolled students by course
                 </h3>
@@ -498,7 +588,10 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
                 </span>
               </div>
 
-              <div className="h-72 w-full p-5 text-sm">
+              <div
+                ref={studentsChartRef}
+                className="h-80 w-full p-5 text-sm sm:h-72"
+              >
                 {liveStudentsPerCourse.length === 0 ? (
                   <PortalEmpty
                     icon={BookOpen}
@@ -513,8 +606,8 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
                         dataKey="name"
                         stroke="#6b7280"
                         interval={0}
-                        height={42}
-                        tick={<CourseAxisTick />}
+                        height={studentsAxisTurned ? 64 : 42}
+                        tick={<CourseAxisTick turned={studentsAxisTurned} />}
                       />
                       <YAxis allowDecimals={false} stroke="#6b7280" tick={{ fontSize: 12 }} />
                       <Tooltip
@@ -530,7 +623,7 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
             </PortalCard>
 
             <PortalCard>
-              <div className="flex items-center justify-between gap-4 border-b border-cn-p-line px-5 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-cn-p-line px-5 py-4">
                 <h3 className="text-base font-bold tracking-[-0.01em] text-cn-p-ink">
                   Average completion by course
                 </h3>
@@ -541,7 +634,10 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
                 </span>
               </div>
 
-              <div className="h-72 w-full p-5 text-sm">
+              <div
+                ref={completionChartRef}
+                className="h-80 w-full p-5 text-sm sm:h-72"
+              >
                 {liveCompletionByCourse.length === 0 ? (
                   <PortalEmpty
                     icon={TrendingUp}
@@ -556,8 +652,8 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
                         dataKey="name"
                         stroke="#6b7280"
                         interval={0}
-                        height={42}
-                        tick={<CourseAxisTick />}
+                        height={completionAxisTurned ? 64 : 42}
+                        tick={<CourseAxisTick turned={completionAxisTurned} />}
                       />
                       <YAxis allowDecimals={false} domain={[0, 100]} stroke="#6b7280" tick={{ fontSize: 12 }} />
                       <Tooltip

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import TeacherPortal from "@/components/features/teachers/TeacherPortal";
 import TeacherOnboardingGate from "@/components/features/teachers/onboarding/TeacherOnboardingGate";
 import AdvisorOnboardingGate from "@/components/features/teachers/advisor-onboarding/AdvisorOnboardingGate";
+import { sideRoomForSlug } from "@/components/features/teachers/onboarding/sideRooms";
 import { useAuth } from "@/hooks/useAuth";
 import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES, getPortalRouteForRole } from "@/constants/routes";
@@ -13,8 +14,6 @@ import {
   DEFAULT_PORTAL_SLUG,
   isValidPortalSlug,
 } from "@/components/features/portal/shell/portalNav";
-
-const UNGATED_SLUGS = new Set(["messages", "profile"]);
 
 export default function TeacherPortalRoute({ slug }) {
   const router = useRouter();
@@ -72,18 +71,24 @@ export default function TeacherPortalRoute({ slug }) {
   // them costs one small cached request and lets neither app know the other
   // exists.
   //
-  // Messages and Profile & settings are the two screens they don't stand in
-  // front of. Neither is a teaching or advising surface — one is how somebody
-  // still drafting an application reaches the admin reviewing it, the other is
-  // their own account details — and both were reachable from the account menu
-  // before they moved inside the portal. Every other slug still meets the
-  // gates, so following any other link from here lands back on the
-  // application.
-  const isGated = !UNGATED_SLUGS.has(resolvedSlug);
+  // Messages and Profile & settings are the two screens an applicant still
+  // drafting may open. Neither is a teaching or advising surface — one is how
+  // they reach the admin who will read the application, the other is their own
+  // account details — and both are reachable from the account menu on the
+  // application screen.
+  //
+  // They used to be let *past* the gates, which is the bug this replaces:
+  // opening either one handed somebody with a half-finished application the
+  // portal's own frame, a rail listing every screen and a dashboard tab that
+  // was not locked, which reads as having got past an application they have
+  // not sent. The gates take them now and whichever application screen owns
+  // the account renders them as side rooms with a way back
+  // (`OnboardingSideRoom`). Every other slug meets the gates as before.
+  const sideRoom = sideRoomForSlug(resolvedSlug);
 
   return (
-    <AdvisorOnboardingGate enabled={isGated}>
-      <TeacherOnboardingGate enabled={isGated}>
+    <AdvisorOnboardingGate sideRoom={sideRoom}>
+      <TeacherOnboardingGate sideRoom={sideRoom}>
         <TeacherPortal slug={isUnknownSlug ? DEFAULT_PORTAL_SLUG : resolvedSlug} />
       </TeacherOnboardingGate>
     </AdvisorOnboardingGate>
