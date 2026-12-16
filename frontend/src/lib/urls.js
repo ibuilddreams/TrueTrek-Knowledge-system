@@ -37,15 +37,22 @@ export function ensureHttpsUrl(value) {
  * is left alone until the scheme is finished, so we do not turn `http` into
  * `https://http`.
  *
- * Used by `HttpsUrlInput` while the person is typing; `ensureHttpsUrl` still
- * runs on blur/save for a paste that somehow skipped this path.
+ * Deletions are left alone — otherwise backspacing through `https://`
+ * immediately puts the prefix back and the person cannot clear or edit it.
+ * `ensureHttpsUrl` on blur/save still fills a missing scheme after they leave
+ * the field.
+ *
+ * `previousValue` is the controlled value before this keystroke (what React
+ * held). Used only to tell insert from delete.
  */
-export function autofillHttpsWhileTyping(value) {
+export function autofillHttpsWhileTyping(value, previousValue = "") {
   const raw = String(value ?? "");
   if (!raw.trim()) return "";
   if (/^https?:\/\//i.test(raw)) return raw;
   // Partial scheme — wait until they finish or clear.
   if (/^https?:?\/{0,2}$/i.test(raw.trim())) return raw;
+  // Shrinking the field: do not re-insert the prefix while they delete it.
+  if (String(previousValue ?? "").length > raw.length) return raw;
   if (raw.startsWith("//")) return `https:${raw}`;
   return `https://${raw}`;
 }

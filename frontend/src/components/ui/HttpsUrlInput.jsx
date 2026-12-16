@@ -27,7 +27,9 @@ export default function HttpsUrlInput({
     const el = event.target;
     const caret = el.selectionStart ?? el.value.length;
     const before = el.value;
-    const next = autofillHttpsWhileTyping(before);
+    // Pass the previous controlled value so a backspace through `https://`
+    // is not immediately undone by the autofill.
+    const next = autofillHttpsWhileTyping(before, value);
     const inserted = next.length - before.length;
     onChange(next);
 
