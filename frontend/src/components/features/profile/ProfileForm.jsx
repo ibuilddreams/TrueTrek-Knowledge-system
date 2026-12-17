@@ -16,10 +16,15 @@ import {
 } from "@/services/authService";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { getInitials } from "@/lib/initials";
+import {
+  isPartialUsPhoneNumber,
+  toStoredPhoneNumber,
+} from "@/lib/phone";
 import { useAuth } from "@/hooks/useAuth";
 import { useLogoutFlow } from "@/hooks/useLogoutFlow";
 import Loader from "@/components/ui/Loader";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PhoneNumberField from "@/components/ui/PhoneNumberField";
 import PortalCard from "@/components/features/portal/shell/PortalCard";
 import {
   PortalButton,
@@ -33,6 +38,13 @@ import {
   LABEL_CLASS,
 } from "@/components/features/teachers/onboarding/fieldStyles";
 import AvatarCropModal from "./AvatarCropModal";
+
+/** Same floor as student onboarding — the calendar must not open before this. */
+const MIN_DOB = "1900-01-01";
+
+function todayIsoDate() {
+  return new Date().toISOString().slice(0, 10);
+}
 
 /**
  * The design's `profilePage(role)` — the account card on the left, the forms
@@ -67,7 +79,9 @@ function mapProfileToForm(profile) {
   return {
     fullName: profile?.full_name || "",
     email: profile?.email || "",
-    phone: profile?.profile?.phone_number || "",
+    // Normalize legacy free-text phones into the +1 national shape the field
+    // stores, so "00000000000" becomes a typed US number rather than raw digits.
+    phone: toStoredPhoneNumber(profile?.profile?.phone_number || ""),
     dob: profile?.profile?.date_of_birth || "",
   };
 }
@@ -81,6 +95,18 @@ function validateForm(form) {
     errors.email = "Email address is required.";
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
     errors.email = "Enter a valid email address.";
+  }
+  // Blank is fine; half-typed is not — same rule as onboarding / checkout.
+  if (isPartialUsPhoneNumber(form.phone)) {
+    errors.phone =
+      "That number isn't finished — a US number is ten digits after the +1.";
+  }
+  if (form.dob) {
+    if (form.dob < MIN_DOB) {
+      errors.dob = "Date of birth cannot be before 1900.";
+    } else if (form.dob > todayIsoDate()) {
+      errors.dob = "That date is in the future.";
+    }
   }
   return errors;
 }
@@ -374,20 +400,23 @@ export default function ProfileForm() {
                   {errors.email && <p className={ERROR_CLASS}>{errors.email}</p>}
                 </div>
 
-                <div>
-                  <label htmlFor="input-profile-phone" className={LABEL_CLASS}>
-                    Phone number
-                  </label>
-                  <input
-                    id="input-profile-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    placeholder="+1 555 000 0000"
-                    value={form.phone}
-                    onChange={handleFieldChange("phone")}
-                    className={FIELD_CLASS}
-                  />
-                </div>
+                <PhoneNumberField
+                  id="input-profile-phone"
+                  label="Phone number"
+                  value={form.phone}
+                  onChange={(phone) => {
+                    setForm((prev) => ({ ...prev, phone }));
+                    setErrors((prev) => ({ ...prev, phone: undefined }));
+                  }}
+                  error={errors.phone}
+                  showPrefix={false}
+                  placeholder="+1 404-555-0137"
+                  hint="US number — ten digits after +1."
+                  fieldClassName={FIELD_CLASS}
+                  labelClassName={LABEL_CLASS}
+                  errorClassName={ERROR_CLASS}
+                  hintClassName={HINT_CLASS}
+                />
 
                 <div>
                   <label htmlFor="input-profile-dob" className={LABEL_CLASS}>
@@ -396,10 +425,13 @@ export default function ProfileForm() {
                   <input
                     id="input-profile-dob"
                     type="date"
+                    min={MIN_DOB}
+                    max={todayIsoDate()}
                     value={form.dob}
                     onChange={handleFieldChange("dob")}
                     className={FIELD_CLASS}
                   />
+                  {errors.dob && <p className={ERROR_CLASS}>{errors.dob}</p>}
                 </div>
               </div>
 

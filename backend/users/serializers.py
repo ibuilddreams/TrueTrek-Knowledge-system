@@ -1,3 +1,5 @@
+from datetime import date
+
 from django.conf import settings
 from django.db.models import Avg
 from django.contrib.auth import authenticate, get_user_model
@@ -17,12 +19,16 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
 from common.image import build_absolute_image_url
+from common.phone import validate_us_phone_number
 from courses.serializers import CourseListSerializer
 
 from .models import UserProfile
 from .verification import send_verification_email, verify_email_token
 
 UserModel = get_user_model()
+
+#: Same floor as student onboarding — profile DOB must not open before this.
+MIN_BIRTH_YEAR = 1900
 
 
 def build_token_response(user):
@@ -768,6 +774,23 @@ class UserProfileWriteSerializer(serializers.ModelSerializer):
             "country",
             "website",
         ]
+
+    def validate_phone_number(self, value):
+        # Blank passes; a started number must be +1 and eleven digits total —
+        # same rule as onboarding and store checkout (`common.phone`).
+        return validate_us_phone_number(value)
+
+    def validate_date_of_birth(self, value):
+        if value is None:
+            return value
+        today = date.today()
+        if value > today:
+            raise serializers.ValidationError("That date is in the future.")
+        if value.year < MIN_BIRTH_YEAR:
+            raise serializers.ValidationError(
+                f"Date of birth cannot be before {MIN_BIRTH_YEAR}."
+            )
+        return value
 
 
 class ProfileSerializer(serializers.ModelSerializer):

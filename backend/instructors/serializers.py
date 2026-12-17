@@ -18,6 +18,16 @@ MAX_COMMENT_LENGTH = 1000
 MAX_AVATAR_BYTES = 5 * 1024 * 1024
 
 
+def _normalize_bio(value: str) -> str:
+    """Count newlines the same way the browser textarea does.
+
+    Pastes and some multipart clients send `\r\n`; JS `value.length` and
+    HTML `maxLength` treat a line break as one character (`\n`). Without this
+    a bio that shows 4000/4000 in the UI can fail DRF's max_length check.
+    """
+    return value.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _profile_value(user, field, default=""):
     profile = getattr(user, "profile", None)
     return getattr(profile, field, default) if profile else default
@@ -131,6 +141,10 @@ class InstructorProfileWriteSerializer(serializers.Serializer):
                 data["skills"] = json.loads(skills)
             except ValueError:
                 raise serializers.ValidationError({"skills": "Must be a valid JSON list."})
+        # Normalize before CharField max_length runs (see `_normalize_bio`).
+        bio = data.get("bio")
+        if isinstance(bio, str):
+            data["bio"] = _normalize_bio(bio)
         return super().to_internal_value(data)
 
     def validate_skills(self, value):
@@ -153,6 +167,9 @@ class InstructorProfileWriteSerializer(serializers.Serializer):
 
     def validate_headline(self, value):
         return " ".join(value.split())
+
+    def validate_bio(self, value):
+        return _normalize_bio(value)
 
     def save(self, user):
         data = self.validated_data
