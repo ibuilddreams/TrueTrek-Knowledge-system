@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CreditCard, Lock, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { formatCoursePrice } from "@/lib/store";
@@ -102,6 +102,15 @@ export default function StorePaymentModal({
   const styles = TONES[tone] ?? TONES.porcelain;
   const [form, setForm] = useState({ cardholderName: "", cardNumber: "", expiry: "", cvv: "" });
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isOpen]);
+
   const subtotal = items.reduce((sum, course) => sum + (Number(course.amount) || 0), 0);
 
   function updateField(field, transform) {
@@ -128,14 +137,15 @@ export default function StorePaymentModal({
     <AnimatePresence>
       {isOpen && (
         <div
-          className={`fixed inset-0 z-[110] overflow-y-auto flex items-center justify-center p-6 backdrop-blur-xs ${styles.overlay}`}
+          className={`fixed inset-0 z-[110] overflow-y-auto overscroll-contain backdrop-blur-xs [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${styles.overlay}`}
           id="store-payment-modal-layout"
         >
+          <div className="flex min-h-full items-start justify-center p-6 py-10 sm:items-center">
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
-            className={`relative overflow-hidden max-w-md w-full border ${styles.panel}`}
+            className={`relative my-auto w-full max-w-md overflow-x-hidden border ${styles.panel}`}
           >
             <CloseButton
               onClick={handleClose}
@@ -242,6 +252,7 @@ export default function StorePaymentModal({
               </form>
             </div>
           </motion.div>
+          </div>
         </div>
       )}
     </AnimatePresence>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CreditCard, Lock, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -102,6 +102,17 @@ export default function PathwayCheckoutModal({
   const styles = TONES[tone] ?? TONES.porcelain;
   const [form, setForm] = useState({ cardholderName: "", cardNumber: "", expiry: "", cvv: "" });
 
+  // One scroll surface only: lock the page behind the dialog so the body
+  // scrollbar doesn't stack beside the overlay's (double scroller).
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [isOpen]);
+
   const subtotal = pathways.reduce((sum, pathway) => sum + (Number(pathway.base_price) || 0), 0);
 
   function updateField(field, transform) {
@@ -128,14 +139,18 @@ export default function PathwayCheckoutModal({
     <AnimatePresence>
       {isOpen && (
         <div
-          className={`fixed inset-0 z-[110] overflow-y-auto flex items-center justify-center p-6 backdrop-blur-xs ${styles.overlay}`}
+          className={`fixed inset-0 z-[110] overflow-y-auto overscroll-contain backdrop-blur-xs [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${styles.overlay}`}
           id="pathway-checkout-modal-layout"
         >
+          {/* min-h-full + items-start keeps a tall card from clipping under the
+              top of the viewport (items-center alone cuts the header). Scroll
+              stays on this overlay; the bar itself is hidden. */}
+          <div className="flex min-h-full items-start justify-center p-6 py-10 sm:items-center">
           <motion.div
             initial={{ scale: 0.95, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.95, opacity: 0 }}
-            className={`relative overflow-hidden max-w-md w-full border ${styles.panel}`}
+            className={`relative my-auto w-full max-w-md overflow-x-hidden border ${styles.panel}`}
           >
             <CloseButton
               onClick={handleClose}
@@ -239,6 +254,7 @@ export default function PathwayCheckoutModal({
               </form>
             </div>
           </motion.div>
+          </div>
         </div>
       )}
     </AnimatePresence>

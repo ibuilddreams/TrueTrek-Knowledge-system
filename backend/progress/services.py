@@ -310,8 +310,11 @@ def count_attempts_in_current_cycle(student, quiz):
         )
     )
     if len(progresses) < len(lessons):
-        # Mid-redo: treat the spent cycle as full so Retake stays closed.
-        return max(attempts.count(), MAX_QUIZ_ATTEMPTS_PER_CYCLE)
+        # No completed review baseline yet — either they never finished the
+        # previous video, or reset_lessons_for_quiz_retry cleared it after a
+        # spent cycle. Use the real attempt count; never invent a full cycle
+        # (that was showing 3/3 + "used all attempts" on brand-new enrollments).
+        return attempts.count()
 
     review_at = max(row.completed_at for row in progresses)
     return attempts.filter(started_at__gte=review_at).count()
@@ -368,13 +371,13 @@ def get_quiz_retake_gate(student, quiz):
     attempts_in_cycle = count_attempts_in_current_cycle(student, quiz)
     lessons_complete = lessons_completed_for_quiz_review(student, quiz)
     cycle_exhausted = (not passed) and attempts_in_cycle >= MAX_QUIZ_ATTEMPTS_PER_CYCLE
+    # Rewatch is required only after a spent cycle (lessons cleared). A new
+    # student who hasn't watched the previous video yet must still be able to
+    # take their first attempt — don't conflate that with mid-redo lockout.
     blocked = cycle_exhausted and not lessons_complete
-    # Still in a cycle: Retake while under the 3-attempt cap.
     can_retake = passed or (
-        lessons_complete and attempts_in_cycle < MAX_QUIZ_ATTEMPTS_PER_CYCLE
+        (not blocked) and attempts_in_cycle < MAX_QUIZ_ATTEMPTS_PER_CYCLE
     )
-    if blocked:
-        can_retake = False
 
     retakes_used = max(0, min(attempts_in_cycle - 1, MAX_QUIZ_RETAKES_PER_CYCLE))
     retakes_remaining = (

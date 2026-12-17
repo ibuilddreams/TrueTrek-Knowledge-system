@@ -93,6 +93,17 @@ class QuizRetakeGateTests(TestCase):
         self.assertEqual(gate["retakes_remaining"], 2)
         assert_quiz_retake_allowed(self.student, self.quiz)
 
+    def test_fresh_student_without_video_complete_is_not_exhausted(self):
+        """Incomplete review video must not invent a spent 3/3 cycle."""
+        student = _make_student("freshretake")
+        gate = get_quiz_retake_gate(student, self.quiz)
+        self.assertEqual(gate["attempts_in_cycle"], 0)
+        self.assertFalse(gate["requires_lesson_review"])
+        self.assertFalse(gate["blocked_after_fails"])
+        self.assertEqual(gate["reason"], "")
+        self.assertTrue(gate["can_retake"])
+        assert_quiz_retake_allowed(student, self.quiz)
+
     def test_first_and_second_attempt_allow_retake(self):
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
         gate = get_quiz_retake_gate(self.student, self.quiz)

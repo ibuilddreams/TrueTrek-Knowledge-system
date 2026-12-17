@@ -100,9 +100,10 @@ Decide STRICTLY:
   two fronts, two backs, or unrelated images, same_card must be false.
 - face_match: Is the person in (3) clearly the SAME person as the portrait
   photo printed on the FRONT ID? Compare facial features carefully. If the ID
-  has no readable face, or the face capture is empty / covered / blurred /
-  a different person / a photo of a photo that does not match, face_match
-  must be false.
+  has no readable face, or the face capture is empty / all black / all white /
+  covered / blurred / no person visible / a different person / a photo of a
+  photo that does not match, face_match must be false. A black or empty frame
+  is NEVER a match.
 
 Be conservative: if unsure, return false for the uncertain check.
 Return JSON only matching the schema. Put a short English reason when either is false.
@@ -267,6 +268,18 @@ def verify_id_and_face(*, id_front, id_back, face) -> IdentityVerifyResult:
     front_hash = file_sha256(id_front)
     back_hash = file_sha256(id_back)
     face_hash = file_sha256(face)
+    # Tiny / empty captures are never a usable face — reject before Gemini.
+    face_size = getattr(face, "size", None)
+    if face_size is None and hasattr(face, "tell") and hasattr(face, "seek"):
+        pos = face.tell()
+        face.seek(0, 2)
+        face_size = face.tell()
+        face.seek(pos)
+    if face_size is not None and face_size < 8_000:
+        raise ValueError(
+            "That face scan looks empty. Open the camera, wait until you see "
+            "a live picture of the face, then scan again."
+        )
     _require_gemini_key()
 
     payload = _call_gemini(
