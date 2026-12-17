@@ -1,4 +1,4 @@
-"""Give each instructor a headline that names a different pathway.
+"""Give each instructor a short headline naming a different speciality.
 
 The homepage's expert strip (`frontend/.../home/ExpertCard.jsx`) prints
 `InstructorProfile.headline` under every face, and on a seeded environment all
@@ -18,17 +18,26 @@ server holding real students should not be reseeded to restyle nine sentences.
 
 It reads the pathways each teacher **actually** instructs, out of the database
 rather than out of the seed defs, so it is equally correct on a catalog an
-admin has since edited by hand. Every pathway it names is one that teacher
+admin has since edited by hand. Every subject it names is one that teacher
 genuinely teaches; all it changes is which of them is called first, since with
 the counts this flat that was always arbitrary.
 
+It also **shortens** the line. "Teaches The Entrepreneur Pathway and The
+Coaching Pathway" is 57 characters that wrap onto a second line and say the
+word "Pathway" twice before reaching the subject a visitor is scanning for, so
+a card reads "Entrepreneurship · Coaching" instead (`PATHWAY_LABELS`). The full
+pathway names are still written to `skills`, which is what the chips on the
+instructor's own page show — the short form is for the card, not a decision
+that the long names were wrong everywhere.
+
 Safe to re-run, and safe against real data:
 
-* It only ever rewrites a headline that still looks generated (`Teaches …`) or
-  is empty. A teacher who wrote their own in the portal keeps it, as does an
-  advisory council member, whose headline reads "Cool Nerdz advisor · Money"
-  (`_advisor_roster`) and so never matches. `--force` overrides that, which is
-  the only way to overwrite somebody's own words and is why it is not default.
+* It only ever rewrites a headline that is empty, that the seed wrote
+  (`Teaches …`), or that this command wrote on an earlier run. A teacher who
+  wrote their own in the portal keeps it, as does an advisory council member,
+  whose headline reads "Cool Nerdz advisor · Money" (`_advisor_roster`).
+  `--force` overrides that, which is the only way to overwrite somebody's own
+  words and is why it is not the default. See `is_rewritable`.
 * It touches nothing but `headline` and `skills`. Bios, portraits and every
   other profile field are left exactly as they are.
 * It names only PUBLISHED, non-custom pathways (`pathways.services`'
@@ -56,14 +65,56 @@ from courses.models import CourseInstructor
 from instructors.models import InstructorProfile
 from pathways.models import PathwayCourse
 
-# What a generated headline starts with (`seeddata.build_instructor_profile`).
-# A headline that does not begin this way was written by a person, or by the
-# advisor roster, and is left alone unless --force says otherwise.
+# What `seeddata.build_instructor_profile` writes. A headline beginning this
+# way is one of ours and may be replaced; one that does not was written by a
+# person, or by the advisor roster ("Cool Nerdz advisor · Legal").
 SEEDED_HEADLINE_PREFIX = "Teaches "
+
+# What separates the two specialities in a headline we write.
+LABEL_SEPARATOR = " · "
 
 # How many pathways a profile's `skills` list carries. Three is what the seed
 # wrote and what the instructor page's chip row is laid out for.
 SKILLS_LIMIT = 3
+
+# The short name each pathway goes by on a card.
+#
+# A pathway's own name is written to sit at the top of its sales page, where
+# "The Athlete Life Skills & Transition Pathway" is right. Two of them in one
+# sentence is 57 characters that wrap onto a second line, repeat the word
+# "Pathway" twice, and bury the only part a visitor is scanning for — what this
+# person actually teaches. So the card gets the subject and the pathway page
+# keeps its title; `skills` below still carries the full names, which is what
+# the chips on the instructor's own page read.
+#
+# Each label is the discipline from that pathway's own `summary`, kept to a
+# couple of words so two of them fit on one line under a name.
+PATHWAY_LABELS = {
+    "The Athlete CEO Pathway": "Athlete business",
+    "The Athlete Life Skills & Transition Pathway": "Life skills",
+    "The Branding & Marketing Pathway": "Branding",
+    "The Coaching Pathway": "Coaching",
+    "The Cool Nerds Pathway": "Study skills",
+    "The Emotional Intelligence Pathway": "Emotional intelligence",
+    "The Entrepreneur Pathway": "Entrepreneurship",
+    "The Mental Toughness Pathway": "Mental performance",
+    "The Parent Pathway": "Parents & families",
+    "The Recruiting Readiness Pathway": "Recruiting",
+}
+
+
+def short_label(pathway_name):
+    """The couple of words a pathway goes by on a card.
+
+    A pathway the client adds later is not in `PATHWAY_LABELS`, and a headline
+    is not worth failing over, so the fallback strips the decoration its name
+    shares with every other one ("The … Pathway") and uses what is left. That
+    is a worse label than a written one — add the row above when you meet it.
+    """
+    name = (pathway_name or "").strip()
+    if name in PATHWAY_LABELS:
+        return PATHWAY_LABELS[name]
+    return name.removeprefix("The ").removesuffix(" Pathway").strip() or name
 
 
 def pathways_by_instructor():
@@ -140,20 +191,41 @@ def choose_pair(ordered, index, used_leads, used_seconds):
 
 
 def build_headline(lead, second):
-    if lead and second:
-        return f"Teaches {lead} and {second}"
-    if lead:
-        return f"Teaches {lead}"
-    return ""
+    """The line under a name on a card: "Entrepreneurship · Coaching".
+
+    Two subjects rather than one, because a single word says less than it
+    could in a space that fits two, and rather than three, because the third
+    is where a specialism stops reading as one. The remaining pathways are
+    still carried in `skills`, which is what the instructor's own page shows.
+    """
+    labels = [short_label(name) for name in (lead, second) if name]
+    return LABEL_SEPARATOR.join(labels)
 
 
-def is_rewritable(headline):
-    """True when this headline is one of ours rather than one somebody wrote."""
-    return not headline.strip() or headline.startswith(SEEDED_HEADLINE_PREFIX)
+def is_rewritable(headline, known_labels):
+    """True when this headline is one of ours rather than one somebody wrote.
+
+    Three things count as ours, and the third is what keeps this command
+    re-runnable: a blank headline, one the seed wrote ("Teaches …"), and one
+    *this* command wrote on an earlier run. That last shape has no prefix to
+    recognise it by — it is only subject names — so it is identified by being
+    made entirely of labels the live catalog yields. Without it the first run
+    would write a headline the second run then mistook for a teacher's own
+    words and refused to touch, and the `--force` flag would be the only way
+    to ever correct one.
+
+    A teacher's own line is safe from that: it would have to consist of
+    nothing but pathway labels separated by " · " to be mistaken for ours.
+    """
+    text = headline.strip()
+    if not text or text.startswith(SEEDED_HEADLINE_PREFIX):
+        return True
+    segments = [segment.strip() for segment in text.split(LABEL_SEPARATOR)]
+    return bool(segments) and all(segment in known_labels for segment in segments)
 
 
 class Command(BaseCommand):
-    help = "Give each instructor a headline naming a different pathway they teach."
+    help = "Give each instructor a short headline naming a different speciality."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -208,6 +280,14 @@ class Command(BaseCommand):
             ),
         )
 
+        # Every label the live catalog can produce, which is what tells a
+        # headline this command wrote from one a teacher wrote (`is_rewritable`).
+        known_labels = {
+            short_label(name)
+            for counter in counted.values()
+            for name in counter
+        }
+
         used_leads, used_seconds = set(), set()
         changed, skipped, protected = 0, 0, 0
 
@@ -231,7 +311,7 @@ class Command(BaseCommand):
                     profile = InstructorProfile(user_id=user_id)
 
                 current = profile.headline or ""
-                if not force and not is_rewritable(current):
+                if not force and not is_rewritable(current, known_labels):
                     protected += 1
                     say(
                         f"  kept    {self._name(profile, user_id)}: {current!r} "
