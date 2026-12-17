@@ -30,7 +30,7 @@ export default function QuizIntroPanel({
   const status = getPortalQuizStatus(quiz);
   const retakeGate = quiz.retake_gate;
   // 3 attempts per cycle (2 Retakes). After the third without a pass,
-  // Retake waits on redoing module lessons/videos
+  // Retake waits on rewatching the previous lesson video
   // (progress.services.get_quiz_retake_gate). Resume is never blocked.
 
   let disabledReason = null;
@@ -39,7 +39,7 @@ export default function QuizIntroPanel({
   else if (!hasInProgress && retakeGate && retakeGate.can_retake === false) {
     disabledReason =
       retakeGate.reason ||
-      "Redo this module's learning lessons and video, then mark them complete before you retake.";
+      "Rewatch the previous lesson video, mark it complete, then try again.";
   }
 
   const best = quiz.latest_attempt?.percentage;

@@ -8,9 +8,40 @@ import { useGuestOnlyRoute } from "@/hooks/useGuestOnlyRoute";
 import { useNextPath } from "@/hooks/useNextPath";
 import { buildAuthUrl } from "@/lib/authRedirect";
 import { ROUTES } from "@/constants/routes";
-import { getApiErrorMessage } from "@/lib/apiErrors";
+import { getApiErrorMessage, getApiFieldErrors } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
+
+// Django `AbstractUser` first/last name cap — same limit the API enforces.
+const NAME_MAX_LENGTH = 150;
+// Markup / injection markers — never allowed in a name.
+const NAME_MARKUP = /[<>{}[\]\\/;=`$"*]/;
+// Letters first; after that digits, spaces, hyphen, apostrophe, period OK.
+// Digits at the start are rejected ("2Ali" bad, "Ali2" fine).
+const NAME_PATTERN = /^[\p{L}][\p{L}\d \-'.]*$/u;
+
+function personNameError(value, fieldLabel) {
+  const name = value.trim();
+  if (!name) return null;
+  if (NAME_MARKUP.test(name)) {
+    return `${fieldLabel} can only use letters — no special characters.`;
+  }
+  if (/^\d/.test(name)) {
+    return `${fieldLabel} cannot start with a number.`;
+  }
+  if (!NAME_PATTERN.test(name)) {
+    return `${fieldLabel} can only use letters, and numbers after letters.`;
+  }
+  return null;
+}
+
+const SIGNUP_API_FIELD_MAP = {
+  first_name: "firstName",
+  last_name: "lastName",
+  email: "email",
+  password: "password",
+  role: "role",
+};
 
 // What a visitor may apply as (`users.SignupSerializer.SELF_SIGNUP_CHOICES`).
 // ADMIN is deliberately absent here and rejected server-side too.
@@ -84,6 +115,12 @@ const JOURNEY = [
 const FIELD =
   "h-[50px] w-full rounded-cn-sm border border-cn-muted bg-white px-4 text-cn-ink transition-colors duration-150 hover:border-cn-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent";
 const LABEL = "text-cn-sm font-semibold text-cn-ink";
+// Same required marker the onboarding forms already use (G-002).
+const REQUIRED_MARK = (
+  <span className="text-cn-p-warn" aria-hidden="true">
+    *
+  </span>
+);
 // The eye sits inside the field, so the input needs room on the right for it
 // — without this the dots run underneath the button on a long password.
 const PASSWORD_FIELD = `${FIELD} pr-12`;
@@ -104,6 +141,11 @@ const PASSWORD_FIELD = `${FIELD} pr-12`;
  * lives only as long as the page, which is the whole of what it should
  * outlive.
  */
+// Same rules Django's AUTH_PASSWORD_VALIDATORS enforce on signup — shown up
+// front (G-004), matching AcceptInvitation, not only after a failed submit.
+const PASSWORD_RULES_HINT =
+  "Use at least 8 characters. Avoid common passwords, all numbers, and personal details.";
+
 function PasswordField({
   id,
   label,
@@ -118,11 +160,13 @@ function PasswordField({
   onToggleVisible,
   invalid = false,
   error = null,
+  hint = null,
 }) {
+  const hintId = hint ? `${id}-hint` : undefined;
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className={LABEL}>
-        {label}
+        {label} {REQUIRED_MARK}
       </label>
       <div className="relative">
         <input
@@ -130,8 +174,10 @@ function PasswordField({
           type={isVisible ? "text" : "password"}
           className={PASSWORD_FIELD}
           required
+          minLength={8}
           autoComplete="new-password"
           aria-invalid={invalid ? "true" : undefined}
+          aria-describedby={hintId}
           value={value}
           onChange={onChange}
         />
@@ -153,6 +199,11 @@ function PasswordField({
           )}
         </button>
       </div>
+      {hint && (
+        <p id={hintId} className="text-cn-xs text-cn-muted">
+          {hint}
+        </p>
+      )}
       {error && <p className="text-cn-xs text-[#b91c1c]">{error}</p>}
     </div>
   );
@@ -170,6 +221,50 @@ function generateUsername(email) {
   return `${base}-${suffix}`;
 }
 
+// Client-side check for every required field at once. Native HTML `required`
+// only ever surfaces the first invalid control per submit (G-001), so the
+// form runs with `noValidate` and this collects the full set to render under
+// each field — same shape as `ResetPasswordForm.validateForm`.
+function validateSignupForm(form) {
+  const errors = {};
+  if (!form.firstName.trim()) {
+    errors.firstName = "First name is required.";
+  } else if (form.firstName.trim().length > NAME_MAX_LENGTH) {
+    errors.firstName = `First name must be ${NAME_MAX_LENGTH} characters or fewer.`;
+  } else {
+    const firstNameError = personNameError(form.firstName, "First name");
+    if (firstNameError) errors.firstName = firstNameError;
+  }
+  if (!form.lastName.trim()) {
+    errors.lastName = "Last name is required.";
+  } else if (form.lastName.trim().length > NAME_MAX_LENGTH) {
+    errors.lastName = `Last name must be ${NAME_MAX_LENGTH} characters or fewer.`;
+  } else {
+    const lastNameError = personNameError(form.lastName, "Last name");
+    if (lastNameError) errors.lastName = lastNameError;
+  }
+  if (!form.email.trim()) {
+    errors.email = "Email address is required.";
+  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+    errors.email = "Enter a valid email address.";
+  }
+  if (!form.password) {
+    errors.password = "Password is required.";
+  } else if (form.password.length < 8) {
+    errors.password = "Password must be at least 8 characters.";
+  }
+  if (!form.confirmPassword) {
+    errors.confirmPassword = "Please confirm your password.";
+  } else if (form.password && form.password !== form.confirmPassword) {
+    errors.confirmPassword = "Those two passwords don't match.";
+  }
+  // G-006 — Terms/Privacy consent must be ticked before Create account.
+  if (!form.acceptedTerms) {
+    errors.acceptedTerms = "Tick the box to agree to the Terms and Privacy policy.";
+  }
+  return errors;
+}
+
 export default function SignupForm() {
   const { signup } = useAuth();
   const { shouldBlock, isAuthenticated } = useGuestOnlyRoute();
@@ -181,9 +276,11 @@ export default function SignupForm() {
     email: "",
     password: "",
     confirmPassword: "",
+    acceptedTerms: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
   // One per field rather than one for both — see `PasswordField`.
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -203,7 +300,34 @@ export default function SignupForm() {
 
   function updateField(field) {
     return (event) => {
-      setForm((prev) => ({ ...prev, [field]: event.target.value }));
+      if (event.target.type === "checkbox") {
+        const checked = event.target.checked;
+        setForm((prev) => ({ ...prev, [field]: checked }));
+        setFieldErrors((prev) =>
+          prev[field] ? { ...prev, [field]: undefined } : prev,
+        );
+        return;
+      }
+
+      let value = event.target.value;
+
+      // Name fields: must start with a letter; digits after letters are fine.
+      // Leading digits / markup show an error immediately (and markup is stripped).
+      if (field === "firstName" || field === "lastName") {
+        const label = field === "firstName" ? "First name" : "Last name";
+        if (NAME_MARKUP.test(value)) {
+          value = value.replace(NAME_MARKUP, "");
+        }
+        setForm((prev) => ({ ...prev, [field]: value }));
+        const liveError = personNameError(value, label);
+        setFieldErrors((prev) => ({ ...prev, [field]: liveError || undefined }));
+        return;
+      }
+
+      setForm((prev) => ({ ...prev, [field]: value }));
+      setFieldErrors((prev) =>
+        prev[field] ? { ...prev, [field]: undefined } : prev,
+      );
     };
   }
 
@@ -229,19 +353,14 @@ export default function SignupForm() {
   async function handleSubmit(event) {
     event.preventDefault();
 
-    // Checked here and nowhere else, deliberately. A confirmation field is a
-    // typo guard rather than a security control — the server never sees it
-    // and has nothing to compare it against — and the typo it guards against
-    // is the expensive one on this form: a password nobody can reproduce, on
-    // an account that then needs a reset email to recover, before the
-    // applicant has even started their application.
-    if (form.password !== form.confirmPassword) {
-      const message = "Those two passwords don't match.";
-      setFormError(message);
-      toastError(message);
+    const validationErrors = validateSignupForm(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setFieldErrors(validationErrors);
+      setFormError("");
       return;
     }
 
+    setFieldErrors({});
     setFormError("");
     setIsSubmitting(true);
     try {
@@ -285,12 +404,24 @@ export default function SignupForm() {
         );
       }
     } catch (error) {
-      const message = getApiErrorMessage(
-        error,
-        "Unable to create your account. Please try again.",
-      );
-      setFormError(message);
-      toastError(message);
+      // Field-level API errors (e.g. first_name max 150) must sit under the
+      // matching input — not in the banner below the password row (G-003).
+      const apiFieldErrors = getApiFieldErrors(error, SIGNUP_API_FIELD_MAP);
+      if (Object.keys(apiFieldErrors).length > 0) {
+        setFieldErrors(apiFieldErrors);
+        setFormError("");
+        toastError(
+          Object.values(apiFieldErrors)[0] ||
+            "Unable to create your account. Please try again.",
+        );
+      } else {
+        const message = getApiErrorMessage(
+          error,
+          "Unable to create your account. Please try again.",
+        );
+        setFormError(message);
+        toastError(message);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -368,6 +499,7 @@ export default function SignupForm() {
         </aside>
 
         <form
+          noValidate
           onSubmit={handleSubmit}
           className="grid gap-6 rounded-cn-lg border border-cn-rule bg-white p-10 shadow-cn-2"
         >
@@ -389,7 +521,7 @@ export default function SignupForm() {
 
           <fieldset className="m-0 grid min-w-0 gap-1 border-0 p-0">
             <legend className="mb-1 text-cn-sm font-semibold text-cn-ink">
-              I&apos;m applying as
+              I&apos;m applying as {REQUIRED_MARK}
             </legend>
             <div className="grid gap-3 sm:grid-cols-3">
               {ROLE_OPTIONS.map((option) => {
@@ -425,35 +557,45 @@ export default function SignupForm() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1">
               <label htmlFor="input-signup-first" className={LABEL}>
-                First name
+                First name {REQUIRED_MARK}
               </label>
               <input
                 id="input-signup-first"
                 className={FIELD}
                 required
+                maxLength={NAME_MAX_LENGTH}
                 autoComplete="given-name"
+                aria-invalid={fieldErrors.firstName ? "true" : undefined}
                 value={form.firstName}
                 onChange={updateField("firstName")}
               />
+              {fieldErrors.firstName && (
+                <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.firstName}</p>
+              )}
             </div>
             <div className="grid gap-1">
               <label htmlFor="input-signup-last" className={LABEL}>
-                Last name
+                Last name {REQUIRED_MARK}
               </label>
               <input
                 id="input-signup-last"
                 className={FIELD}
                 required
+                maxLength={NAME_MAX_LENGTH}
                 autoComplete="family-name"
+                aria-invalid={fieldErrors.lastName ? "true" : undefined}
                 value={form.lastName}
                 onChange={updateField("lastName")}
               />
+              {fieldErrors.lastName && (
+                <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.lastName}</p>
+              )}
             </div>
           </div>
 
           <div className="grid gap-1">
             <label htmlFor="input-signup-email" className={LABEL}>
-              Email address
+              Email address {REQUIRED_MARK}
             </label>
             <input
               id="input-signup-email"
@@ -462,9 +604,13 @@ export default function SignupForm() {
               required
               autoComplete="email"
               placeholder="you@example.com"
+              aria-invalid={fieldErrors.email ? "true" : undefined}
               value={form.email}
               onChange={updateField("email")}
             />
+            {fieldErrors.email && (
+              <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.email}</p>
+            )}
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -476,6 +622,9 @@ export default function SignupForm() {
               onChange={updateField("password")}
               isVisible={showPassword}
               onToggleVisible={() => setShowPassword((shown) => !shown)}
+              invalid={Boolean(fieldErrors.password)}
+              error={fieldErrors.password || null}
+              hint={PASSWORD_RULES_HINT}
             />
             <PasswordField
               id="input-signup-password-confirm"
@@ -485,12 +634,56 @@ export default function SignupForm() {
               onChange={updateField("confirmPassword")}
               isVisible={showConfirmPassword}
               onToggleVisible={() => setShowConfirmPassword((shown) => !shown)}
-              // Reported once they have diverged rather than on every
-              // keystroke: a mismatch while somebody is halfway through
-              // typing the second one is not a mistake yet.
-              invalid={mismatched}
-              error={mismatched ? "Those two passwords don't match." : null}
+              // Live mismatch once both sides have text; submit also collects
+              // empty/mismatch via `validateSignupForm` so empty forms show
+              // every field error together (G-001).
+              invalid={mismatched || Boolean(fieldErrors.confirmPassword)}
+              error={
+                fieldErrors.confirmPassword ||
+                (mismatched ? "Those two passwords don't match." : null)
+              }
             />
+          </div>
+
+          {/* G-006 — required Terms / Privacy consent before Create account.
+              Labels match the footer legal nav (Terms of Compliance /
+              Privacy Covenants). */}
+          <div className="grid gap-1">
+            <label className="flex cursor-pointer items-start gap-3 text-cn-sm leading-relaxed text-cn-ink">
+              <input
+                id="input-signup-terms"
+                type="checkbox"
+                checked={Boolean(form.acceptedTerms)}
+                onChange={updateField("acceptedTerms")}
+                required
+                aria-invalid={fieldErrors.acceptedTerms ? "true" : undefined}
+                className="mt-0.5 h-4 w-4 shrink-0 accent-cn-accent"
+              />
+              <span>
+                I agree to the{" "}
+                <Link
+                  href={ROUTES.TERMS}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-cn-accent no-underline hover:underline"
+                >
+                  Terms of Compliance
+                </Link>{" "}
+                and{" "}
+                <Link
+                  href={ROUTES.PRIVACY}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-cn-accent no-underline hover:underline"
+                >
+                  Privacy Covenants
+                </Link>{" "}
+                {REQUIRED_MARK}
+              </span>
+            </label>
+            {fieldErrors.acceptedTerms && (
+              <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.acceptedTerms}</p>
+            )}
           </div>
 
           {formError && (

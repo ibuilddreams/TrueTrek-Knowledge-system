@@ -720,7 +720,8 @@ class SubmitQuizAttemptView(generics.GenericAPIView):
             result = QuizResult.objects.get(attempt=attempt)
 
         # After the 3rd attempt in a cycle (1 + 2 Retakes) without a pass:
-        # clear module lessons so the next attempt waits on a redo.
+        # clear the previous lesson video so the next attempt waits on a
+        # verified rewatch.
         if not result.is_passed:
             gate = get_quiz_retake_gate(request.user, attempt.quiz)
             if gate["attempts_in_cycle"] >= gate["max_attempts"]:

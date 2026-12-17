@@ -38,9 +38,8 @@ import QuizAttemptScreen from "../course-detail/QuizAttemptScreen";
 // outcome. Dropping it to match a mock would have deleted a real feature, so it
 // lives as a fourth tab over the same table rather than a second screen.
 //
-// Pass mark is per quiz (`passing_score`). After a fail, Retake requires
-// redoing that module's lessons/video; after two fails the same gate blocks
-// another attempt until the content is completed again.
+// Pass mark is per quiz (`passing_score`). 3 attempts (2 Retakes); after that,
+// rewatch the previous lesson video. Later modules lock after 2 fails until a pass.
 
 // Ten a page, matching every other paginated table in the portal. The design's
 // mock shows no pager because its seed data is a handful of rows; a real roster
@@ -317,7 +316,7 @@ export default function QuizzesTab() {
         <>
       <PortalPageHead
         title="Quizzes"
-        subtitle="Module knowledge checks. Each quiz has its own pass mark. You get 3 attempts (2 Retakes); after that, redo the module lessons and video before trying again."
+        subtitle="Module knowledge checks. Each quiz has its own pass mark. You get 3 attempts (2 Retakes); after that, rewatch the previous video before trying again. Later lessons lock after 2 fails until you pass."
       >
         {courses.length > 1 && (
           <label className="flex items-center gap-2 text-sm text-cn-p-ink-2">

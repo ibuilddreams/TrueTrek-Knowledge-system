@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db.models import Avg
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
+
+from .name_validation import validate_person_name
 from django.contrib.auth.tokens import default_token_generator
 from django.db import transaction
 from django.http import QueryDict
@@ -235,6 +237,13 @@ class SignupSerializer(serializers.ModelSerializer):
         if UserModel.objects.filter(username__iexact=value).exists():
             raise ValidationError("A user with this username already exists.")
         return value
+
+    def validate_first_name(self, value):
+        # G-007 — reject digits and markup like `<script>…</script>`.
+        return validate_person_name(value, field_label="First name")
+
+    def validate_last_name(self, value):
+        return validate_person_name(value, field_label="Last name")
 
     def create(self, validated_data):
         # Imported here rather than at module scope: both onboarding apps read

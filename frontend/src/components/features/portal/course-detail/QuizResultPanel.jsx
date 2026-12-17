@@ -80,7 +80,7 @@ export default function QuizResultPanel({
       {!result.is_passed && needsLessonReview && (
         <p className="max-w-[42ch] rounded-xl bg-cn-p-warn-bg px-3.5 py-2.5 text-[13px] text-cn-p-warn">
           {gate?.reason ||
-            "Redo this module's learning lessons and video, mark them complete, then tap Retake."}
+            "Rewatch the previous lesson video, mark it complete, then tap Retake."}
         </p>
       )}
 
@@ -93,7 +93,7 @@ export default function QuizResultPanel({
               canRetake
                 ? undefined
                 : gate?.reason ||
-                  "Complete the learning lessons again before you retake this quiz."
+                  "Rewatch the previous lesson video before you retake this quiz."
             }
           >
             <RotateCcw className={`h-4 w-4 ${isRetaking ? "animate-spin" : ""}`} />

@@ -1,4 +1,4 @@
-"""Quiz retake gate: 3 attempts (2 retakes), then redo lessons."""
+"""Quiz retake gate: 3 attempts (2 retakes), then rewatch previous video."""
 
 from decimal import Decimal
 
@@ -16,10 +16,13 @@ from ..models import LessonProgress
 from ..services import (
     MAX_QUIZ_ATTEMPTS_PER_CYCLE,
     MAX_QUIZ_RETAKES_PER_CYCLE,
+    MODULE_LOCK_FAILURE_THRESHOLD,
     assert_quiz_retake_allowed,
+    get_module_lock_map,
     get_quiz_retake_gate,
     mark_lesson_complete,
     reset_lessons_for_quiz_retry,
+    _lessons_for_quiz_review,
 )
 
 UserModel = get_user_model()
@@ -56,22 +59,32 @@ class QuizRetakeGateTests(TestCase):
         self.category = Category.objects.create(name="Programming")
         self.course = Course.objects.create(title="Intro to Python", category=self.category)
         self.module = Module.objects.create(course=self.course, title="Module 1", order=1)
+        self.module_2 = Module.objects.create(course=self.course, title="Module 2", order=2)
+        self.earlier_lesson = Lesson.objects.create(
+            module=self.module, title="Warm-up text", order=1, content_type="TEXT"
+        )
         self.lesson = Lesson.objects.create(
-            module=self.module, title="Lesson video", order=1, content_type="VIDEO"
+            module=self.module, title="Lesson video", order=2, content_type="VIDEO"
         )
         self.quiz = Quiz.objects.create(
             course=self.course,
             module=self.module,
             title="Quiz 1",
+            order=3,
             passing_score=40,
             status=Status.PUBLISHED,
         )
         self.student = _make_student("retakestudent")
+        mark_lesson_complete(self.student, self.earlier_lesson)
         mark_lesson_complete(self.student, self.lesson)
 
     def test_cycle_is_three_attempts_and_two_retakes(self):
         self.assertEqual(MAX_QUIZ_ATTEMPTS_PER_CYCLE, 3)
         self.assertEqual(MAX_QUIZ_RETAKES_PER_CYCLE, 2)
+
+    def test_review_targets_previous_video_only(self):
+        review = _lessons_for_quiz_review(self.quiz)
+        self.assertEqual([lesson.id for lesson in review], [self.lesson.id])
 
     def test_no_gate_before_any_attempt(self):
         gate = get_quiz_retake_gate(self.student, self.quiz)
@@ -94,20 +107,35 @@ class QuizRetakeGateTests(TestCase):
         self.assertTrue(gate["can_retake"])
         assert_quiz_retake_allowed(self.student, self.quiz)
 
-    def test_third_attempt_blocks_until_lessons_redone(self):
+        # Two fails already lock later modules; retake on this quiz stays open.
+        lock_map = get_module_lock_map(self.student, self.course)
+        self.assertIn(self.module_2.id, lock_map)
+        self.assertNotIn(self.module.id, lock_map)
+        self.assertEqual(MODULE_LOCK_FAILURE_THRESHOLD, 2)
+
+    def test_third_attempt_blocks_until_previous_video_redone(self):
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=2)
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=3)
         reset_lessons_for_quiz_retry(self.student, self.quiz)
 
-        progress = LessonProgress.objects.get(student=self.student, lesson=self.lesson)
-        self.assertFalse(progress.is_completed)
+        # Only the previous video clears — earlier lessons stay complete.
+        self.assertFalse(
+            LessonProgress.objects.get(student=self.student, lesson=self.lesson).is_completed
+        )
+        self.assertTrue(
+            LessonProgress.objects.get(
+                student=self.student, lesson=self.earlier_lesson
+            ).is_completed
+        )
 
         gate = get_quiz_retake_gate(self.student, self.quiz)
         self.assertEqual(gate["attempts_in_cycle"], MAX_QUIZ_ATTEMPTS_PER_CYCLE)
         self.assertFalse(gate["can_retake"])
         self.assertTrue(gate["requires_lesson_review"])
+        self.assertEqual(gate["review_lesson_ids"], [self.lesson.id])
         self.assertIn("3 attempts", gate["reason"])
+        self.assertIn("Lesson video", gate["reason"])
         with self.assertRaises(ValueError):
             assert_quiz_retake_allowed(self.student, self.quiz)
 
@@ -124,3 +152,4 @@ class QuizRetakeGateTests(TestCase):
         gate = get_quiz_retake_gate(self.student, self.quiz)
         self.assertEqual(gate["failed_count"], 0)
         self.assertTrue(gate["can_retake"])
+        self.assertEqual(get_module_lock_map(self.student, self.course), {})

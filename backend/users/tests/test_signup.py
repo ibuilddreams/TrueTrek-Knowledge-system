@@ -297,3 +297,70 @@ class PublicAuthCsrfTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+
+class SignupNameValidationTests(APITestCase):
+    """G-007 — first/last name reject digits and script/markup."""
+
+    url = "/api/auth/signup/"
+
+    def _payload(self, **overrides):
+        payload = {
+            "username": "namestudent",
+            "first_name": "New",
+            "last_name": "Student",
+            "email": "namestudent@example.com",
+            "password": "StrongPass123!",
+            "role": UserModel.Roles.STUDENT,
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_rejects_leading_digit_in_first_name(self):
+        response = self.client.post(
+            self.url,
+            self._payload(first_name="2New", email="digits@example.com", username="digits"),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("first_name", response.data.get("data", response.data))
+
+    def test_allows_digits_after_letters(self):
+        response = self.client.post(
+            self.url,
+            self._payload(
+                first_name="Ali2",
+                last_name="Khan3",
+                email="trailingdigit@example.com",
+                username="trailingdigit",
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+    def test_rejects_script_markup_in_last_name(self):
+        response = self.client.post(
+            self.url,
+            self._payload(
+                last_name="<script>alert(1)</script>",
+                email="xss@example.com",
+                username="xssname",
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("last_name", response.data.get("data", response.data))
+        self.assertFalse(UserModel.objects.filter(email="xss@example.com").exists())
+
+    def test_allows_hyphen_and_apostrophe_names(self):
+        response = self.client.post(
+            self.url,
+            self._payload(
+                first_name="Mary-Jane",
+                last_name="O'Neill",
+                email="hyphen@example.com",
+                username="hyphenname",
+            ),
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { FOOTER_LINKS, GOVERNANCE_BADGES } from "@/constants/navigation";
+import { ROUTES } from "@/constants/routes";
 
 export default function Footer() {
   return (
@@ -79,8 +80,18 @@ export default function Footer() {
             covenants reserved. Developed with Google AI Studio.
           </p>
           <nav aria-label="Legal" className="flex gap-6">
-            <span className="text-cn-on-ink-2">TERMS OF COMPLIANCE</span>
-            <span className="text-cn-on-ink-2">PRIVACY COVENANTS</span>
+            <Link
+              href={ROUTES.TERMS}
+              className="text-cn-on-ink-2 no-underline transition-colors duration-150 hover:text-cn-on-ink hover:underline"
+            >
+              TERMS OF COMPLIANCE
+            </Link>
+            <Link
+              href={ROUTES.PRIVACY}
+              className="text-cn-on-ink-2 no-underline transition-colors duration-150 hover:text-cn-on-ink hover:underline"
+            >
+              PRIVACY COVENANTS
+            </Link>
           </nav>
         </div>
       </div>
