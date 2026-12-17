@@ -1,5 +1,5 @@
-"""`manage.py spreadheadlines` — one headline per instructor, each naming a
-different pathway.
+"""`manage.py spreadheadlines` — one short headline per instructor, each
+naming a different speciality.
 
 What these pin is the reason the command exists: `seeddata` deals teachers to
 courses by list index, so every teacher holds the same near-identical slice of
@@ -8,6 +8,9 @@ all of them. The fixture below reproduces that exactly — three teachers, each
 instructing one course in all three pathways — so a regression that went back
 to reading the ranking off the top would put one sentence under all three
 names here, just as it did on the homepage.
+
+The fixture's pathways are deliberately **not** in `PATHWAY_LABELS`, so these
+also exercise `short_label`'s fallback for a pathway the client adds later.
 """
 
 from django.contrib.auth import get_user_model
@@ -18,6 +21,11 @@ from common.models import Status
 from courses.models import Category, Course, CourseInstructor
 from pathways.models import Pathway, PathwayCourse
 
+from ..management.commands.spreadheadlines import (
+    LABEL_SEPARATOR,
+    is_rewritable,
+    short_label,
+)
 from ..models import InstructorProfile
 
 UserModel = get_user_model()
@@ -28,6 +36,7 @@ class SpreadHeadlinesTests(TestCase):
     def setUpTestData(cls):
         category = Category.objects.create(name="Programming")
         cls.pathway_names = ["Alpha Pathway", "Beta Pathway", "Gamma Pathway"]
+        cls.labels = [short_label(name) for name in cls.pathway_names]
         pathways = [
             Pathway.objects.create(name=name, status=Status.PUBLISHED)
             for name in cls.pathway_names
@@ -75,24 +84,55 @@ class SpreadHeadlinesTests(TestCase):
 
         headlines = self.headlines()
         self.assertEqual(len(set(headlines)), len(headlines), headlines)
-        leads = [headline.split(" and ")[0] for headline in headlines]
+        leads = [headline.split(LABEL_SEPARATOR)[0] for headline in headlines]
         self.assertEqual(len(set(leads)), len(leads), leads)
 
     def test_it_only_ever_names_a_pathway_that_instructor_teaches(self):
         call_command("spreadheadlines", verbosity=0)
 
         for headline in self.headlines():
-            named = headline.removeprefix("Teaches ").split(" and ")
-            for name in named:
-                self.assertIn(name, self.pathway_names)
+            for label in headline.split(LABEL_SEPARATOR):
+                self.assertIn(label, self.labels)
+
+    def test_the_headline_is_short_and_drops_the_pathway_decoration(self):
+        """The whole point of the short form: a card gets the subject, not
+        "Teaches The X Pathway and The Y Pathway" wrapped onto two lines."""
+        call_command("spreadheadlines", verbosity=0)
+
+        for headline in self.headlines():
+            self.assertNotIn("Teaches", headline)
+            self.assertNotIn("Pathway", headline)
+            self.assertLess(len(headline), 48, headline)
+
+    def test_a_pathway_with_no_written_label_falls_back_to_its_bare_name(self):
+        self.assertEqual(short_label("The Alpha Pathway"), "Alpha")
+        self.assertEqual(short_label("The Entrepreneur Pathway"), "Entrepreneurship")
 
     def test_running_it_twice_changes_nothing(self):
+        """The short form has no "Teaches" prefix to recognise itself by, so
+        without `is_rewritable`'s label check a second run would mistake its
+        own output for a teacher's own words (`--force` only way out)."""
         call_command("spreadheadlines", verbosity=0)
         first = self.headlines()
 
         call_command("spreadheadlines", verbosity=0)
 
         self.assertEqual(self.headlines(), first)
+
+    def test_a_headline_this_command_wrote_is_still_its_own_to_correct(self):
+        call_command("spreadheadlines", verbosity=0)
+        profile = InstructorProfile.objects.get(user=self.teachers[0])
+        self.assertTrue(is_rewritable(profile.headline, set(self.labels)))
+
+    def test_a_headline_the_seed_wrote_is_replaced(self):
+        profile = InstructorProfile.objects.get(user=self.teachers[0])
+        profile.headline = "Teaches Alpha Pathway and Beta Pathway"
+        profile.save()
+
+        call_command("spreadheadlines", verbosity=0)
+
+        profile.refresh_from_db()
+        self.assertNotIn("Teaches", profile.headline)
 
     def test_a_headline_somebody_wrote_is_kept_unless_forced(self):
         profile = InstructorProfile.objects.get(user=self.teachers[1])
@@ -107,7 +147,7 @@ class SpreadHeadlinesTests(TestCase):
         call_command("spreadheadlines", "--force", verbosity=0)
 
         profile.refresh_from_db()
-        self.assertTrue(profile.headline.startswith("Teaches "))
+        self.assertIn(profile.headline.split(LABEL_SEPARATOR)[0], self.labels)
 
     def test_a_dry_run_writes_nothing(self):
         before = self.headlines()
@@ -144,6 +184,7 @@ class SpreadHeadlinesTests(TestCase):
         profile = InstructorProfile.objects.get(user=self.teachers[0])
         self.assertNotIn("Private Bundle", profile.headline)
         self.assertNotIn("Draft Pathway", profile.headline)
+        self.assertNotIn(short_label("Private Bundle"), profile.headline)
         self.assertNotIn("Private Bundle", profile.skills)
         self.assertNotIn("Draft Pathway", profile.skills)
 
