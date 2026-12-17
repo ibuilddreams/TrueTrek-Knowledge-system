@@ -12,12 +12,20 @@ from .models import CourseProgress, LearningActivity, LessonProgress, ModuleProg
 
 # Task 18 (Phase 5) — a module-linked quiz failed this many times (with no
 # later pass) locks every module ordered after it. Matches the requirement
-# literally ("if a student fails a quiz twice"). Attempts on the blocking
-# quiz itself are unlimited — every retry regenerates a fresh AI question
-# set (quizzes.ai_generation) — so this lock is purely about pacing progress
-# past the module, never a dead end: the student can always keep retrying
-# the blocking quiz to clear it.
+# literally ("if a student fails a quiz twice"). The blocking quiz itself
+# stays reachable, but after this many fails a *new* attempt is blocked
+# until the student redoes that module's lessons (see quiz retake gate
+# below) — no more unlimited blind retries.
 MODULE_LOCK_FAILURE_THRESHOLD = 2
+
+# One sitting + two Retakes = three attempts per cycle. After the third
+# attempt without a pass, lessons reset and Retake stays closed until the
+# student redoes the learning video / marks those lessons complete again.
+MAX_QUIZ_ATTEMPTS_PER_CYCLE = 3
+MAX_QUIZ_RETAKES_PER_CYCLE = MAX_QUIZ_ATTEMPTS_PER_CYCLE - 1
+
+# Kept as an alias for older call sites / copy that spoke in "fails".
+QUIZ_FAIL_RETAKE_THRESHOLD = MAX_QUIZ_ATTEMPTS_PER_CYCLE
 
 
 def _completion_percentage(completed_items, total_items):
@@ -206,3 +214,173 @@ def get_module_lock_info(student, module):
 
 def is_module_locked(student, module):
     return get_module_lock_info(student, module) is not None
+
+
+def _lessons_for_quiz_review(quiz):
+    """Lessons the student must redo before retrying `quiz` after fails."""
+    if quiz.module_id:
+        return list(Lesson.objects.filter(module_id=quiz.module_id).order_by("order", "id"))
+    return list(
+        Lesson.objects.filter(module__course_id=quiz.course_id).order_by(
+            "module__order", "order", "id"
+        )
+    )
+
+
+def count_quiz_failures_without_pass(student, quiz):
+    """Failed graded results for this quiz while the student has never passed it.
+
+    A later pass clears the retake gate entirely — practice retries after a
+    pass are not blocked.
+    """
+    qs = QuizResult.objects.filter(attempt__student=student, attempt__quiz=quiz)
+    if qs.filter(is_passed=True).exists():
+        return 0
+    return qs.filter(is_passed=False).count()
+
+
+def quiz_has_ever_passed(student, quiz):
+    return QuizResult.objects.filter(
+        attempt__student=student, attempt__quiz=quiz, is_passed=True
+    ).exists()
+
+
+def lessons_completed_for_quiz_review(student, quiz):
+    """True when every lesson tied to this quiz is marked complete again."""
+    lessons = _lessons_for_quiz_review(quiz)
+    if not lessons:
+        # Nothing to re-watch — don't permanently lock the quiz.
+        return True
+    completed_ids = set(
+        LessonProgress.objects.filter(
+            student=student,
+            lesson_id__in=[lesson.id for lesson in lessons],
+            is_completed=True,
+        ).values_list("lesson_id", flat=True)
+    )
+    return all(lesson.id in completed_ids for lesson in lessons)
+
+
+def count_attempts_in_current_cycle(student, quiz):
+    """Attempts since the student last finished this quiz's learning lessons.
+
+    Completing all lessons starts (or restarts) a cycle of
+    MAX_QUIZ_ATTEMPTS_PER_CYCLE sittings. After a full cycle without a pass,
+    lessons are cleared; re-completing them opens a fresh cycle.
+    """
+    attempts = QuizAttempt.objects.filter(student=student, quiz=quiz)
+    lessons = _lessons_for_quiz_review(quiz)
+    if not lessons:
+        return attempts.count()
+
+    progresses = list(
+        LessonProgress.objects.filter(
+            student=student,
+            lesson_id__in=[lesson.id for lesson in lessons],
+            is_completed=True,
+            completed_at__isnull=False,
+        )
+    )
+    if len(progresses) < len(lessons):
+        # Mid-redo: treat the spent cycle as full so Retake stays closed.
+        return max(attempts.count(), MAX_QUIZ_ATTEMPTS_PER_CYCLE)
+
+    review_at = max(row.completed_at for row in progresses)
+    return attempts.filter(started_at__gte=review_at).count()
+
+
+def reset_lessons_for_quiz_retry(student, quiz):
+    """Clear lesson completion for this quiz's module/course so the student
+    must re-open the learning video(s) before the next attempt.
+
+    Called after a failed submit. Recomputes module/course progress so the
+    curriculum ticks match what they still need to redo.
+    """
+    lessons = _lessons_for_quiz_review(quiz)
+    if not lessons:
+        return 0
+
+    lesson_ids = [lesson.id for lesson in lessons]
+    lessons = list(
+        Lesson.objects.filter(id__in=lesson_ids).select_related("module", "module__course")
+    )
+
+    with transaction.atomic():
+        updated = LessonProgress.objects.filter(
+            student=student,
+            lesson_id__in=lesson_ids,
+            is_completed=True,
+        ).update(is_completed=False, completed_at=None)
+
+        modules = {lesson.module for lesson in lessons if lesson.module_id}
+        for module in modules:
+            _recompute_module_progress(student, module)
+        course = quiz.course if quiz.course_id else None
+        if course is not None:
+            _recompute_course_progress(student, course)
+
+    return updated
+
+
+def get_quiz_retake_gate(student, quiz):
+    """Whether the student may start another attempt, and why not if blocked.
+
+    Rules (client Dec 2026):
+    - 3 attempts per cycle (1 first sitting + 2 Retakes).
+    - After the 3rd attempt without a pass: lessons clear and Retake stays
+      closed until the learning video / lessons are completed again.
+    - A pass clears the gate. In-progress resumes are never blocked here.
+    """
+    failed_count = count_quiz_failures_without_pass(student, quiz)
+    passed = quiz_has_ever_passed(student, quiz)
+    attempts_in_cycle = count_attempts_in_current_cycle(student, quiz)
+    lessons_complete = lessons_completed_for_quiz_review(student, quiz)
+    cycle_exhausted = (not passed) and attempts_in_cycle >= MAX_QUIZ_ATTEMPTS_PER_CYCLE
+    blocked = cycle_exhausted and not lessons_complete
+    # Still in a cycle: Retake while under the 3-attempt cap.
+    can_retake = passed or (
+        lessons_complete and attempts_in_cycle < MAX_QUIZ_ATTEMPTS_PER_CYCLE
+    )
+    if blocked:
+        can_retake = False
+
+    retakes_used = max(0, min(attempts_in_cycle - 1, MAX_QUIZ_RETAKES_PER_CYCLE))
+    retakes_remaining = (
+        MAX_QUIZ_RETAKES_PER_CYCLE
+        if passed
+        else max(0, MAX_QUIZ_RETAKES_PER_CYCLE - max(0, attempts_in_cycle - 1))
+    )
+
+    reason = ""
+    if blocked:
+        reason = (
+            f"You've used all {MAX_QUIZ_ATTEMPTS_PER_CYCLE} attempts "
+            f"({MAX_QUIZ_RETAKES_PER_CYCLE} retakes). Redo the learning lessons "
+            "and video for this module, mark them complete, then try again."
+        )
+
+    return {
+        "failed_count": failed_count,
+        "fail_threshold": MAX_QUIZ_ATTEMPTS_PER_CYCLE,
+        "max_attempts": MAX_QUIZ_ATTEMPTS_PER_CYCLE,
+        "max_retakes": MAX_QUIZ_RETAKES_PER_CYCLE,
+        "attempts_in_cycle": attempts_in_cycle,
+        "retakes_used": retakes_used,
+        "retakes_remaining": retakes_remaining,
+        "requires_lesson_review": blocked,
+        "lessons_complete": lessons_complete,
+        "can_retake": can_retake,
+        "blocked_after_fails": blocked,
+        "reason": reason,
+    }
+
+
+def assert_quiz_retake_allowed(student, quiz):
+    """Raise ValueError with a student-facing message when a new attempt is blocked."""
+    gate = get_quiz_retake_gate(student, quiz)
+    if not gate["can_retake"]:
+        raise ValueError(
+            gate["reason"]
+            or "Redo the learning lessons for this quiz before starting another attempt."
+        )
+    return gate

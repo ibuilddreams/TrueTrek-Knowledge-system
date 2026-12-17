@@ -274,6 +274,19 @@ class StudentOnboarding(BaseModel):
     conduct_declaration_accepted = models.BooleanField(default=False)
     conduct_declaration_accepted_at = models.DateTimeField(null=True, blank=True)
 
+    # --- Automated ID + face gate (Gemini) --------------------------------
+    # Front/back must be the same card, and the face scan must match the ID
+    # portrait, before a minor's guardian evidence or an adult's own ID path
+    # can proceed. Hashes tie the pass to the exact files that were checked.
+    identity_match_passed = models.BooleanField(default=False)
+    identity_match_same_card = models.BooleanField(default=False)
+    identity_match_face = models.BooleanField(default=False)
+    identity_match_reason = models.TextField(blank=True)
+    identity_match_front_sha256 = models.CharField(max_length=64, blank=True)
+    identity_match_back_sha256 = models.CharField(max_length=64, blank=True)
+    identity_match_face_sha256 = models.CharField(max_length=64, blank=True)
+    identity_match_at = models.DateTimeField(null=True, blank=True)
+
     # --- Review ---
     submitted_at = models.DateTimeField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
@@ -404,9 +417,11 @@ class StudentGuardian(BaseModel):
     # thing that mattered least; what a reviewer actually needs to know is
     # that a real, identifiable adult is standing behind this application and
     # knows they are. So the adult ticks the confirmation below, attaches
-    # their own photo ID, and writes a line in their own words —
-    # `services.missing_requirements` asks a minor's application for all
-    # three and asks it for no student document at all.
+    # front *and* back of their own photo ID, records a short face video, and
+    # writes a line in their own words — `services.missing_requirements`
+    # asks a minor's application for all of that and asks it for no student
+    # document at all. A reviewer checks the face against the ID; nothing
+    # here is matched automatically.
     #
     # Nullable and blank throughout because an adult applicant may add
     # somebody purely to keep them in the loop, and nothing is required of
@@ -418,11 +433,34 @@ class StudentGuardian(BaseModel):
     )
     id_document_name = models.CharField(max_length=255, blank=True)
     id_document_size = models.PositiveIntegerField(null=True, blank=True)
+    # Back of the same ID. Required with the front for a minor's verified
+    # adult — a single side is not enough for a reviewer to check the card.
+    id_document_back = models.FileField(
+        upload_to="student_onboarding/guardian_ids/%Y/%m/", blank=True, null=True
+    )
+    id_document_back_name = models.CharField(max_length=255, blank=True)
+    id_document_back_size = models.PositiveIntegerField(null=True, blank=True)
+    # Short face video of the adult. Paired with the ID photos so a reviewer
+    # can see that the person on the card is the person in the room. Same
+    # upload rules as the application's verification video
+    # (`teacher_onboarding.validators.validate_verification_video`).
+    face_video = models.FileField(
+        upload_to="student_onboarding/guardian_faces/%Y/%m/", blank=True, null=True
+    )
+    face_video_name = models.CharField(max_length=255, blank=True)
+    face_video_size = models.PositiveIntegerField(null=True, blank=True)
     # The adult's own words to the review team. Asked for rather than optional
     # prose for a reason: it is the one part of a minor's application written
     # by somebody the applicant does not control, so a reviewer reading it is
     # reading evidence rather than decoration.
     verification_comment = models.TextField(blank=True)
+    # Set when Gemini confirmed same-card + face match for this adult's
+    # uploads (copied from the application draft at create time).
+    identity_match_passed = models.BooleanField(default=False)
+    identity_match_same_card = models.BooleanField(default=False)
+    identity_match_face = models.BooleanField(default=False)
+    identity_match_reason = models.TextField(blank=True)
+    identity_match_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         # Who we write to first, first.
@@ -438,7 +476,7 @@ class StudentGuardian(BaseModel):
 
     @property
     def has_id_document(self):
-        """Whether this adult attached their own photo ID.
+        """Whether this adult attached the front of their own photo ID.
 
         A FileField left alone stores NULL here and an emptied one stores the
         empty string, so both have to be read as "no file" — a check that
@@ -447,15 +485,34 @@ class StudentGuardian(BaseModel):
         return bool(self.id_document)
 
     @property
+    def has_id_document_back(self):
+        """Whether this adult attached the back of their own photo ID."""
+        return bool(self.id_document_back)
+
+    @property
+    def has_face_video(self):
+        """Whether this adult recorded the short face video."""
+        return bool(self.face_video)
+
+    @property
     def is_verified_adult(self):
         """Whether this entry is the piece of evidence a minor's application
-        needs: an adult who confirmed it is them *and* attached their ID.
+        needs: an adult who confirmed it is them, attached front *and* back
+        of their ID, and recorded a face video.
 
-        Both halves together, because either alone proves nothing — a tick
-        with no document is a claim, and a document with no tick may have been
-        uploaded by the applicant.
+        All of it together, because any piece alone proves nothing — a tick
+        with no document is a claim, a single side of an ID is incomplete,
+        and a face with no ID may not be the person on the card. A reviewer
+        still checks that the face and the ID agree; nothing here is matched
+        automatically.
         """
-        return self.identity_confirmed and self.has_id_document
+        return (
+            self.identity_confirmed
+            and self.has_id_document
+            and self.has_id_document_back
+            and self.has_face_video
+            and self.identity_match_passed
+        )
 
 
 class StudentDocument(BaseModel):
@@ -472,10 +529,12 @@ class StudentDocument(BaseModel):
     who they say they are — not whether they are enrolled somewhere, which the
     applicant has already told us and which a school record from another
     country proves to nobody here. So an applicant over `AGE_OF_MAJORITY`
-    attaches **a government ID or driver's license** and nothing else, and an
-    applicant under it attaches **nothing at all**: a minor has no such
-    document, and the identifiable adult behind them carries that half of the
-    evidence instead (`StudentGuardian.id_document`).
+    attaches **front and back of a government ID, driver's license or
+    passport** (phone photos are fine) and then a face video a reviewer
+    checks against that ID — and an applicant under it attaches **nothing
+    at all**: a minor has no such document, and the identifiable adult
+    behind them carries that half of the evidence instead
+    (`StudentGuardian.id_document` / back / face).
 
     The education types below are kept on the enum rather than dropped
     because applications already hold rows carrying them — deleting a choice
@@ -493,8 +552,9 @@ class StudentDocument(BaseModel):
         PORTFOLIO = "PORTFOLIO", "Portfolio or work sample"
         OTHER = "OTHER", "Other"
 
-    #: What satisfies an adult applicant's one document requirement. A minor
-    #: is asked for no document of their own — see the class docstring.
+    #: What satisfies an adult applicant's ID requirement. Front *and* back
+    #: are required — see `is_complete_id`. A minor is asked for no document
+    #: of their own — see the class docstring.
     QUALIFYING_TYPES = (DocumentType.GOVERNMENT_ID,)
 
     onboarding = models.ForeignKey(
@@ -508,12 +568,34 @@ class StudentDocument(BaseModel):
     # `school` because an award or a recommendation often comes from neither.
     institution = models.CharField(max_length=200, blank=True)
     year_awarded = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Front of the card (or the photo page of a passport).
     document = models.FileField(upload_to="student_onboarding/documents/%Y/%m/")
     original_name = models.CharField(max_length=255, blank=True)
     file_size = models.PositiveIntegerField(null=True, blank=True)
+    # Back of the same card. Required for a qualifying government ID so a
+    # reviewer has both sides when they check the face video against it —
+    # the same pair a parent uploads on `StudentGuardian`.
+    document_back = models.FileField(
+        upload_to="student_onboarding/documents/%Y/%m/", blank=True, null=True
+    )
+    document_back_name = models.CharField(max_length=255, blank=True)
+    document_back_size = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
 
     def __str__(self):
         return f"{self.get_document_type_display()}: {self.title}"
+
+    @property
+    def has_document_back(self):
+        return bool(self.document_back)
+
+    @property
+    def is_complete_id(self):
+        """Front and back of a qualifying government ID — what an adult must send."""
+        return (
+            self.document_type in self.QUALIFYING_TYPES
+            and bool(self.document)
+            and self.has_document_back
+        )

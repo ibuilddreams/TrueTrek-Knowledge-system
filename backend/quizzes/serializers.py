@@ -267,6 +267,7 @@ class QuizResultSerializer(serializers.ModelSerializer):
     attempt_number = serializers.IntegerField(source="attempt.attempt_number", read_only=True)
     attempt_status = serializers.CharField(source="attempt.status", read_only=True)
     points_awarded = serializers.SerializerMethodField()
+    retake_gate = serializers.SerializerMethodField()
 
     class Meta:
         model = QuizResult
@@ -279,11 +280,23 @@ class QuizResultSerializer(serializers.ModelSerializer):
             "percentage",
             "is_passed",
             "points_awarded",
+            "retake_gate",
         ]
         read_only_fields = fields
 
     def get_quiz(self, instance):
         return {"id": instance.attempt.quiz_id, "title": instance.attempt.quiz.title}
+
+    def get_retake_gate(self, instance):
+        student = self.context.get("retake_student")
+        if student is None:
+            request = self.context.get("request")
+            student = getattr(request, "user", None) if request is not None else None
+        if student is None or not getattr(student, "is_authenticated", False):
+            return None
+        from progress.services import get_quiz_retake_gate
+
+        return get_quiz_retake_gate(student, instance.attempt.quiz)
 
     def get_points_awarded(self, instance):
         """Read back off the ledger rather than recomputed from the score, so

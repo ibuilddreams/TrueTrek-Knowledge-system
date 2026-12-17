@@ -532,12 +532,16 @@ def get_attempt_saved_answers(attempt):
 
 
 def start_quiz_attempt(student, quiz):
-    """Attempts are unlimited. Attempt #1 always serves the quiz's template
+    """Start or resume an attempt. Attempt #1 serves the quiz's template
     question set (attempt=NULL). Every attempt after that gets a brand-new,
     AI-regenerated question set scoped to this one attempt — generated
     *before* the QuizAttempt row is created (see generate_quiz_questions),
-    so a failed AI call leaves zero residue: no attempt, no questions, the
-    student can simply click Attempt Quiz again.
+    so a failed AI call leaves zero residue: no attempt, no questions.
+
+    Retake limits after fails are enforced in the view via
+    `progress.services.assert_quiz_retake_allowed` (redo lessons after a
+    fail; after two fails the same gate blocks until content is redone).
+    This function still resumes an IN_PROGRESS attempt without that gate.
 
     Every attempt — the first one included — is given its own question_seed
     here and nowhere else, which is what puts its questions and their choices

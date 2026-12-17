@@ -125,12 +125,12 @@ def fill_profile(onboarding, **overrides):
 def add_guardian(onboarding, **overrides):
     """One adult behind a minor applicant, **with their own evidence on it**.
 
-    The ID and the tick are part of the default because they are what a
-    minor's application is actually judged on since Dec 2026 — a factory that
+    Front ID, back ID, face video and the tick are part of the default because
+    they are what a minor's application is actually judged on — a factory that
     produced a bare contact row would have `complete_application` quietly stop
     covering the requirement that replaced the student's own documents. A test
     that wants the unverified case passes `identity_confirmed=False` or
-    `id_document=None`.
+    `id_document=None` (and typically clears the back / face too).
     """
     fields = {
         "full_name": "Dana Rivers",
@@ -139,9 +139,17 @@ def add_guardian(onboarding, **overrides):
         "is_primary": True,
         "identity_confirmed": True,
         "identity_confirmed_at": timezone.now(),
-        "id_document": a_document("dana-drivers-license.pdf"),
-        "id_document_name": "dana-drivers-license.pdf",
+        "id_document": a_document("dana-drivers-license-front.pdf"),
+        "id_document_name": "dana-drivers-license-front.pdf",
+        "id_document_back": a_document("dana-drivers-license-back.pdf"),
+        "id_document_back_name": "dana-drivers-license-back.pdf",
+        "face_video": a_video("dana-face.mp4"),
+        "face_video_name": "dana-face.mp4",
         "verification_comment": "I am Esi's mother and I am happy for her to join.",
+        "identity_match_passed": True,
+        "identity_match_same_card": True,
+        "identity_match_face": True,
+        "identity_match_at": timezone.now(),
     }
     fields.update(overrides)
     return StudentGuardian.objects.create(onboarding=onboarding, **fields)
@@ -155,10 +163,18 @@ def accept_guardian_consent(onboarding):
 
 
 def add_document(onboarding, **overrides):
+    """One adult ID with front *and* back by default — what qualifies.
+
+    Pass `document_back=None` (and clear the name) when a test needs an
+    incomplete front-only upload.
+    """
     fields = {
         "document_type": StudentDocument.DocumentType.GOVERNMENT_ID,
         "title": "Driver's license",
-        "document": a_document(),
+        "document": a_document("license-front.pdf"),
+        "original_name": "license-front.pdf",
+        "document_back": a_document("license-back.pdf"),
+        "document_back_name": "license-back.pdf",
     }
     fields.update(overrides)
     return StudentDocument.objects.create(onboarding=onboarding, **fields)
@@ -208,6 +224,18 @@ def complete_application(onboarding, **profile_overrides):
     accept_guardian_consent(onboarding)
     add_document(onboarding)
     add_verification_video(onboarding)
+    onboarding.identity_match_passed = True
+    onboarding.identity_match_same_card = True
+    onboarding.identity_match_face = True
+    onboarding.identity_match_at = timezone.now()
+    onboarding.save(
+        update_fields=[
+            "identity_match_passed",
+            "identity_match_same_card",
+            "identity_match_face",
+            "identity_match_at",
+        ]
+    )
     # Required by `EMAIL_VERIFICATION_REQUIRED`, which is on by
     # default — a complete application is one whose address has been
     # proved, exactly as the teacher factory has it.

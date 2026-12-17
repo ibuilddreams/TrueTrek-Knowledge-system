@@ -1,0 +1,126 @@
+"""Quiz retake gate: 3 attempts (2 retakes), then redo lessons."""
+
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from common.models import Status
+from courses.models import Category, Course
+from lessons.models import Lesson
+from modules.models import Module
+from quizzes.models import Quiz, QuizAttempt, QuizResult
+
+from ..models import LessonProgress
+from ..services import (
+    MAX_QUIZ_ATTEMPTS_PER_CYCLE,
+    MAX_QUIZ_RETAKES_PER_CYCLE,
+    assert_quiz_retake_allowed,
+    get_quiz_retake_gate,
+    mark_lesson_complete,
+    reset_lessons_for_quiz_retry,
+)
+
+UserModel = get_user_model()
+
+
+def _make_student(username):
+    return UserModel.objects.create_user(
+        username=username,
+        email=f"{username}@example.com",
+        password="StrongPass123!",
+        role=UserModel.Roles.STUDENT,
+    )
+
+
+def _record_attempt(student, quiz, is_passed, attempt_number):
+    attempt = QuizAttempt.objects.create(
+        quiz=quiz,
+        student=student,
+        attempt_number=attempt_number,
+        status=QuizAttempt.AttemptStatus.GRADED,
+        ended_at=timezone.now(),
+    )
+    QuizResult.objects.create(
+        attempt=attempt,
+        score=Decimal("0") if not is_passed else Decimal("100"),
+        percentage=Decimal("0.00") if not is_passed else Decimal("100.00"),
+        is_passed=is_passed,
+    )
+    return attempt
+
+
+class QuizRetakeGateTests(TestCase):
+    def setUp(self):
+        self.category = Category.objects.create(name="Programming")
+        self.course = Course.objects.create(title="Intro to Python", category=self.category)
+        self.module = Module.objects.create(course=self.course, title="Module 1", order=1)
+        self.lesson = Lesson.objects.create(
+            module=self.module, title="Lesson video", order=1, content_type="VIDEO"
+        )
+        self.quiz = Quiz.objects.create(
+            course=self.course,
+            module=self.module,
+            title="Quiz 1",
+            passing_score=40,
+            status=Status.PUBLISHED,
+        )
+        self.student = _make_student("retakestudent")
+        mark_lesson_complete(self.student, self.lesson)
+
+    def test_cycle_is_three_attempts_and_two_retakes(self):
+        self.assertEqual(MAX_QUIZ_ATTEMPTS_PER_CYCLE, 3)
+        self.assertEqual(MAX_QUIZ_RETAKES_PER_CYCLE, 2)
+
+    def test_no_gate_before_any_attempt(self):
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertTrue(gate["can_retake"])
+        self.assertEqual(gate["attempts_in_cycle"], 0)
+        self.assertEqual(gate["retakes_remaining"], 2)
+        assert_quiz_retake_allowed(self.student, self.quiz)
+
+    def test_first_and_second_attempt_allow_retake(self):
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertEqual(gate["attempts_in_cycle"], 1)
+        self.assertEqual(gate["retakes_remaining"], 2)
+        self.assertTrue(gate["can_retake"])
+
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=2)
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertEqual(gate["attempts_in_cycle"], 2)
+        self.assertEqual(gate["retakes_remaining"], 1)
+        self.assertTrue(gate["can_retake"])
+        assert_quiz_retake_allowed(self.student, self.quiz)
+
+    def test_third_attempt_blocks_until_lessons_redone(self):
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=2)
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=3)
+        reset_lessons_for_quiz_retry(self.student, self.quiz)
+
+        progress = LessonProgress.objects.get(student=self.student, lesson=self.lesson)
+        self.assertFalse(progress.is_completed)
+
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertEqual(gate["attempts_in_cycle"], MAX_QUIZ_ATTEMPTS_PER_CYCLE)
+        self.assertFalse(gate["can_retake"])
+        self.assertTrue(gate["requires_lesson_review"])
+        self.assertIn("3 attempts", gate["reason"])
+        with self.assertRaises(ValueError):
+            assert_quiz_retake_allowed(self.student, self.quiz)
+
+        mark_lesson_complete(self.student, self.lesson)
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertEqual(gate["attempts_in_cycle"], 0)
+        self.assertTrue(gate["can_retake"])
+        self.assertEqual(gate["retakes_remaining"], 2)
+
+    def test_pass_clears_the_gate(self):
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
+        _record_attempt(self.student, self.quiz, is_passed=True, attempt_number=2)
+
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertEqual(gate["failed_count"], 0)
+        self.assertTrue(gate["can_retake"])

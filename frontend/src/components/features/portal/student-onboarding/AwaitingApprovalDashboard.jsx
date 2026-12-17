@@ -3,11 +3,11 @@
 import {
   BookOpen,
   CalendarCheck,
-  Clock3,
   Gift,
   MessageCircle,
   Video,
 } from "lucide-react";
+import { useAuth } from "@/hooks/useAuth";
 import PortalCard from "@/components/features/portal/shell/PortalCard";
 
 /**
@@ -26,10 +26,14 @@ import PortalCard from "@/components/features/portal/shell/PortalCard";
  * account with no enrolments, and a spinner over an empty state is a second
  * way of saying the same thing.
  *
- * `StudentApplicationBanner` sits above it and is what says where the review
- * has got to; this deliberately does not repeat that.
+ * The accent welcome matches the approved dashboard / advisor invite hero so
+ * login still greets them by name while they wait. `StudentApplicationBanner`
+ * above this is what says where the review has got to; this does not repeat that.
  */
 export default function AwaitingApprovalDashboard() {
+  const { user } = useAuth();
+  const studentFirstName = (user?.name || "").trim().split(" ")[0] || "";
+
   const opens = [
     {
       icon: BookOpen,
@@ -59,45 +63,52 @@ export default function AwaitingApprovalDashboard() {
   ];
 
   return (
-    <PortalCard className="p-8 sm:p-10">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <span className="grid h-12 w-12 place-items-center rounded-cn-p-sm bg-cn-p-soft text-cn-p-soft-ink">
-          <Clock3 className="h-6 w-6" />
-        </span>
-        <h2 className="text-xl font-bold tracking-[-0.015em] text-cn-p-ink sm:text-2xl">
-          Your dashboard fills in once you are approved
-        </h2>
-        <p className="max-w-[58ch] text-sm leading-relaxed font-light text-cn-p-ink-2">
-          Everything on this page comes from courses you have joined, so there
-          is nothing to show yet. Nothing here is waiting on you — a real
-          person is reading your application, and this is what opens when they
-          approve it.
+    <div className="grid gap-5">
+      {/* Same hero shape as the enrolled StudentDashboard (before courses unlock). */}
+      <PortalCard tone="accent" className="relative overflow-hidden p-8">
+        <p className="text-xs font-bold tracking-[0.12em] text-white uppercase">
+          Welcome back{studentFirstName ? `, ${studentFirstName}` : ""}
         </p>
-      </div>
+        <h2 className="mt-2 max-w-[22ch] text-[32px] leading-[1.12] font-extrabold tracking-[-0.02em] text-white">
+          Your courses open as soon as you are approved.
+        </h2>
+        <p className="mt-3 max-w-[46ch] text-white/80">
+          Nothing here is waiting on you — a reviewer is reading your
+          application. Messages and your profile stay open in the meantime.
+        </p>
+      </PortalCard>
 
-      <div className="mt-8 grid gap-3 sm:grid-cols-2">
-        {opens.map((item) => (
-          <div
-            key={item.title}
-            className="flex items-start gap-3 rounded-xl border border-cn-p-line bg-cn-p-page p-4"
-          >
-            <span className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-cn-p-line bg-cn-p-card text-cn-p-accent">
-              <item.icon className="h-[18px] w-[18px]" />
-            </span>
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-cn-p-ink">{item.title}</p>
-              <p className="mt-0.5 text-xs leading-relaxed font-light text-cn-p-ink-2">
-                {item.text}
-              </p>
+      <PortalCard className="p-8 sm:p-10">
+        <h3 className="text-base font-bold tracking-[-0.01em] text-cn-p-ink">
+          What opens when you are approved
+        </h3>
+        <p className="mt-1 max-w-[58ch] text-sm leading-relaxed font-light text-cn-p-ink-2">
+          Everything on the full dashboard comes from courses you have joined,
+          so there is nothing to fill in yet. This is what unlocks with the
+          decision.
+        </p>
+
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          {opens.map((item) => (
+            <div
+              key={item.title}
+              className="flex items-start gap-3 rounded-xl border border-cn-p-line bg-cn-p-page p-4"
+            >
+              <span className="grid h-9 w-9 flex-none place-items-center rounded-lg border border-cn-p-line bg-cn-p-card text-cn-p-accent">
+                <item.icon className="h-[18px] w-[18px]" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-cn-p-ink">
+                  {item.title}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed font-light text-cn-p-ink-2">
+                  {item.text}
+                </p>
+              </div>
             </div>
-          </div>
-        ))}
-      </div>
-
-      <p className="mt-6 text-center text-xs font-light text-cn-p-ink-2">
-        Messages and your profile stay open in the meantime — both are in the
-        sidebar.
-      </p>
-    </PortalCard>
+          ))}
+        </div>
+      </PortalCard>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, Paperclip, Plus, ShieldCheck } from "lucide-react";
 import {
   ACCEPTED_DOCUMENT_TYPES,
@@ -8,7 +8,12 @@ import {
   MAX_DOCUMENT_SIZE_MB,
   RELATIONSHIP_OPTIONS,
 } from "@/constants/studentOnboarding";
+import { getApiErrorMessage } from "@/lib/apiErrors";
 import { isPartialUsPhoneNumber } from "@/lib/phone";
+import {
+  verifyStudentIdentity,
+  verifyStudentIdSides,
+} from "@/services/studentOnboardingService";
 import {
   ERROR_CLASS,
   FIELD_CLASS,
@@ -17,6 +22,7 @@ import {
   PRIMARY_BUTTON_CLASS,
 } from "@/components/features/teachers/onboarding/fieldStyles";
 import PhoneNumberField from "@/components/ui/PhoneNumberField";
+import FaceCameraScan from "./FaceCameraScan";
 
 const EMPTY_FORM = {
   full_name: "",
@@ -48,12 +54,15 @@ const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
  *
  * **For a minor applicant this form also collects the identity evidence**
  * (Dec 2026): the adult ticks a confirmation written in their own voice,
- * attaches a photograph of their own ID or driver's license, and writes a
- * line to the review team. That replaced asking the child for proof of
- * enrollment, which answered the wrong question — a nine-year-old has no
- * government ID, and a school record from another country tells a reviewer
- * nothing. The three are asked for together, in one request, because they
- * are one person's evidence and a half-filled adult is worse than none.
+ * attaches front *and* back of their own ID or driver's license, records a
+ * short live face scan from the camera, and writes a line to the review
+ * team. That replaced asking the child for proof of enrollment, which
+ * answered the wrong question — a nine-year-old has no government ID, and a
+ * school record from another country tells a reviewer nothing. They are
+ * asked for together, in one request, because they are one person's evidence
+ * and a half-filled adult is worse than none. Gemini checks that front and
+ * back are the same card and that the face scan matches the ID photo before
+ * the entry can be saved; a reviewer still sees the uploads afterward.
  *
  * `requireIdentity` is what makes them required, and it is the applicant's
  * age rather than a house rule: an adult applicant who adds somebody purely
@@ -69,15 +78,92 @@ export default function StudentGuardianForm({
 }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [idFile, setIdFile] = useState(null);
+  const [idBackFile, setIdBackFile] = useState(null);
+  const [faceFile, setFaceFile] = useState(null);
+  const [faceStill, setFaceStill] = useState(null);
+  const [sameCardPassed, setSameCardPassed] = useState(false);
+  const [isCheckingSides, setIsCheckingSides] = useState(false);
+  const [isVerifying, setIsVerifying] = useState(false);
   const [errors, setErrors] = useState({});
   const fileInputRef = useRef(null);
+  const backInputRef = useRef(null);
+  // Camera stays locked until Gemini confirms front+back are the same card.
+  const idSidesReady = Boolean(idFile && idBackFile);
+  const cameraUnlocked = idSidesReady && sameCardPassed;
 
-  const handleFileChange = (event) => {
+  useEffect(() => {
+    if (cameraUnlocked || !faceFile) return;
+    setFaceFile(null);
+    setFaceStill(null);
+  }, [cameraUnlocked, faceFile]);
+
+  // Phase 1: as soon as both sides are chosen, check they are the same card.
+  // Open camera only after that passes — never before.
+  useEffect(() => {
+    if (!idSidesReady || !idFile || !idBackFile) {
+      setSameCardPassed(false);
+      return;
+    }
+
+    let cancelled = false;
+    setSameCardPassed(false);
+    setIsCheckingSides(true);
+    setErrors((previous) => ({
+      ...previous,
+      id_document_back: undefined,
+      face_video: undefined,
+    }));
+
+    (async () => {
+      try {
+        const response = await verifyStudentIdSides({
+          idDocument: idFile,
+          idDocumentBack: idBackFile,
+        });
+        if (cancelled) return;
+        const result = response?.data;
+        if (!result?.same_card) {
+          setSameCardPassed(false);
+          setErrors((previous) => ({
+            ...previous,
+            id_document_back:
+              result?.reason ||
+              response?.message ||
+              "Front and back must be the same ID card. Upload both sides of one card.",
+          }));
+          return;
+        }
+        setSameCardPassed(true);
+      } catch (error) {
+        if (cancelled) return;
+        setSameCardPassed(false);
+        setErrors((previous) => ({
+          ...previous,
+          id_document_back: getApiErrorMessage(
+            error,
+            "Front and back must be the same ID card. Upload both sides of one card.",
+          ),
+        }));
+      } finally {
+        if (!cancelled) setIsCheckingSides(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [idFile, idBackFile, idSidesReady]);
+
+  const pickDocument = (setter, errorKey) => (event) => {
     const selected = event.target.files?.[0] || null;
-    setErrors((previous) => ({ ...previous, id_document: undefined }));
+    setErrors((previous) => ({ ...previous, [errorKey]: undefined }));
+    // Changing either side invalidates the same-card pass and the face scan.
+    setSameCardPassed(false);
+    setFaceFile(null);
+    setFaceStill(null);
 
     if (!selected) {
-      setIdFile(null);
+      setter(null);
       return;
     }
     // Checked here as well as on the server, for the reason
@@ -87,13 +173,13 @@ export default function StudentGuardianForm({
     if (selected.size > MAX_DOCUMENT_SIZE_MB * 1024 * 1024) {
       setErrors((previous) => ({
         ...previous,
-        id_document: `That file is larger than ${MAX_DOCUMENT_SIZE_MB}MB. A clear photo taken on a phone is usually well under it.`,
+        [errorKey]: `That file is larger than ${MAX_DOCUMENT_SIZE_MB}MB. A clear photo taken on a phone is usually well under it.`,
       }));
-      setIdFile(null);
+      setter(null);
       event.target.value = "";
       return;
     }
-    setIdFile(selected);
+    setter(selected);
   };
 
   const updateField = (field) => (event) => {
@@ -134,14 +220,23 @@ export default function StudentGuardianForm({
     }
 
     // Only where the applicant's age makes this entry the identity evidence.
+    // Front, back and face together — any piece alone is not enough to move
+    // on, and a reviewer still checks that the face matches the ID.
     if (requireIdentity) {
       if (!form.identity_confirmed) {
         nextErrors.identity_confirmed =
           "Your parent or guardian needs to tick this themselves.";
       }
       if (!idFile) {
-        nextErrors.id_document =
-          "Attach a photo of their ID or driver's license.";
+        nextErrors.id_document = "Attach a photo of the front of their ID.";
+      }
+      if (!idBackFile) {
+        nextErrors.id_document_back =
+          "Attach a photo of the back of their ID.";
+      }
+      if (!faceFile) {
+        nextErrors.face_video =
+          "Scan your parent or guardian's face with the camera.";
       }
       if (!form.verification_comment.trim()) {
         nextErrors.verification_comment =
@@ -154,6 +249,45 @@ export default function StudentGuardianForm({
       return;
     }
 
+    if (requireIdentity) {
+      if (!sameCardPassed) {
+        setErrors({
+          id_document_back:
+            "Front and back must be confirmed as the same ID before the face scan.",
+        });
+        return;
+      }
+      setIsVerifying(true);
+      try {
+        const response = await verifyStudentIdentity({
+          idDocument: idFile,
+          idDocumentBack: idBackFile,
+          faceImage: faceStill,
+          faceVideo: faceStill ? null : faceFile,
+        });
+        const result = response?.data;
+        if (!result?.passed) {
+          setErrors({
+            face_video:
+              result?.reason ||
+              response?.message ||
+              "That face does not match the photo on the ID. Scan again facing the camera.",
+          });
+          return;
+        }
+      } catch (error) {
+        setErrors({
+          face_video: getApiErrorMessage(
+            error,
+            "That face does not match the photo on the ID. Scan again facing the camera.",
+          ),
+        });
+        return;
+      } finally {
+        setIsVerifying(false);
+      }
+    }
+
     const added = await onAdd({
       fullName,
       relationship: form.relationship,
@@ -163,18 +297,25 @@ export default function StudentGuardianForm({
       identityConfirmed: form.identity_confirmed,
       verificationComment: form.verification_comment.trim(),
       idDocument: idFile,
+      idDocumentBack: idBackFile,
+      faceVideo: faceFile,
     });
     // Only clear on success — a failed add should leave the typing where it
     // was so it can be retried without re-entering everything.
     if (added) {
       setForm(EMPTY_FORM);
       setIdFile(null);
+      setIdBackFile(null);
+      setFaceFile(null);
+      setFaceStill(null);
+      setSameCardPassed(false);
       setErrors({});
       if (fileInputRef.current) fileInputRef.current.value = "";
+      if (backInputRef.current) backInputRef.current.value = "";
     }
   };
 
-  const isBusy = disabled || isAdding;
+  const isBusy = disabled || isAdding || isVerifying || isCheckingSides;
 
   return (
     <form
@@ -283,7 +424,7 @@ export default function StudentGuardianForm({
         </div>
         <p className="text-[13px] leading-relaxed font-light text-cn-p-ink-2">
           {requireIdentity
-            ? "This part is yours rather than theirs. We ask the adult behind a young applicant to confirm who they are, because the applicant has no ID of their own to send — and it means nobody can put a child's name on an application without a real, contactable adult standing behind it."
+            ? "This part is yours rather than theirs. We need the front and back of your ID, plus a short face video, so a reviewer can check that the person on the card is the person in the room — and so nobody can put a child's name on an application without a real, contactable adult standing behind it."
             : "Optional. If you'd like to confirm who you are and leave a note for the review team, this is where."}
         </p>
 
@@ -303,7 +444,7 @@ export default function StudentGuardianForm({
 
         <div>
           <span className={LABEL_CLASS}>
-            Your ID or driver&apos;s license
+            Front of your ID or driver&apos;s license
             {requireIdentity && <span className="text-cn-p-warn"> *</span>}
           </span>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -321,10 +462,10 @@ export default function StudentGuardianForm({
             </p>
             <input
               ref={fileInputRef}
-              id="student-guardian-id"
+              id="student-guardian-id-front"
               type="file"
               accept={ACCEPTED_DOCUMENT_TYPES}
-              onChange={handleFileChange}
+              onChange={pickDocument(setIdFile, "id_document")}
               disabled={isBusy}
               className="hidden"
             />
@@ -333,12 +474,73 @@ export default function StudentGuardianForm({
             <p className={ERROR_CLASS}>{errors.id_document}</p>
           ) : (
             <p className={HINT_CLASS}>
-              A driver&apos;s license, passport or any government photo ID. A
-              clear photo taken on a phone is fine, up to {MAX_DOCUMENT_SIZE_MB}
-              MB. Only the review team ever sees it.
+              Clear photo of the front — name and photograph readable. Up to{" "}
+              {MAX_DOCUMENT_SIZE_MB}MB. Only the review team ever sees it.
             </p>
           )}
         </div>
+
+        <div>
+          <span className={LABEL_CLASS}>
+            Back of your ID or driver&apos;s license
+            {requireIdentity && <span className="text-cn-p-warn"> *</span>}
+          </span>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <button
+              type="button"
+              onClick={() => backInputRef.current?.click()}
+              disabled={isBusy}
+              className="inline-flex items-center gap-2 rounded-xl border border-cn-p-line bg-cn-p-card px-4 py-3 text-sm text-cn-p-ink transition hover:bg-cn-p-page disabled:opacity-60"
+            >
+              <Paperclip className="h-4 w-4" />
+              {idBackFile ? "Choose a different file" : "Choose a file"}
+            </button>
+            <p className="min-w-0 truncate text-xs text-cn-p-ink-2">
+              {idBackFile ? idBackFile.name : "No file chosen"}
+            </p>
+            <input
+              ref={backInputRef}
+              id="student-guardian-id-back"
+              type="file"
+              accept={ACCEPTED_DOCUMENT_TYPES}
+              onChange={pickDocument(setIdBackFile, "id_document_back")}
+              disabled={isBusy}
+              className="hidden"
+            />
+          </div>
+          {errors.id_document_back ? (
+            <p className={ERROR_CLASS}>{errors.id_document_back}</p>
+          ) : (
+            <p className={HINT_CLASS}>
+              Clear photo of the back of the same card. Up to{" "}
+              {MAX_DOCUMENT_SIZE_MB}MB.
+            </p>
+          )}
+        </div>
+
+        <FaceCameraScan
+          id="student-guardian-face"
+          label="Your face scan"
+          required={requireIdentity}
+          value={faceFile}
+          onChange={(file) => {
+            setFaceFile(file);
+            setErrors((previous) => ({ ...previous, face_video: undefined }));
+          }}
+          onStillCapture={setFaceStill}
+          disabled={isBusy || !cameraUnlocked}
+          locked={!cameraUnlocked}
+          lockedHint={
+            isCheckingSides
+              ? "Checking that front and back are the same ID card…"
+              : idSidesReady
+                ? "Front and back must be the same ID card before the camera opens. Fix the photos above, then try again."
+                : "Upload the front and back of your ID first. The camera stays closed until both sides are confirmed as the same card."
+          }
+          error={errors.face_video}
+          maxSeconds={8}
+          hint="Live camera — this face must match the photograph on the front of your ID."
+        />
 
         <div>
           <label htmlFor="student-guardian-comment" className={LABEL_CLASS}>
@@ -368,7 +570,12 @@ export default function StudentGuardianForm({
 
       <div className="flex justify-end">
         <button type="submit" disabled={isBusy} className={PRIMARY_BUTTON_CLASS}>
-          {isAdding ? (
+          {isVerifying ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Checking ID and face...
+            </>
+          ) : isAdding ? (
             <>
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               Adding...

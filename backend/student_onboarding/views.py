@@ -16,6 +16,19 @@ from .serializers import (
     StudentOnboardingSerializer,
     StudentOnboardingUpdateSerializer,
 )
+from ai_courses.providers.base import (
+    ProviderError,
+    ProviderQuotaError,
+    ProviderTransportError,
+)
+
+from .identity_verify import (
+    apply_match_to_onboarding,
+    apply_same_card_to_onboarding,
+    pending_same_card_covers,
+    verify_id_and_face,
+    verify_id_same_card,
+)
 from .services import (
     MAX_DOCUMENTS,
     MAX_GUARDIANS,
@@ -25,6 +38,7 @@ from .services import (
     ensure_primary_guardian,
     get_onboarding,
     missing_requirements,
+    qualifying_id_documents,
     review_onboarding,
     set_primary_guardian,
     submit_onboarding,
@@ -157,6 +171,140 @@ class StudentOnboardingSubmitView(generics.GenericAPIView):
         return success_response(
             StudentOnboardingSerializer(submitted, context=self.get_serializer_context()).data,
             message="Application submitted for review",
+        )
+
+
+class MyStudentIdentityVerifyView(generics.GenericAPIView):
+    """Gemini identity gate in two phases.
+
+    1) Sides only — multipart `id_document` + `id_document_back` (no face).
+       Confirms front+back are the same physical card. On success the camera
+       may open; continue / Add stay blocked until phase 2.
+    2) Full check — same ID fields plus `face_image` or `face_video`. Confirms
+       the live face matches the portrait on the ID front.
+
+    Adults may omit re-uploading ID files and reuse the stored qualifying pair.
+    """
+
+    permission_classes = [IsStudent]
+
+    def post(self, request):
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+
+        id_front = request.FILES.get("id_document")
+        id_back = request.FILES.get("id_document_back")
+        face = request.FILES.get("face_image") or request.FILES.get("face_video")
+        sides_only = str(request.data.get("check") or "").strip().lower() in {
+            "same_card",
+            "sides",
+            "id_sides",
+        }
+
+        # Adult path may omit re-uploading ID files and reuse the stored pair.
+        if (not id_front or not id_back) and not onboarding.is_minor:
+            stored = qualifying_id_documents(onboarding).first()
+            if stored is not None:
+                id_front = id_front or stored.document
+                id_back = id_back or stored.document_back
+
+        # Phase 1 (explicit): unlock camera only after front+back are same card.
+        if sides_only:
+            if not id_front or not id_back:
+                return error_response(
+                    message=(
+                        "Front of ID and back of ID are both required "
+                        "before the camera can open."
+                    ),
+                    status_code=400,
+                )
+            if pending_same_card_covers(
+                onboarding, id_front=id_front, id_back=id_back
+            ):
+                return success_response(
+                    {
+                        "same_card": True,
+                        "face_match": False,
+                        "passed": False,
+                        "reason": "",
+                        "front_sha256": onboarding.identity_match_front_sha256,
+                        "back_sha256": onboarding.identity_match_back_sha256,
+                        "face_sha256": "",
+                    },
+                    message="ID front and back already match.",
+                )
+            try:
+                result = verify_id_same_card(id_front=id_front, id_back=id_back)
+            except ValueError as exc:
+                return error_response(message=str(exc), status_code=400)
+            except ProviderQuotaError as exc:
+                return error_response(
+                    message=str(exc)
+                    or "Identity check is busy. Try again shortly.",
+                    status_code=429,
+                )
+            except (ProviderTransportError, ProviderError) as exc:
+                return error_response(
+                    message=str(exc) or "Identity check failed. Try again.",
+                    status_code=502,
+                )
+
+            apply_same_card_to_onboarding(onboarding, result)
+            if not result.same_card:
+                return error_response(
+                    message=result.reason
+                    or "Front and back do not look like the same ID.",
+                    status_code=400,
+                    data=result.as_dict(),
+                )
+            return success_response(
+                result.as_dict(),
+                message="ID front and back match. You can open the camera.",
+            )
+
+        # Phase 2: face must match the portrait on the ID front.
+        if not face and not onboarding.is_minor and onboarding.verification_video:
+            face = onboarding.verification_video
+
+        if not id_front or not id_back or not face:
+            return error_response(
+                message=(
+                    "Front of ID, back of ID, and a face scan are all required "
+                    "before the identity check can run."
+                ),
+                status_code=400,
+            )
+
+        try:
+            result = verify_id_and_face(
+                id_front=id_front, id_back=id_back, face=face
+            )
+        except ValueError as exc:
+            return error_response(message=str(exc), status_code=400)
+        except ProviderQuotaError as exc:
+            return error_response(
+                message=str(exc) or "Identity check is busy. Try again shortly.",
+                status_code=429,
+            )
+        except (ProviderTransportError, ProviderError) as exc:
+            return error_response(
+                message=str(exc) or "Identity check failed. Try again.",
+                status_code=502,
+            )
+
+        apply_match_to_onboarding(onboarding, result)
+        if not result.passed:
+            return error_response(
+                message=result.reason or "Identity check failed.",
+                status_code=400,
+                data=result.as_dict(),
+            )
+        return success_response(
+            result.as_dict(),
+            message="Identity check passed.",
         )
 
 
@@ -350,17 +498,22 @@ class AdminStudentOnboardingListView(generics.ListAPIView):
             # three documents and two guardians reports six of each.
             documents_count=Count("documents", distinct=True),
             guardians_count=Count("guardians", distinct=True),
-            # How many of those adults are actually evidence — ticked the
-            # confirmation *and* attached their own ID. A minor's application
-            # needs one, which is what the queue's guardian chip reads; the
-            # same pair of exclusions `services.verified_guardians` makes,
-            # because a FileField left alone stores NULL and an emptied one
-            # stores the empty string.
+            # How many of those adults are actually evidence — confirmation,
+            # ID front, ID back, and face video. A minor's application needs
+            # one, which is what the queue's guardian chip reads; the same
+            # exclusions `services.verified_guardians` makes, because a
+            # FileField left alone stores NULL and an emptied one stores the
+            # empty string.
             verified_guardians_count=Count(
                 "guardians",
                 filter=Q(guardians__identity_confirmed=True)
                 & ~Q(guardians__id_document="")
-                & Q(guardians__id_document__isnull=False),
+                & Q(guardians__id_document__isnull=False)
+                & ~Q(guardians__id_document_back="")
+                & Q(guardians__id_document_back__isnull=False)
+                & ~Q(guardians__face_video="")
+                & Q(guardians__face_video__isnull=False)
+                & Q(guardians__identity_match_passed=True),
                 distinct=True,
             ),
         )

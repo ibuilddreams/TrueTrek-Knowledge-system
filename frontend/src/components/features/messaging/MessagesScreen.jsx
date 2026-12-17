@@ -44,8 +44,15 @@ function MessagesScreenContent() {
     if (conversation) setSelectedConversation(conversation);
   };
 
+  // Fit the chat card in the viewport so the composer is on screen without
+  // scrolling the portal page. Subtracts topbar + main padding + page head +
+  // gaps (incl. main pb-16 / mobile pb-20). min-h-0 keeps flex children from
+  // forcing the page taller than the window.
+  const chatPaneClass =
+    "flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row h-[calc(100dvh-15.5rem)] max-h-[calc(100dvh-15.5rem)] max-[60rem]:h-[calc(100dvh-16.5rem)] max-[60rem]:max-h-[calc(100dvh-16.5rem)]";
+
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
+    <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] gap-4">
       <PortalPageHead
         title="Messages"
         subtitle="Direct messages with your teachers, students and the Cool Nerdz team."
@@ -54,24 +61,26 @@ function MessagesScreenContent() {
       </PortalPageHead>
 
       {conversationsQuery.isLoading ? (
-        <PortalCard className="grid min-h-[520px] place-items-center">
+        <PortalCard className={`grid place-items-center ${chatPaneClass}`}>
           <Loader fullScreen={false} tone="cobalt" label="Loading messages..." />
         </PortalCard>
       ) : !hasConversations ? (
         // The design shows one empty card here rather than a split pane with
         // an empty state on each side, which is what two panels of "nothing
         // yet" read as.
-        <PortalCard>
-          <PortalEmpty
-            icon={Mail}
-            title="No conversations yet"
-            text="Start a new message to begin a conversation."
-          >
-            <NewMessageButton onClick={() => setIsNewMessageOpen(true)} />
-          </PortalEmpty>
+        <PortalCard className={chatPaneClass}>
+          <div className="grid flex-1 place-items-center">
+            <PortalEmpty
+              icon={Mail}
+              title="No conversations yet"
+              text="Start a new message to begin a conversation."
+            >
+              <NewMessageButton onClick={() => setIsNewMessageOpen(true)} />
+            </PortalEmpty>
+          </div>
         </PortalCard>
       ) : (
-        <PortalCard className="flex h-[calc(100vh-220px)] min-h-[520px] flex-col overflow-hidden sm:flex-row">
+        <PortalCard className={chatPaneClass}>
           {/* Below the sm breakpoint there's only room for one panel at a
               time — show the list OR the open thread (with a back button),
               not both stacked. At sm and up both are visible side by side.

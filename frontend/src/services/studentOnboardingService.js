@@ -113,6 +113,8 @@ export async function addStudentGuardian({
   identityConfirmed = false,
   verificationComment = "",
   idDocument = null,
+  idDocumentBack = null,
+  faceVideo = null,
 }) {
   const formData = new FormData();
   formData.append("full_name", fullName || "");
@@ -124,7 +126,42 @@ export async function addStudentGuardian({
   formData.append("identity_confirmed", String(identityConfirmed));
   formData.append("verification_comment", verificationComment || "");
   if (idDocument) formData.append("id_document", idDocument);
+  if (idDocumentBack) formData.append("id_document_back", idDocumentBack);
+  if (faceVideo) formData.append("face_video", faceVideo);
   return backendClient.post("/student-onboarding/me/guardians/", formData);
+}
+
+/**
+ * Phase 1 — Gemini check that front + back are the same physical ID.
+ * Camera must stay locked until this passes. Does not unlock Continue / Add.
+ */
+export async function verifyStudentIdSides({
+  idDocument = null,
+  idDocumentBack = null,
+} = {}) {
+  const formData = new FormData();
+  formData.append("check", "same_card");
+  if (idDocument) formData.append("id_document", idDocument);
+  if (idDocumentBack) formData.append("id_document_back", idDocumentBack);
+  return backendClient.post("/student-onboarding/me/verify-identity/", formData);
+}
+
+/**
+ * Phase 2 — Gemini gate: front+back same card, and face matches the ID portrait.
+ * Prefer `faceImage` (camera still); `faceVideo` is accepted as fallback.
+ */
+export async function verifyStudentIdentity({
+  idDocument = null,
+  idDocumentBack = null,
+  faceImage = null,
+  faceVideo = null,
+} = {}) {
+  const formData = new FormData();
+  if (idDocument) formData.append("id_document", idDocument);
+  if (idDocumentBack) formData.append("id_document_back", idDocumentBack);
+  if (faceImage) formData.append("face_image", faceImage);
+  if (faceVideo) formData.append("face_video", faceVideo);
+  return backendClient.post("/student-onboarding/me/verify-identity/", formData);
 }
 
 export async function updateStudentGuardian(id, payload) {
@@ -147,6 +184,7 @@ export async function deleteStudentGuardian(id) {
  */
 export async function uploadStudentDocument({
   file,
+  fileBack = null,
   credentialType,
   title,
   institution,
@@ -154,9 +192,11 @@ export async function uploadStudentDocument({
 }) {
   // `credentialType` is `CredentialUploadForm`'s name for it; this app's
   // field is `document_type`, and the mapping lives here rather than in the
-  // component — the API says what the model says.
+  // component — the API says what the model says. `fileBack` is the back of
+  // a government ID / passport (required for adult applicants).
   const formData = new FormData();
   formData.append("document", file);
+  if (fileBack) formData.append("document_back", fileBack);
   formData.append("document_type", credentialType);
   formData.append("title", title);
   if (institution) formData.append("institution", institution);
@@ -166,7 +206,7 @@ export async function uploadStudentDocument({
 
 export async function updateStudentDocument(
   id,
-  { file, credentialType, title, institution, yearAwarded },
+  { file, fileBack = null, credentialType, title, institution, yearAwarded },
 ) {
   const formData = new FormData();
   formData.append("document_type", credentialType);
@@ -175,6 +215,7 @@ export async function updateStudentDocument(
   formData.append("year_awarded", yearAwarded || "");
   // File is optional on edit — keep the existing upload when nothing new is chosen.
   if (file) formData.append("document", file);
+  if (fileBack) formData.append("document_back", fileBack);
   return backendClient.patch(`/student-onboarding/me/documents/${id}/`, formData);
 }
 

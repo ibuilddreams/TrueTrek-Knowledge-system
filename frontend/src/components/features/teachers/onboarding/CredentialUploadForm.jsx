@@ -79,6 +79,8 @@ export default function CredentialUploadForm({
   institutionOtherPlaceholder = "Type who issued it",
   yearLabel = "Year awarded",
   yearOptions = DEFAULT_YEAR_OPTIONS,
+  // Student government ID: front *and* back, same evidence shape as a parent.
+  requireBackSide = false,
 }) {
   const emptyForm = {
     credential_type: typeOptions[0].value,
@@ -109,17 +111,22 @@ export default function CredentialUploadForm({
 
   const [form, setForm] = useState(() => formFromInitial(initial));
   const [file, setFile] = useState(null);
+  const [fileBack, setFileBack] = useState(null);
   const [errors, setErrors] = useState({});
   const fileInputRef = useRef(null);
+  const backInputRef = useRef(null);
   const isEditing = Boolean(initial?.id);
+  const hasExistingBack = Boolean(initial?.has_document_back || initial?.document_back_url);
 
   // Switching which row is being edited (or leaving edit) reloads the fields
   // from that row; otherwise the previous edit would stick in the boxes.
   useEffect(() => {
     setForm(formFromInitial(initial));
     setFile(null);
+    setFileBack(null);
     setErrors({});
     if (fileInputRef.current) fileInputRef.current.value = "";
+    if (backInputRef.current) backInputRef.current.value = "";
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the edited row changes
   }, [initial?.id]);
 
@@ -146,31 +153,33 @@ export default function CredentialUploadForm({
     setErrors((previous) => ({ ...previous, institution: undefined }));
   };
 
-  const handleFileChange = (event) => {
+  const pickSizedFile = (setter, errorKey) => (event) => {
     const selected = event.target.files?.[0] || null;
-    setErrors((previous) => ({ ...previous, file: undefined }));
+    setErrors((previous) => ({ ...previous, [errorKey]: undefined }));
 
     if (!selected) {
-      setFile(null);
+      setter(null);
       return;
     }
     if (selected.size > MAX_DOCUMENT_SIZE_MB * 1024 * 1024) {
       setErrors((previous) => ({
         ...previous,
-        file: `That file is larger than ${MAX_DOCUMENT_SIZE_MB}MB.`,
+        [errorKey]: `That file is larger than ${MAX_DOCUMENT_SIZE_MB}MB.`,
       }));
-      setFile(null);
+      setter(null);
       event.target.value = "";
       return;
     }
-    setFile(selected);
+    setter(selected);
   };
 
   const reset = () => {
     setForm(emptyForm);
     setFile(null);
+    setFileBack(null);
     setErrors({});
     if (fileInputRef.current) fileInputRef.current.value = "";
+    if (backInputRef.current) backInputRef.current.value = "";
   };
 
   const handleSubmit = async (event) => {
@@ -187,7 +196,17 @@ export default function CredentialUploadForm({
     const nextErrors = {};
     if (!form.title.trim()) nextErrors.title = "Give this document a name.";
     // New rows need a file; edits keep the existing upload unless replaced.
-    if (!isEditing && !file) nextErrors.file = "Choose a file to upload.";
+    if (!isEditing && !file) {
+      nextErrors.file = requireBackSide
+        ? "Choose a photo of the front of your ID."
+        : "Choose a file to upload.";
+    }
+    if (requireBackSide && !isEditing && !fileBack) {
+      nextErrors.fileBack = "Choose a photo of the back of the same ID.";
+    }
+    if (requireBackSide && isEditing && !hasExistingBack && !fileBack) {
+      nextErrors.fileBack = "Choose a photo of the back of the same ID.";
+    }
     // The field itself is optional, but "Somewhere else" with nothing typed
     // under it would save a blank — which is not what was meant by picking it.
     if (pickedOtherInstitution && !institution) {
@@ -200,6 +219,7 @@ export default function CredentialUploadForm({
 
     const uploaded = await onUpload({
       file,
+      fileBack: requireBackSide ? fileBack : null,
       credentialType: form.credential_type,
       title: form.title.trim(),
       institution,
@@ -337,7 +357,8 @@ export default function CredentialUploadForm({
 
       <div>
         <span className={LABEL_CLASS}>
-          File {!isEditing && <span className="text-cn-p-warn">*</span>}
+          {requireBackSide ? "Front of your ID or passport" : "File"}{" "}
+          {!isEditing && <span className="text-cn-p-warn">*</span>}
         </span>
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <button
@@ -365,7 +386,7 @@ export default function CredentialUploadForm({
             id="credential-file"
             type="file"
             accept={ACCEPTED_DOCUMENT_TYPES}
-            onChange={handleFileChange}
+            onChange={pickSizedFile(setFile, "file")}
             disabled={disabled || isUploading}
             className="hidden"
           />
@@ -374,8 +395,9 @@ export default function CredentialUploadForm({
           <p className={ERROR_CLASS}>{errors.file}</p>
         ) : (
           <p className={HINT_CLASS}>
-            PDF, Word or an image, up to {MAX_DOCUMENT_SIZE_MB}MB. A scan or a clear
-            photo is fine.
+            {requireBackSide
+              ? `Clear phone photo of the front — name and photograph readable. Up to ${MAX_DOCUMENT_SIZE_MB}MB.`
+              : `PDF, Word or an image, up to ${MAX_DOCUMENT_SIZE_MB}MB. A scan or a clear photo is fine.`}
             {isEditing
               ? " Leave the file alone to keep what is already attached."
               : isResume
@@ -384,6 +406,59 @@ export default function CredentialUploadForm({
           </p>
         )}
       </div>
+
+      {requireBackSide && (
+        <div>
+          <span className={LABEL_CLASS}>
+            Back of your ID or passport{" "}
+            {(!isEditing || !hasExistingBack) && (
+              <span className="text-cn-p-warn">*</span>
+            )}
+          </span>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <button
+              type="button"
+              onClick={() => backInputRef.current?.click()}
+              disabled={disabled || isUploading}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-cn-p-line bg-cn-p-page hover:bg-cn-p-card text-sm text-cn-p-ink transition disabled:opacity-60"
+            >
+              <Paperclip className="w-4 h-4" />
+              {fileBack
+                ? "Choose a different file"
+                : isEditing && hasExistingBack
+                  ? "Replace back"
+                  : "Choose a file"}
+            </button>
+            <p className="text-xs text-cn-p-ink-2 truncate min-w-0">
+              {fileBack
+                ? fileBack.name
+                : isEditing && hasExistingBack
+                  ? initial.document_back_name || "Keeping the current back"
+                  : "No file chosen"}
+            </p>
+            <input
+              ref={backInputRef}
+              id="credential-file-back"
+              type="file"
+              accept={ACCEPTED_DOCUMENT_TYPES}
+              onChange={pickSizedFile(setFileBack, "fileBack")}
+              disabled={disabled || isUploading}
+              className="hidden"
+            />
+          </div>
+          {errors.fileBack ? (
+            <p className={ERROR_CLASS}>{errors.fileBack}</p>
+          ) : (
+            <p className={HINT_CLASS}>
+              Clear phone photo of the back of the same card. Up to{" "}
+              {MAX_DOCUMENT_SIZE_MB}MB.
+              {isEditing && hasExistingBack
+                ? " Leave alone to keep what is already attached."
+                : ""}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-col items-end gap-1.5">
         <div className="flex flex-wrap items-center justify-end gap-2">

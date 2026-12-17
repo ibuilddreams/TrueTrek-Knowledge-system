@@ -7,6 +7,7 @@ import {
   deleteStudentDocument,
   updateStudentDocument,
   uploadStudentDocument,
+  verifyStudentIdSides,
 } from "@/services/studentOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -20,34 +21,20 @@ import CredentialUploadForm from "@/components/features/teachers/onboarding/Cred
 import StudentDocumentRow from "./StudentDocumentRow";
 
 /**
- * Step 5 — **one document, and only from an applicant over eighteen**: their
- * government ID or driver's license.
+ * Step 5 — **ID front and back, and only from an applicant over eighteen**.
  *
- * This used to ask every applicant for proof of enrollment or a transcript,
- * and that answered the wrong question twice over (Dec 2026). What a reviewer
- * is deciding here is whether this is a real person who is who they say they
- * are — not whether they are enrolled somewhere, which the applicant has
- * already told us on step two and which a school record from another country
- * proves to nobody reading it. And a minor has no government ID at all, which
- * is why their half of the evidence sits on the adult behind them instead
+ * Phone photos of both sides of a government ID, driver's license or passport
+ * — the same shape a parent uploads on the guardian step. The next step's
+ * face video is what a reviewer checks against this card. A minor has no
+ * government ID, so their half sits on the adult behind them instead
  * (`StudentGuardianForm`) and this step asks them for nothing.
  *
  * The step is still *shown* to a minor rather than skipped, and says so in
  * words. A step that silently vanished would read as one the applicant had
  * somehow failed to reach, and the rail counts seven either way.
  *
- * `CredentialUploadForm` is the teacher application's own component, reused
- * rather than reimplemented: an ID and a degree certificate are the same
- * uploading problem, and what a reviewer may open is decided in one place
- * (`lib/fileTypes.js` and `teacher_onboarding/validators.py`). What differs is
- * the list of kinds and the words on two of its fields, so those are props.
- *
- * Unlike most steps, this one writes as it goes rather than on Continue: a
- * file upload is its own request, so there is nothing for the wizard's save to
- * batch.
- *
- * **Edit** reuses the same upload form prefilled, so a mistake is corrected
- * without deleting the row and creating it again from scratch.
+ * `CredentialUploadForm` is reused with `requireBackSide` so the front/back
+ * UI matches the parent form's upload pattern without a second component.
  */
 export default function StudentDocumentsStep({
   documents = [],
@@ -73,14 +60,33 @@ export default function StudentDocumentsStep({
     try {
       if (editing) {
         await updateMutation.mutateAsync({ id: editing.id, payload });
-        await invalidate();
-        toastSuccess("Document updated.");
         setEditing(null);
-        return true;
+      } else {
+        await uploadMutation.mutateAsync(payload);
       }
-      await uploadMutation.mutateAsync(payload);
       await invalidate();
-      toastSuccess("Document added.");
+
+      // Adults: Gemini must confirm front+back are the same card before the
+      // next step unlocks the camera. Stored files are reused server-side.
+      if (!isMinor) {
+        try {
+          await verifyStudentIdSides();
+          await invalidate();
+          toastSuccess(
+            "ID front and back match. You can open the camera on the next step.",
+          );
+        } catch (error) {
+          toastError(
+            getApiErrorMessage(
+              error,
+              "Front and back must be the same ID card. Upload both sides of one card.",
+            ),
+          );
+          return false;
+        }
+      } else {
+        toastSuccess(editing ? "Document updated." : "Document added.");
+      }
       return true;
     } catch (error) {
       toastError(
@@ -129,11 +135,13 @@ export default function StudentDocumentsStep({
         <p className="text-sm leading-relaxed font-light text-cn-p-ink-2">
           Upload{" "}
           <strong className="font-semibold text-cn-p-ink">
-            a photo of your government ID or driver&apos;s license
+            the front and back of your government ID, driver&apos;s license or
+            passport
           </strong>
-          . That is the only document we ask for — no school records, no
-          transcripts, nothing else. A clear photo taken on a phone is fine,
-          as long as your name and the photograph are readable.
+          . Clear photos taken on a phone are fine. Both sides must be the same
+          card before the next step unlocks the camera, and your face must match
+          the photo on the front — no school records, no transcripts, nothing
+          else.
         </p>
       )}
 
@@ -155,7 +163,7 @@ export default function StudentDocumentsStep({
             tone="portal"
             icon={FileText}
             label="No ID yet."
-            description="Add a photo of your government ID or driver's license below."
+            description="Add front and back photos of your government ID, driver's license or passport below."
             compact
           />
         )
@@ -188,19 +196,11 @@ export default function StudentDocumentsStep({
           typeOptions={DOCUMENT_TYPE_OPTIONS}
           titlePlaceholder="e.g. Driver's license"
           institutionLabel="Issued by"
-          // Picked from a list rather than typed. This is the only one of the
-          // three applications where that is possible — see
-          // `ID_ISSUER_GROUPS` — and it is also the one with the youngest
-          // applicants, who are least likely to know that "GA", "Georgia" and
-          // "State of Georgia" are supposed to be the same answer.
           institutionOptions={ID_ISSUER_GROUPS}
           institutionOtherLabel="Somewhere else"
           institutionOtherPlaceholder="e.g. Ontario, Canada"
-          // "Year issued" rather than "Expires", because the year list behind
-          // it stops at this year + 1 on both the form and the server
-          // (`validate_year_awarded`) — an expiry four years out would not be
-          // on it, which is not an error anybody could act on.
           yearLabel="Year issued"
+          requireBackSide={!isMinor}
         />
       )}
     </div>

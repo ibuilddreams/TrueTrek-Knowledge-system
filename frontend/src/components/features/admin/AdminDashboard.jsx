@@ -150,8 +150,8 @@ const TAB_COMPONENTS = {
   redemptions: RedemptionsTab,
   "student-points": StudentPointsTab,
   documentation: DocumentationTab,
-  // Neither is in the admin sidebar (the design doesn't list them there
-  // either) — both are reached from the account menu at the foot of the rail.
+  // Messages is listed under Support in the admin rail (student DMs). Profile
+  // stays account-menu only — not in the sidebar.
   messages: MessagesScreen,
   profile: ProfileForm,
 };

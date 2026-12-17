@@ -14,7 +14,7 @@ import MessageComposer from "./MessageComposer";
 export default function MessageThread({ conversation, onBack }) {
   const queryClient = useQueryClient();
   const conversationId = conversation.id;
-  const bottomRef = useRef(null);
+  const messagesPaneRef = useRef(null);
   const [editingMessage, setEditingMessage] = useState(null);
 
   const messagesQuery = useQuery({
@@ -47,9 +47,13 @@ export default function MessageThread({ conversation, onBack }) {
   // The API returns newest-first pages; the thread displays oldest -> newest.
   const messages = useMemo(() => [...(messagesQuery.data || [])].reverse(), [messagesQuery.data]);
 
+  // Scroll only the thread pane — scrollIntoView on the page was dragging the
+  // whole portal and still left the composer below the fold on a tall card.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages.length]);
+    const pane = messagesPaneRef.current;
+    if (!pane) return;
+    pane.scrollTop = pane.scrollHeight;
+  }, [messages.length, conversationId]);
 
   // Switching conversations should always drop any in-progress edit rather
   // than leaving the composer pointed at a message from the previous thread.
@@ -101,7 +105,10 @@ export default function MessageThread({ conversation, onBack }) {
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3">
+      <div
+        ref={messagesPaneRef}
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4"
+      >
         {messagesQuery.isLoading ? (
           <Loader fullScreen={false} tone="portal" label="Loading messages..." />
         ) : messages.length === 0 ? (
@@ -111,18 +118,15 @@ export default function MessageThread({ conversation, onBack }) {
             text="Send the first message below."
           />
         ) : (
-          <>
-            {messages.map((message) => (
-              <MessageBubble
-                key={message.id}
-                conversationId={conversationId}
-                message={message}
-                isBeingEdited={editingMessage?.id === message.id}
-                onStartEdit={setEditingMessage}
-              />
-            ))}
-            <div ref={bottomRef} />
-          </>
+          messages.map((message) => (
+            <MessageBubble
+              key={message.id}
+              conversationId={conversationId}
+              message={message}
+              isBeingEdited={editingMessage?.id === message.id}
+              onStartEdit={setEditingMessage}
+            />
+          ))
         )}
       </div>
 

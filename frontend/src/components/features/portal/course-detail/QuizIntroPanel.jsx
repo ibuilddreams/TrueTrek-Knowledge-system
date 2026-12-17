@@ -28,13 +28,19 @@ export default function QuizIntroPanel({
   const isUnavailable = !quiz.is_available;
   const hasInProgress = quiz.latest_attempt?.status === "IN_PROGRESS";
   const status = getPortalQuizStatus(quiz);
-  // Attempts are unlimited — every attempt after the first regenerates a
-  // fresh AI question set (quizzes/ai_generation.py), so there's nothing to
-  // exhaust here. Only enrollment/availability can block starting.
+  const retakeGate = quiz.retake_gate;
+  // 3 attempts per cycle (2 Retakes). After the third without a pass,
+  // Retake waits on redoing module lessons/videos
+  // (progress.services.get_quiz_retake_gate). Resume is never blocked.
 
   let disabledReason = null;
   if (!canInteract) disabledReason = "Your enrollment for this course isn't active.";
   else if (isUnavailable) disabledReason = "This quiz isn't currently available.";
+  else if (!hasInProgress && retakeGate && retakeGate.can_retake === false) {
+    disabledReason =
+      retakeGate.reason ||
+      "Redo this module's learning lessons and video, then mark them complete before you retake.";
+  }
 
   const best = quiz.latest_attempt?.percentage;
   const questionCount = getQuizQuestionCount(quiz);
@@ -72,7 +78,10 @@ export default function QuizIntroPanel({
           label="Time limit"
           value={quiz.time_limit_minutes ? `${quiz.time_limit_minutes} min` : "No limit"}
         />
-        <PortalKvItem label="Attempts" value={quiz.attempts_used || 0} />
+        <PortalKvItem
+          label="Attempts"
+          value={`${quiz.retake_gate?.attempts_in_cycle ?? quiz.attempts_used ?? 0} / ${quiz.retake_gate?.max_attempts ?? 3}`}
+        />
         <PortalKvItem
           label="Best score"
           value={best != null ? `${Math.round(Number(best))}%` : "—"}
@@ -138,7 +147,7 @@ export default function QuizIntroPanel({
           {hasInProgress
             ? "Resume attempt"
             : quiz.attempts_used
-              ? "Start new attempt"
+              ? "Retake"
               : "Start attempt"}
         </PortalButton>
       </div>

@@ -1,5 +1,7 @@
 """The student application's endpoints: who may call them, and when."""
 
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -412,10 +414,23 @@ class GuardianTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_an_adults_own_evidence_travels_with_the_entry(self):
+    @patch("student_onboarding.serializers.verify_id_and_face")
+    def test_an_adults_own_evidence_travels_with_the_entry(self, verify):
         """For a minor applicant this row *is* the identity evidence — the
-        adult's tick, their own photo ID and their note — so it has to arrive
-        in one request rather than needing a second one nothing calls."""
+        adult's tick, front and back of their ID, their face video and their
+        note — so it has to arrive in one request rather than needing a
+        second one nothing calls. Gemini must pass same-card + face match."""
+        from student_onboarding.identity_verify import IdentityVerifyResult
+
+        verify.return_value = IdentityVerifyResult(
+            same_card=True,
+            face_match=True,
+            passed=True,
+            reason="",
+            front_sha256="f" * 64,
+            back_sha256="b" * 64,
+            face_sha256="c" * 64,
+        )
         response = self.client.post(
             "/api/student-onboarding/me/guardians/",
             {
@@ -424,7 +439,9 @@ class GuardianTests(ApiTestCase):
                 "email": "dana.rivers@example.com",
                 "identity_confirmed": "true",
                 "verification_comment": "I am her mother.",
-                "id_document": a_document("dana-license.pdf"),
+                "id_document": a_document("dana-license-front.pdf"),
+                "id_document_back": a_document("dana-license-back.pdf"),
+                "face_video": a_video("dana-face.mp4"),
             },
             format="multipart",
         )
@@ -433,8 +450,13 @@ class GuardianTests(ApiTestCase):
         entry = response.data["data"]
         self.assertTrue(entry["identity_confirmed"])
         self.assertTrue(entry["has_id_document"])
+        self.assertTrue(entry["has_id_document_back"])
+        self.assertTrue(entry["has_face_video"])
+        self.assertTrue(entry["identity_match_passed"])
         self.assertTrue(entry["is_verified_adult"])
-        self.assertEqual(entry["id_document_name"], "dana-license.pdf")
+        self.assertEqual(entry["id_document_name"], "dana-license-front.pdf")
+        self.assertEqual(entry["id_document_back_name"], "dana-license-back.pdf")
+        self.assertEqual(entry["face_video_name"], "dana-face.mp4")
         self.assertEqual(entry["verification_comment"], "I am her mother.")
         # Stamped with the moment, because what it is for is being produced
         # later.
@@ -486,13 +508,31 @@ class DocumentTests(ApiTestCase):
             {
                 "document_type": "GOVERNMENT_ID",
                 "title": "Driver's license",
-                "document": a_document(),
+                "document": a_document("license-front.pdf"),
+                "document_back": a_document("license-back.pdf"),
             },
             format="multipart",
         )
 
         self.assertEqual(response.status_code, 201)
         self.assertEqual(self.onboarding.documents.count(), 1)
+        entry = response.data["data"]
+        self.assertTrue(entry["has_document_back"])
+        self.assertTrue(entry["is_complete_id"])
+
+    def test_a_government_id_without_the_back_is_refused(self):
+        response = self.client.post(
+            "/api/student-onboarding/me/documents/",
+            {
+                "document_type": "GOVERNMENT_ID",
+                "title": "Driver's license",
+                "document": a_document("license-front.pdf"),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("document_back", response.data.get("data", {}))
 
     def test_an_unreadable_file_type_is_refused(self):
         response = self.client.post(

@@ -64,17 +64,18 @@ export const ONBOARDING_STEPS = [
   {
     key: "GUARDIAN",
     label: "Parent or guardian",
-    description: "A grown-up we can reach, and their ID if you're under 18",
+    description:
+      "A grown-up we can reach, and their ID and face if you're under 18",
   },
   {
     key: "DOCUMENTS",
     label: "Your ID",
-    description: "Only if you're 18 or over",
+    description: "Front and back — only if you're 18 or over",
   },
   {
     key: "VERIFICATION",
     label: "Identity & commitment",
-    description: "A short video, and how we treat each other here",
+    description: "Face video checked against your ID, and how we treat each other",
   },
   { key: "REVIEW", label: "Review", description: "Check it over, then send it" },
 ];

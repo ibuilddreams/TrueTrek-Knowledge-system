@@ -298,6 +298,16 @@ const ADMIN_NAV = [
   {
     heading: "Support",
     items: [
+      // Same DM inbox students and teachers use — students message admins
+      // from their Messages tab; without this rail entry the admin had no
+      // place to see those threads (only a hidden account-menu link).
+      {
+        slug: "messages",
+        label: "Messages",
+        icon: Mail,
+        title: "Messages",
+        badge: "messages",
+      },
       { slug: "teacher-requests", label: "Teacher requests", icon: Inbox, title: "Teacher requests" },
       {
         slug: "student-concerns",
@@ -389,7 +399,8 @@ export function portalSlugs(role, user) {
 export const HIDDEN_PORTAL_SLUGS = {
   // `profile` is here for every role: the design's sidebars don't list the
   // account settings either — all three reach it from the account menu at the
-  // foot of the rail, which is also where Messages lives for an admin.
+  // foot of the rail. Admin Messages is listed in ADMIN_NAV (Support) so
+  // student DMs are reachable from the rail, not only that menu.
   [AUTH_ROLES.STUDENT]: ["streak", "drill", "quests", "warroom", "profile"],
   // `advisor-application` is here as well as in the nav above, and the pair
   // is deliberate: the nav entry controls whether it is *listed*, this
@@ -399,7 +410,7 @@ export const HIDDEN_PORTAL_SLUGS = {
   // reload — would be bounced to the dashboard in the moment before the
   // answer arrived.
   [AUTH_ROLES.FACULTY]: ["profile", "advisor-application"],
-  [AUTH_ROLES.ADMIN]: ["messages", "profile"],
+  [AUTH_ROLES.ADMIN]: ["profile"],
 };
 
 /**

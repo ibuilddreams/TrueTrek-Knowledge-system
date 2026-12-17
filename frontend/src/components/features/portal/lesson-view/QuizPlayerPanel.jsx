@@ -39,6 +39,18 @@ export default function QuizPlayerPanel({ quiz, canInteract }) {
     setAttempt(null);
   }
 
+  function handleRetake() {
+    startAttemptMutation.mutate(quiz.id, {
+      onSuccess: (response) => {
+        setAttempt(response?.data || null);
+        setPhase("in_progress");
+        if (response?.data?.resumed) {
+          toastInfo("Resuming your in-progress attempt.");
+        }
+      },
+    });
+  }
+
   if (phase === "in_progress" && attempt) {
     return (
       <QuizAttemptRunner
@@ -50,7 +62,14 @@ export default function QuizPlayerPanel({ quiz, canInteract }) {
   }
 
   if (phase === "result" && attempt) {
-    return <QuizResultPanel attemptId={attempt.attempt_id} onClose={handleResultClose} />;
+    return (
+      <QuizResultPanel
+        attemptId={attempt.attempt_id}
+        onClose={handleResultClose}
+        onRetake={canInteract ? handleRetake : undefined}
+        isRetaking={startAttemptMutation.isPending}
+      />
+    );
   }
 
   return (

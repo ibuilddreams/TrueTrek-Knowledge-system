@@ -180,10 +180,10 @@ export default function StudentGuardianStep({
             <strong className="font-semibold text-cn-p-ink">
               Do this part with your parent or guardian sitting with you.
             </strong>{" "}
-            They tick a confirmation themselves, attach a photo of their own ID
-            or driver&apos;s license, and write a line to the review team. That
-            is how we check who is behind an application from somebody your age
-            — and it means{" "}
+            They tick a confirmation themselves, attach the front and back of
+            their own ID or driver&apos;s license, record a short face video,
+            and write a line to the review team. A reviewer checks that the
+            face and the ID agree — and it means{" "}
             <strong className="font-semibold text-cn-p-ink">
               you don&apos;t have to send any documents of your own
             </strong>

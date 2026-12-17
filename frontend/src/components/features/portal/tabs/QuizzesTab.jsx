@@ -38,11 +38,9 @@ import QuizAttemptScreen from "../course-detail/QuizAttemptScreen";
 // outcome. Dropping it to match a mock would have deleted a real feature, so it
 // lives as a fourth tab over the same table rather than a second screen.
 //
-// The design's subtitle says "Pass mark is 70%, with three attempts each". Both
-// halves are false here — the pass mark is per quiz (`passing_score`) and
-// attempts are unlimited (see the retake rule below) — so the wording is this
-// app's rather than the mock's. A screen that states a rule students are graded
-// against has to state the real one.
+// Pass mark is per quiz (`passing_score`). After a fail, Retake requires
+// redoing that module's lessons/video; after two fails the same gate blocks
+// another attempt until the content is completed again.
 
 // Ten a page, matching every other paginated table in the portal. The design's
 // mock shows no pager because its seed data is a handful of rows; a real roster
@@ -53,16 +51,18 @@ function isAbandoned(attempt) {
   return attempt.status === "EXPIRED" || attempt.status === "ABANDONED";
 }
 
-// Attempts are unlimited: a quiz is open again as soon as there is no
-// in-progress attempt sitting on it to resume instead.
 function bucketOf(quiz, passedQuizIds) {
   if (quiz.is_locked) return "locked";
+  if (quiz.retake_gate?.can_retake === false) return "locked";
   if (passedQuizIds.has(quiz.id)) return "passed";
   return "open";
 }
 
 function quizStatus(quiz, passedQuizIds) {
   if (quiz.is_locked) return { label: "Locked", tone: "neutral" };
+  if (quiz.retake_gate?.can_retake === false) {
+    return { label: "Redo lessons first", tone: "warn" };
+  }
   if (quiz.latest_attempt?.status === "IN_PROGRESS") {
     return { label: "In progress", tone: "warn" };
   }
@@ -317,7 +317,7 @@ export default function QuizzesTab() {
         <>
       <PortalPageHead
         title="Quizzes"
-        subtitle="Module knowledge checks. Each quiz carries its own pass mark, and you can retake one as many times as you need."
+        subtitle="Module knowledge checks. Each quiz has its own pass mark. You get 3 attempts (2 Retakes); after that, redo the module lessons and video before trying again."
       >
         {courses.length > 1 && (
           <label className="flex items-center gap-2 text-sm text-cn-p-ink-2">

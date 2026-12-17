@@ -1,11 +1,16 @@
 "use client";
 
-import { AlertCircle, Sparkles } from "lucide-react";
+import { AlertCircle, RotateCcw, Sparkles } from "lucide-react";
 import Loader from "@/components/ui/Loader";
 import { useQuizAttemptResult } from "@/hooks/student/useQuizAttempt";
 import { PortalButton, PortalRing } from "../shell/PortalUI";
 
-export default function QuizResultPanel({ attemptId, onClose }) {
+export default function QuizResultPanel({
+  attemptId,
+  onClose,
+  onRetake,
+  isRetaking = false,
+}) {
   const { data: result, isLoading, isError } = useQuizAttemptResult(attemptId);
   // `attempt_status` is the backend's own authoritative signal
   // (_recompute_quiz_result sets SUBMITTED while any answer is still
@@ -13,6 +18,9 @@ export default function QuizResultPanel({ attemptId, onClose }) {
   // answers — has a final mark) rather than guessing from question types,
   // which can't tell a still-pending answer apart from one AI already graded.
   const hasPendingGrading = result?.attempt_status === "SUBMITTED";
+  const gate = result?.retake_gate;
+  const canRetake = Boolean(onRetake) && (gate?.can_retake !== false);
+  const needsLessonReview = Boolean(gate?.requires_lesson_review);
 
   if (isLoading) {
     return (
@@ -69,9 +77,33 @@ export default function QuizResultPanel({ attemptId, onClose }) {
         </p>
       )}
 
-      <PortalButton variant="sec" onClick={onClose}>
-        Close
-      </PortalButton>
+      {!result.is_passed && needsLessonReview && (
+        <p className="max-w-[42ch] rounded-xl bg-cn-p-warn-bg px-3.5 py-2.5 text-[13px] text-cn-p-warn">
+          {gate?.reason ||
+            "Redo this module's learning lessons and video, mark them complete, then tap Retake."}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        {onRetake && (
+          <PortalButton
+            onClick={onRetake}
+            disabled={!canRetake || isRetaking}
+            title={
+              canRetake
+                ? undefined
+                : gate?.reason ||
+                  "Complete the learning lessons again before you retake this quiz."
+            }
+          >
+            <RotateCcw className={`h-4 w-4 ${isRetaking ? "animate-spin" : ""}`} />
+            {isRetaking ? "Starting…" : "Retake"}
+          </PortalButton>
+        )}
+        <PortalButton variant="sec" onClick={onClose}>
+          Close
+        </PortalButton>
+      </div>
     </div>
   );
 }
