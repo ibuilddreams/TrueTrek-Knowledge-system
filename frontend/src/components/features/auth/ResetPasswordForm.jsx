@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, KeyRound } from "lucide-react";
 import { resetPassword } from "@/services/authService";
-import { useGuestOnlyRoute } from "@/hooks/useGuestOnlyRoute";
+import { useAuth } from "@/hooks/useAuth";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { ROUTES } from "@/constants/routes";
 import AuthGateCard from "@/components/ui/AuthGateCard";
@@ -33,7 +33,10 @@ function validateForm(form) {
 export default function ResetPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { shouldBlock, isAuthenticated } = useGuestOnlyRoute();
+  // Do not use guest-only redirect here: profile can email a reset link while
+  // the user is signed in, and that same mail must open New/Confirm Password
+  // rather than bouncing them back to the portal.
+  const { status } = useAuth();
   const uid = searchParams.get("uid");
   const token = searchParams.get("token");
 
@@ -42,12 +45,8 @@ export default function ResetPasswordForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSuccess, setIsSuccess] = useState(false);
 
-  if (shouldBlock) {
-    return (
-      <Loader
-        label={isAuthenticated ? "Redirecting to Portal..." : "Checking Session..."}
-      />
-    );
+  if (status === "idle" || status === "loading") {
+    return <Loader label="Checking Session..." />;
   }
 
   const handleFieldChange = (field) => (event) => {

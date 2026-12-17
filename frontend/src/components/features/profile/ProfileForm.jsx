@@ -9,12 +9,13 @@ import {
   MailWarning,
   Upload,
 } from "lucide-react";
-import Link from "next/link";
 import { getProfile, updateProfile } from "@/services/profileService";
-import { resendVerificationEmail } from "@/services/authService";
+import {
+  forgotPassword,
+  resendVerificationEmail,
+} from "@/services/authService";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { getInitials } from "@/lib/initials";
-import { ROUTES } from "@/constants/routes";
 import { useAuth } from "@/hooks/useAuth";
 import { useLogoutFlow } from "@/hooks/useLogoutFlow";
 import Loader from "@/components/ui/Loader";
@@ -43,8 +44,9 @@ import AvatarCropModal from "./AvatarCropModal";
  * "Notifications" card has no preferences endpoint at all — three checkboxes
  * that save nowhere are worse than no checkboxes. Its "Password" card is kept,
  * because the mechanism this app really has for a signed-in user is the
- * emailed reset link, so the card says so and sends them to it rather than
- * offering a current/new pair nothing would accept.
+ * emailed reset link — the same `/auth/forgot-password/` path as guest Forgot
+ * Password — so the card sends that mail in place and toasts, rather than
+ * routing to a guest-only page that would bounce them back to the portal.
  *
  * One card the design does not have is added: signing out. The account menu
  * at the foot of the rail is the only other way out of a portal, and it is a
@@ -103,6 +105,8 @@ export default function ProfileForm() {
   // again.
   const [isEmailVerified, setIsEmailVerified] = useState(true);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [isSendingResetLink, setIsSendingResetLink] = useState(false);
+  const [resetLinkMessage, setResetLinkMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cropSource, setCropSource] = useState(null);
@@ -196,6 +200,32 @@ export default function ProfileForm() {
       toastError(error?.message || "Unable to send a new link. Please try again.");
     } finally {
       setIsResendingVerification(false);
+    }
+  };
+
+  const handleEmailResetLink = async () => {
+    const email = form.email.trim();
+    if (!email) {
+      toastError("Add an email address to your profile before requesting a reset link.");
+      return;
+    }
+    setIsSendingResetLink(true);
+    setResetLinkMessage("");
+    try {
+      // Same endpoint as the guest Forgot Password form — mail carries the
+      // uid/token link into Reset Password (new + confirm).
+      const message = await forgotPassword({ email });
+      const nextMessage =
+        message ||
+        `A password reset link has been sent to ${email}. Open it to choose a new password.`;
+      setResetLinkMessage(nextMessage);
+      toastSuccess(nextMessage);
+    } catch (error) {
+      toastError(
+        error?.message || "Unable to send the reset link. Please try again.",
+      );
+    } finally {
+      setIsSendingResetLink(false);
     }
   };
 
@@ -473,14 +503,22 @@ export default function ProfileForm() {
               , so nobody using your computer can change it without opening your
               inbox.
             </p>
+            {resetLinkMessage && (
+              <p className="text-sm font-light text-cn-p-ink-2">{resetLinkMessage}</p>
+            )}
             <div className="flex justify-end">
-              <Link
-                href={ROUTES.FORGOT_PASSWORD}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-p-sm border border-cn-p-line-2 bg-cn-p-card px-[18px] text-sm font-semibold whitespace-nowrap text-cn-p-ink no-underline transition-colors duration-150 hover:border-cn-p-ink"
+              <PortalButton
+                variant="sec"
+                onClick={handleEmailResetLink}
+                disabled={isSendingResetLink || !form.email.trim()}
               >
-                <KeyRound aria-hidden="true" className="h-4 w-4" />
-                Email me a reset link
-              </Link>
+                {isSendingResetLink ? (
+                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                ) : (
+                  <KeyRound aria-hidden="true" className="h-4 w-4" />
+                )}
+                {isSendingResetLink ? "Sending..." : "Email me a reset link"}
+              </PortalButton>
             </div>
           </PortalCard>
 
