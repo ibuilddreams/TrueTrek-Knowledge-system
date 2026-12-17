@@ -13,14 +13,13 @@ from .models import CourseProgress, LearningActivity, LessonProgress, ModuleProg
 # Task 18 (Phase 5) — a module-linked quiz failed this many times (with no
 # later pass) locks every module ordered after it. Matches the requirement
 # literally ("if a student fails a quiz twice"). The blocking quiz itself
-# stays reachable, but after this many fails a *new* attempt is blocked
-# until the student redoes that module's lessons (see quiz retake gate
-# below) — no more unlimited blind retries.
+# stays reachable so the student can rewatch its previous video and retry.
 MODULE_LOCK_FAILURE_THRESHOLD = 2
 
 # One sitting + two Retakes = three attempts per cycle. After the third
-# attempt without a pass, lessons reset and Retake stays closed until the
-# student redoes the learning video / marks those lessons complete again.
+# attempt without a pass, the previous lesson video is cleared and Retake
+# stays closed until that video is marked complete again. (Later modules
+# still lock earlier, at MODULE_LOCK_FAILURE_THRESHOLD = 2 fails.)
 MAX_QUIZ_ATTEMPTS_PER_CYCLE = 3
 MAX_QUIZ_RETAKES_PER_CYCLE = MAX_QUIZ_ATTEMPTS_PER_CYCLE - 1
 
@@ -216,15 +215,44 @@ def is_module_locked(student, module):
     return get_module_lock_info(student, module) is not None
 
 
-def _lessons_for_quiz_review(quiz):
-    """Lessons the student must redo before retrying `quiz` after fails."""
+def _lessons_queryset_for_quiz(quiz):
     if quiz.module_id:
-        return list(Lesson.objects.filter(module_id=quiz.module_id).order_by("order", "id"))
-    return list(
-        Lesson.objects.filter(module__course_id=quiz.course_id).order_by(
-            "module__order", "order", "id"
-        )
+        return Lesson.objects.filter(module_id=quiz.module_id)
+    return Lesson.objects.filter(module__course_id=quiz.course_id)
+
+
+def _previous_review_lesson(quiz):
+    """The single lesson video the student must rewatch after a full cycle.
+
+    Prefer the latest VIDEO ordered before this quiz in the same module
+    (or course for a course-level quiz). If nothing is ordered before the
+    quiz — common when the quiz sits at the end and shares coarse order —
+    fall back to the module's / course's last VIDEO, then any last lesson.
+    """
+    qs = _lessons_queryset_for_quiz(quiz)
+    prior = qs.filter(order__lt=quiz.order).order_by("-order", "-id")
+    video = prior.filter(content_type=Lesson.ContentType.VIDEO).first()
+    if video is not None:
+        return video
+    any_prior = prior.first()
+    if any_prior is not None:
+        return any_prior
+
+    fallback = qs.order_by("-order", "-id")
+    return (
+        fallback.filter(content_type=Lesson.ContentType.VIDEO).first()
+        or fallback.first()
     )
+
+
+def _lessons_for_quiz_review(quiz):
+    """Lesson(s) the student must redo before retrying `quiz` after fails.
+
+    Product rule: rewatch the previous video above the quiz — not every
+    lesson in the module.
+    """
+    lesson = _previous_review_lesson(quiz)
+    return [lesson] if lesson is not None else []
 
 
 def count_quiz_failures_without_pass(student, quiz):
@@ -290,11 +318,12 @@ def count_attempts_in_current_cycle(student, quiz):
 
 
 def reset_lessons_for_quiz_retry(student, quiz):
-    """Clear lesson completion for this quiz's module/course so the student
-    must re-open the learning video(s) before the next attempt.
+    """Clear completion on the previous review video so the student must
+    re-open and mark it complete before the next attempt.
 
-    Called after a failed submit. Recomputes module/course progress so the
-    curriculum ticks match what they still need to redo.
+    Called after a failed submit once the cycle is exhausted. Recomputes
+    module/course progress so the curriculum ticks match what they still
+    need to redo.
     """
     lessons = _lessons_for_quiz_review(quiz)
     if not lessons:
@@ -325,12 +354,15 @@ def reset_lessons_for_quiz_retry(student, quiz):
 def get_quiz_retake_gate(student, quiz):
     """Whether the student may start another attempt, and why not if blocked.
 
-    Rules (client Dec 2026):
+    Rules:
     - 3 attempts per cycle (1 first sitting + 2 Retakes).
-    - After the 3rd attempt without a pass: lessons clear and Retake stays
-      closed until the learning video / lessons are completed again.
+    - After the 3rd attempt without a pass: the previous lesson video clears
+      and Retake stays closed until that video is marked complete again.
+    - Later modules lock earlier at MODULE_LOCK_FAILURE_THRESHOLD (2 fails)
+      until a pass — separate from this retake cycle.
     - A pass clears the gate. In-progress resumes are never blocked here.
     """
+    review_lessons = _lessons_for_quiz_review(quiz)
     failed_count = count_quiz_failures_without_pass(student, quiz)
     passed = quiz_has_ever_passed(student, quiz)
     attempts_in_cycle = count_attempts_in_current_cycle(student, quiz)
@@ -351,12 +383,14 @@ def get_quiz_retake_gate(student, quiz):
         else max(0, MAX_QUIZ_RETAKES_PER_CYCLE - max(0, attempts_in_cycle - 1))
     )
 
+    review_title = review_lessons[0].title if review_lessons else "the previous lesson video"
     reason = ""
     if blocked:
         reason = (
             f"You've used all {MAX_QUIZ_ATTEMPTS_PER_CYCLE} attempts "
-            f"({MAX_QUIZ_RETAKES_PER_CYCLE} retakes). Redo the learning lessons "
-            "and video for this module, mark them complete, then try again."
+            f"({MAX_QUIZ_RETAKES_PER_CYCLE} retakes). "
+            f'Rewatch "{review_title}", mark it complete, then try again. '
+            "Later lessons stay locked until you pass."
         )
 
     return {
@@ -369,6 +403,8 @@ def get_quiz_retake_gate(student, quiz):
         "retakes_remaining": retakes_remaining,
         "requires_lesson_review": blocked,
         "lessons_complete": lessons_complete,
+        "review_lesson_ids": [lesson.id for lesson in review_lessons],
+        "review_lesson_titles": [lesson.title for lesson in review_lessons],
         "can_retake": can_retake,
         "blocked_after_fails": blocked,
         "reason": reason,

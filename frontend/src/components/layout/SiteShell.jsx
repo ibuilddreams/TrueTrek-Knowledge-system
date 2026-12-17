@@ -50,6 +50,10 @@ export default function SiteShell({ children }) {
     ROUTES.PARTNERSHIPS,
     ROUTES.LOGIN,
     ROUTES.SIGNUP,
+    // Signup consent links open these; without cobalt they painted porcelain
+    // under a cobalt navbar and looked wrong next to FAQ / signup.
+    ROUTES.TERMS,
+    ROUTES.PRIVACY,
     // The onboarding wizard is the screen /signup hands a new student to, and
     // it carries the same cobalt rail — were it left off this list the navbar
     // above it would stay porcelain over a white page.

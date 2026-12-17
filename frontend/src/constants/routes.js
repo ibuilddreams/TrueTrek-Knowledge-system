@@ -39,6 +39,10 @@ export const ROUTES = {
   PORTAL: "/portal",
   TEACHERS: "/teachers",
   FAQ: "/faq",
+  // Footer "TERMS OF COMPLIANCE" / "PRIVACY COVENANTS" — also linked from the
+  // signup consent checkbox (G-006).
+  TERMS: "/terms",
+  PRIVACY: "/privacy",
 };
 
 export const ROUTE_KEYS = {
