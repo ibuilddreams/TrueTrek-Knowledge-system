@@ -49,10 +49,22 @@ const ERROR_CLASS = "text-xs text-cn-p-bad mt-1";
 const HEADLINE_MAX = 120;
 const BIO_MAX = 4000;
 
+/** Match server + HTML maxLength: one char per line break, not `\r\n`. */
+function normalizeBio(value) {
+  return String(value || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n");
+}
+
+function clampBio(value) {
+  const normalized = normalizeBio(value);
+  return normalized.length > BIO_MAX ? normalized.slice(0, BIO_MAX) : normalized;
+}
+
 function toForm(profile) {
   return {
     headline: profile.headline || "",
-    bio: profile.bio || "",
+    bio: clampBio(profile.bio || ""),
     website: profile.website || "",
     linkedin_url: profile.linkedin_url || "",
     x_url: profile.x_url || "",
@@ -166,7 +178,9 @@ export default function InstructorProfileTab() {
   });
 
   const updateField = (field) => (event) => {
-    setForm((previous) => ({ ...previous, [field]: event.target.value }));
+    const raw = event.target.value;
+    const nextValue = field === "bio" ? clampBio(raw) : raw;
+    setForm((previous) => ({ ...previous, [field]: nextValue }));
     setFieldErrors((previous) => ({ ...previous, [field]: null }));
   };
 
@@ -196,7 +210,9 @@ export default function InstructorProfileTab() {
     // Multipart so the photo can travel with the text fields.
     const payload = new FormData();
     payload.append("headline", form.headline.trim());
-    payload.append("bio", form.bio.trim());
+    // Clamp again at submit so a 4000-char UI value cannot grow past the
+    // limit via `\r\n` on the wire (same rule as the server serializer).
+    payload.append("bio", clampBio(form.bio.trim()));
     payload.append("website", website);
     payload.append("linkedin_url", linkedin_url);
     payload.append("x_url", x_url);
@@ -352,7 +368,7 @@ export default function InstructorProfileTab() {
             className={`${FIELD_CLASS} resize-y`}
           />
           <p className="mt-1 text-right text-[11px] text-cn-p-ink-2">
-            {form.bio.length}/{BIO_MAX}
+            {form.bio.length}/{BIO_MAX} characters
           </p>
           {fieldErrors.bio && <p className={ERROR_CLASS}>{fieldErrors.bio}</p>}
         </div>

@@ -72,6 +72,8 @@ export default function PhoneNumberField({
   hint = null,
   required = false,
   placeholder = "404-555-0137",
+  /** When false, `+1` is only in the placeholder — not a separate prefix box. */
+  showPrefix = true,
   fieldClassName = FIELD_CLASS,
   prefixClassName = "border-cn-p-line text-cn-p-ink-2",
   labelClassName = LABEL_CLASS,
@@ -113,27 +115,35 @@ export default function PhoneNumberField({
     onChange(toStoredPhoneNumber(raw));
   };
 
+  const resolvedPlaceholder = showPrefix
+    ? placeholder
+    : placeholder.startsWith(US_DIALING_CODE)
+      ? placeholder
+      : `${US_DIALING_CODE} ${placeholder}`;
+
   return (
     <div>
       <label htmlFor={id} className={labelClassName}>
         {label} {required && <span className="text-cn-p-warn">*</span>}
       </label>
       <div className="relative">
-        <span
-          // Decoration: the accessible name comes from the label and the hint
-          // below, and a screen reader reading "+1" between them would be
-          // reading a character, not a fact.
-          aria-hidden="true"
-          // Dimmed with the input rather than left bright beside a greyed-out
-          // field — every skin's field class carries `disabled:opacity-60`,
-          // and a prefix that ignored it would read as the one live part of a
-          // dead field.
-          className={`pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center border-r text-sm font-medium transition-opacity ${prefixClassName} ${
-            disabled ? "opacity-60" : ""
-          }`}
-        >
-          {US_DIALING_CODE}
-        </span>
+        {showPrefix && (
+          <span
+            // Decoration: the accessible name comes from the label and the hint
+            // below, and a screen reader reading "+1" between them would be
+            // reading a character, not a fact.
+            aria-hidden="true"
+            // Dimmed with the input rather than left bright beside a greyed-out
+            // field — every skin's field class carries `disabled:opacity-60`,
+            // and a prefix that ignored it would read as the one live part of a
+            // dead field.
+            className={`pointer-events-none absolute inset-y-0 left-0 flex w-11 items-center justify-center border-r text-sm font-medium transition-opacity ${prefixClassName} ${
+              disabled ? "opacity-60" : ""
+            }`}
+          >
+            {US_DIALING_CODE}
+          </span>
+        )}
         <input
           ref={inputRef}
           id={id}
@@ -146,9 +156,9 @@ export default function PhoneNumberField({
           value={formatNationalNumber(value)}
           onChange={handleChange}
           disabled={disabled}
-          placeholder={placeholder}
+          placeholder={resolvedPlaceholder}
           aria-invalid={error ? "true" : undefined}
-          className={`${fieldClassName} pl-14`}
+          className={`${fieldClassName}${showPrefix ? " pl-14" : ""}`}
         />
       </div>
       {error ? (

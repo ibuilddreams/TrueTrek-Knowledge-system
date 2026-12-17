@@ -16,6 +16,7 @@ import {
   LayoutDashboard,
   Layers3,
   LineChart,
+  List,
   Lock,
   MessageCircleQuestion,
   MessageSquareQuote,
@@ -82,6 +83,7 @@ import TestimonialsTab from "@/components/features/admin/tabs/TestimonialsTab";
 import ProductsTab from "@/components/features/admin/tabs/ProductsTab";
 import ProductOrdersTab from "@/components/features/admin/tabs/ProductOrdersTab";
 import DocumentationTab from "@/components/features/admin/tabs/DocumentationTab";
+import InstructionalManualsTab from "@/components/features/admin/tabs/InstructionalManualsTab";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
 import ProfileForm from "@/components/features/profile/ProfileForm";
 
@@ -115,6 +117,7 @@ const TABS = [
   { id: "rewards", label: "Rewards", icon: Gift },
   { id: "redemptions", label: "Redemptions", icon: ClipboardList },
   { id: "student-points", label: "Student points", icon: Coins },
+  { id: "manuals", label: "Instructional manuals", icon: List },
   { id: "documentation", label: "Documentation", icon: BookMarked },
 ];
 
@@ -149,6 +152,7 @@ const TAB_COMPONENTS = {
   rewards: RewardsTab,
   redemptions: RedemptionsTab,
   "student-points": StudentPointsTab,
+  manuals: InstructionalManualsTab,
   documentation: DocumentationTab,
   // Messages is listed under Support in the admin rail (student DMs). Profile
   // stays account-menu only — not in the sidebar.

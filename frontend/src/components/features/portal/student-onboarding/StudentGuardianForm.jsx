@@ -266,20 +266,26 @@ export default function StudentGuardianForm({
           faceVideo: faceStill ? null : faceFile,
         });
         const result = response?.data;
-        if (!result?.passed) {
+        if (!result?.passed || !result?.face_match) {
+          // Do not keep a failed scan — they must record again until the live
+          // face matches the portrait on the ID front.
+          setFaceFile(null);
+          setFaceStill(null);
           setErrors({
             face_video:
               result?.reason ||
               response?.message ||
-              "That face does not match the photo on the ID. Scan again facing the camera.",
+              "That face does not match the photo on the front of the ID. Open the camera and scan again.",
           });
           return;
         }
       } catch (error) {
+        setFaceFile(null);
+        setFaceStill(null);
         setErrors({
           face_video: getApiErrorMessage(
             error,
-            "That face does not match the photo on the ID. Scan again facing the camera.",
+            "That face does not match the photo on the front of the ID. Open the camera and scan again.",
           ),
         });
         return;

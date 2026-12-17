@@ -506,6 +506,14 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       } else if (!hasVerificationVideo) {
         nextErrors.verification_video =
           "Open the camera and complete your face scan before you continue.";
+      } else if (
+        !isMinor &&
+        !pendingVideo &&
+        !application.identity_match_passed
+      ) {
+        // A saved clip that never passed Gemini must not unlock Continue.
+        nextErrors.verification_video =
+          "Your face scan must match the photo on the front of your ID. Open the camera and scan again.";
       }
       if (!form.identity_declaration_accepted) {
         nextErrors.identity_declaration_accepted =
@@ -609,33 +617,44 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       await saveMutation.mutateAsync(buildPayload(nextStepKey));
       await queryClient.invalidateQueries({ queryKey });
 
-      // Adults: after the face scan is saved, Gemini must confirm same-card
-      // ID + face match before leaving this step.
+      // Adults: Gemini must confirm face matches the ID portrait before
+      // leaving this step — every time, never skip on a stale pass alone.
       if (activeStep.key === "VERIFICATION" && !isMinor) {
-        const needsCheck =
-          Boolean(pendingVideo) ||
-          removeVideo ||
-          !application.identity_match_passed;
-        if (needsCheck) {
-          try {
-            // Video is already on the application after the save above; prefer
-            // the camera still when we have one, otherwise the server reuses
-            // the stored verification video.
-            await verifyStudentIdentity({
-              faceImage: pendingFaceStill || null,
-            });
-            await queryClient.invalidateQueries({ queryKey });
-          } catch (error) {
-            setErrors((previous) => ({
-              ...previous,
-              verification_video: getApiErrorMessage(
-                error,
-                "Identity check failed. Use both sides of the same ID and a matching face scan.",
-              ),
-            }));
-            scrollToCard();
+        const failIdentity = (message) => {
+          setPendingVideo(null);
+          setPendingFaceStill(null);
+          setRemoveVideo(true);
+          setErrors((previous) => ({
+            ...previous,
+            verification_video: message,
+          }));
+          scrollToCard();
+        };
+        try {
+          // Prefer the camera still (proves a live frame existed). Fall back
+          // to the just-saved verification video on the application.
+          const response = await verifyStudentIdentity({
+            faceImage: pendingFaceStill || null,
+            faceVideo: pendingFaceStill ? null : pendingVideo,
+          });
+          const result = response?.data;
+          if (!result?.passed || !result?.face_match) {
+            failIdentity(
+              result?.reason ||
+                response?.message ||
+                "That face does not match the photo on the front of your ID. Open the camera and scan again.",
+            );
             return;
           }
+          await queryClient.invalidateQueries({ queryKey });
+        } catch (error) {
+          failIdentity(
+            getApiErrorMessage(
+              error,
+              "That face does not match the photo on the front of your ID. Open the camera and scan again.",
+            ),
+          );
+          return;
         }
       }
 

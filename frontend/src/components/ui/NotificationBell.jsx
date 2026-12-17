@@ -29,6 +29,36 @@ import { useNotificationsCount } from "@/hooks/useNotifications";
  */
 const POPOVER_WIDTH = 360;
 
+/**
+ * Unread cobalt dot glued to the last word of the title.
+ *
+ * A plain trailing `inline-block` wraps alone onto the next line when the
+ * title fills the row — leaving a lonely dot with no text behind it. Keep
+ * the final word + dot in one `whitespace-nowrap` unit so if the dot does
+ * not fit on the upper line, that last word drops with it.
+ */
+function NotificationTitle({ title, unread }) {
+  const text = (title || "").trim() || "Notification";
+  if (!unread) return text;
+
+  const match = text.match(/^(.*?)(\s+)(\S+)$/);
+  const head = match ? match[1] : "";
+  const lastWord = match ? `${match[2]}${match[3]}` : text;
+
+  return (
+    <>
+      {head}
+      <span className="whitespace-nowrap">
+        {lastWord}
+        <span
+          aria-label="Unread"
+          className="ml-2 inline-block h-[7px] w-[7px] rounded-full bg-cn-p-accent align-middle"
+        />
+      </span>
+    </>
+  );
+}
+
 export default function NotificationBell({ role }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -135,15 +165,10 @@ export default function NotificationBell({ role }) {
                 <PortalIcon icon={Bell} />
                 <span className="grid min-w-0 gap-0.5">
                   <span className="text-[15px] font-semibold text-cn-p-ink">
-                    {notification.title}
-                    {/* The design marks an unread row with a cobalt dot after
-                        its title rather than a tinted row. */}
-                    {!notification.is_read && (
-                      <span
-                        aria-label="Unread"
-                        className="ml-2 inline-block h-[7px] w-[7px] rounded-full bg-cn-p-accent align-middle"
-                      />
-                    )}
+                    <NotificationTitle
+                      title={notification.title}
+                      unread={!notification.is_read}
+                    />
                   </span>
                   {notification.message && (
                     <span className="text-[13px] text-cn-p-ink-2">

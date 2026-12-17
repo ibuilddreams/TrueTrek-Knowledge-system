@@ -9,16 +9,22 @@ import {
   MailWarning,
   Upload,
 } from "lucide-react";
-import Link from "next/link";
 import { getProfile, updateProfile } from "@/services/profileService";
-import { resendVerificationEmail } from "@/services/authService";
+import {
+  forgotPassword,
+  resendVerificationEmail,
+} from "@/services/authService";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { getInitials } from "@/lib/initials";
-import { ROUTES } from "@/constants/routes";
+import {
+  isPartialUsPhoneNumber,
+  toStoredPhoneNumber,
+} from "@/lib/phone";
 import { useAuth } from "@/hooks/useAuth";
 import { useLogoutFlow } from "@/hooks/useLogoutFlow";
 import Loader from "@/components/ui/Loader";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import PhoneNumberField from "@/components/ui/PhoneNumberField";
 import PortalCard from "@/components/features/portal/shell/PortalCard";
 import {
   PortalButton,
@@ -33,6 +39,13 @@ import {
 } from "@/components/features/teachers/onboarding/fieldStyles";
 import AvatarCropModal from "./AvatarCropModal";
 
+/** Same floor as student onboarding — the calendar must not open before this. */
+const MIN_DOB = "1900-01-01";
+
+function todayIsoDate() {
+  return new Date().toISOString().slice(0, 10);
+}
+
 /**
  * The design's `profilePage(role)` — the account card on the left, the forms
  * on the right (`.g12`), rendered inside the portal shell for all three roles.
@@ -43,8 +56,9 @@ import AvatarCropModal from "./AvatarCropModal";
  * "Notifications" card has no preferences endpoint at all — three checkboxes
  * that save nowhere are worse than no checkboxes. Its "Password" card is kept,
  * because the mechanism this app really has for a signed-in user is the
- * emailed reset link, so the card says so and sends them to it rather than
- * offering a current/new pair nothing would accept.
+ * emailed reset link — the same `/auth/forgot-password/` path as guest Forgot
+ * Password — so the card sends that mail in place and toasts, rather than
+ * routing to a guest-only page that would bounce them back to the portal.
  *
  * One card the design does not have is added: signing out. The account menu
  * at the foot of the rail is the only other way out of a portal, and it is a
@@ -65,7 +79,9 @@ function mapProfileToForm(profile) {
   return {
     fullName: profile?.full_name || "",
     email: profile?.email || "",
-    phone: profile?.profile?.phone_number || "",
+    // Normalize legacy free-text phones into the +1 national shape the field
+    // stores, so "00000000000" becomes a typed US number rather than raw digits.
+    phone: toStoredPhoneNumber(profile?.profile?.phone_number || ""),
     dob: profile?.profile?.date_of_birth || "",
   };
 }
@@ -79,6 +95,18 @@ function validateForm(form) {
     errors.email = "Email address is required.";
   } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
     errors.email = "Enter a valid email address.";
+  }
+  // Blank is fine; half-typed is not — same rule as onboarding / checkout.
+  if (isPartialUsPhoneNumber(form.phone)) {
+    errors.phone =
+      "That number isn't finished — a US number is ten digits after the +1.";
+  }
+  if (form.dob) {
+    if (form.dob < MIN_DOB) {
+      errors.dob = "Date of birth cannot be before 1900.";
+    } else if (form.dob > todayIsoDate()) {
+      errors.dob = "That date is in the future.";
+    }
   }
   return errors;
 }
@@ -103,6 +131,8 @@ export default function ProfileForm() {
   // again.
   const [isEmailVerified, setIsEmailVerified] = useState(true);
   const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [isSendingResetLink, setIsSendingResetLink] = useState(false);
+  const [resetLinkMessage, setResetLinkMessage] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [cropSource, setCropSource] = useState(null);
@@ -196,6 +226,32 @@ export default function ProfileForm() {
       toastError(error?.message || "Unable to send a new link. Please try again.");
     } finally {
       setIsResendingVerification(false);
+    }
+  };
+
+  const handleEmailResetLink = async () => {
+    const email = form.email.trim();
+    if (!email) {
+      toastError("Add an email address to your profile before requesting a reset link.");
+      return;
+    }
+    setIsSendingResetLink(true);
+    setResetLinkMessage("");
+    try {
+      // Same endpoint as the guest Forgot Password form — mail carries the
+      // uid/token link into Reset Password (new + confirm).
+      const message = await forgotPassword({ email });
+      const nextMessage =
+        message ||
+        `A password reset link has been sent to ${email}. Open it to choose a new password.`;
+      setResetLinkMessage(nextMessage);
+      toastSuccess(nextMessage);
+    } catch (error) {
+      toastError(
+        error?.message || "Unable to send the reset link. Please try again.",
+      );
+    } finally {
+      setIsSendingResetLink(false);
     }
   };
 
@@ -344,20 +400,23 @@ export default function ProfileForm() {
                   {errors.email && <p className={ERROR_CLASS}>{errors.email}</p>}
                 </div>
 
-                <div>
-                  <label htmlFor="input-profile-phone" className={LABEL_CLASS}>
-                    Phone number
-                  </label>
-                  <input
-                    id="input-profile-phone"
-                    type="tel"
-                    autoComplete="tel"
-                    placeholder="+1 555 000 0000"
-                    value={form.phone}
-                    onChange={handleFieldChange("phone")}
-                    className={FIELD_CLASS}
-                  />
-                </div>
+                <PhoneNumberField
+                  id="input-profile-phone"
+                  label="Phone number"
+                  value={form.phone}
+                  onChange={(phone) => {
+                    setForm((prev) => ({ ...prev, phone }));
+                    setErrors((prev) => ({ ...prev, phone: undefined }));
+                  }}
+                  error={errors.phone}
+                  showPrefix={false}
+                  placeholder="+1 404-555-0137"
+                  hint="US number — ten digits after +1."
+                  fieldClassName={FIELD_CLASS}
+                  labelClassName={LABEL_CLASS}
+                  errorClassName={ERROR_CLASS}
+                  hintClassName={HINT_CLASS}
+                />
 
                 <div>
                   <label htmlFor="input-profile-dob" className={LABEL_CLASS}>
@@ -366,10 +425,13 @@ export default function ProfileForm() {
                   <input
                     id="input-profile-dob"
                     type="date"
+                    min={MIN_DOB}
+                    max={todayIsoDate()}
                     value={form.dob}
                     onChange={handleFieldChange("dob")}
                     className={FIELD_CLASS}
                   />
+                  {errors.dob && <p className={ERROR_CLASS}>{errors.dob}</p>}
                 </div>
               </div>
 
@@ -473,14 +535,22 @@ export default function ProfileForm() {
               , so nobody using your computer can change it without opening your
               inbox.
             </p>
+            {resetLinkMessage && (
+              <p className="text-sm font-light text-cn-p-ink-2">{resetLinkMessage}</p>
+            )}
             <div className="flex justify-end">
-              <Link
-                href={ROUTES.FORGOT_PASSWORD}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-cn-p-sm border border-cn-p-line-2 bg-cn-p-card px-[18px] text-sm font-semibold whitespace-nowrap text-cn-p-ink no-underline transition-colors duration-150 hover:border-cn-p-ink"
+              <PortalButton
+                variant="sec"
+                onClick={handleEmailResetLink}
+                disabled={isSendingResetLink || !form.email.trim()}
               >
-                <KeyRound aria-hidden="true" className="h-4 w-4" />
-                Email me a reset link
-              </Link>
+                {isSendingResetLink ? (
+                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                ) : (
+                  <KeyRound aria-hidden="true" className="h-4 w-4" />
+                )}
+                {isSendingResetLink ? "Sending..." : "Email me a reset link"}
+              </PortalButton>
             </div>
           </PortalCard>
 

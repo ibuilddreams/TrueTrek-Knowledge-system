@@ -270,6 +270,35 @@ class MyInstructorProfileTests(InstructorTestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["data"]["skills"], ["A", "B"])
 
+    def test_bio_at_limit_with_crlf_line_breaks_is_accepted(self):
+        """UI maxLength counts each break as 1; multipart may send \\r\\n."""
+        from instructors.serializers import MAX_BIO_LENGTH
+
+        self.client.force_authenticate(self.teacher)
+        # CRLF in the middle (not ends — CharField strips edges). 100 breaks
+        # add 100 extra raw chars that disappear after normalize.
+        head = "a" * 2000
+        breaks = "\r\n" * 100
+        tail = "b" * (MAX_BIO_LENGTH - 2000 - 100)
+        raw = head + breaks + tail
+        self.assertEqual(len(raw), MAX_BIO_LENGTH + 100)
+
+        response = self.client.patch(self.url, {"bio": raw}, format="multipart")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["data"]["bio"]), MAX_BIO_LENGTH)
+
+    def test_bio_exactly_max_length_is_accepted(self):
+        from instructors.serializers import MAX_BIO_LENGTH
+
+        self.client.force_authenticate(self.teacher)
+        bio = "b" * MAX_BIO_LENGTH
+
+        response = self.client.patch(self.url, {"bio": bio}, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["data"]["bio"], bio)
+
     def test_rejects_bad_urls_and_too_many_skills(self):
         self.client.force_authenticate(self.teacher)
 

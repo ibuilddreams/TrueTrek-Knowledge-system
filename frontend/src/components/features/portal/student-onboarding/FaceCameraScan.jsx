@@ -56,6 +56,63 @@ function extensionForMime(mime) {
   return "webm";
 }
 
+/** True when the live <video> is painting a non-black picture (camera on). */
+function frameHasVisibleContent(video) {
+  if (!video?.videoWidth || !video?.videoHeight) return false;
+  try {
+    const canvas = document.createElement("canvas");
+    const w = Math.min(80, video.videoWidth);
+    const h = Math.min(80, video.videoHeight);
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(video, 0, 0, w, h);
+    const { data } = ctx.getImageData(0, 0, w, h);
+    let brightnessSum = 0;
+    let litSamples = 0;
+    const step = 16; // RGBA × 4 → every 4th pixel
+    for (let i = 0; i < data.length; i += step) {
+      const brightness = (data[i] + data[i + 1] + data[i + 2]) / 3;
+      brightnessSum += brightness;
+      if (brightness > 20) litSamples += 1;
+    }
+    const samples = Math.ceil(data.length / step) || 1;
+    const avg = brightnessSum / samples;
+    // Near-black frames mean the stream never painted (the old "black box").
+    return avg > 14 && litSamples / samples > 0.06;
+  } catch {
+    return false;
+  }
+}
+
+function waitForLiveFrames(video, { timeoutMs = 4000 } = {}) {
+  return new Promise((resolve) => {
+    if (!video) {
+      resolve(false);
+      return;
+    }
+    const started = Date.now();
+    const tick = () => {
+      if (frameHasVisibleContent(video)) {
+        resolve(true);
+        return;
+      }
+      if (Date.now() - started >= timeoutMs) {
+        resolve(false);
+        return;
+      }
+      requestAnimationFrame(tick);
+    };
+    const onReady = () => {
+      video.play().catch(() => {});
+      tick();
+    };
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) onReady();
+    else video.addEventListener("loadeddata", onReady, { once: true });
+  });
+}
+
 function cameraErrorMessage(err) {
   const name = err?.name || "";
   if (name === "NotAllowedError" || name === "PermissionDeniedError") {
@@ -198,9 +255,23 @@ export default function FaceCameraScan({
     try {
       const stream = await openCameraStream();
       streamRef.current = stream;
-      if (liveRef.current) {
-        liveRef.current.srcObject = stream;
-        await liveRef.current.play().catch(() => {});
+      // Keep <video> always mounted (see below) so srcObject attaches now —
+      // not after a phase flip that left a black box with no picture.
+      const video = liveRef.current;
+      if (!video) {
+        throw new Error("Camera preview could not start. Refresh and try again.");
+      }
+      video.srcObject = stream;
+      await video.play().catch(() => {});
+      const hasPicture = await waitForLiveFrames(video);
+      if (!hasPicture) {
+        stopStream();
+        setLocalError(
+          "Camera opened but no live picture appeared. Uncover the lens, close other apps using the camera, then try again.",
+        );
+        setShowFileFallback(true);
+        setPhase("idle");
+        return;
       }
       setPhase("ready");
     } catch (err) {
@@ -264,19 +335,40 @@ export default function FaceCameraScan({
     }
   };
 
-  const finishRecording = async (blob) => {
-    const still = await grabStill();
+  const rejectScan = (message) => {
     stopStream();
-    if (!blob || blob.size === 0) {
-      setLocalError("That scan was empty — try again facing the camera.");
-      setPhase("idle");
+    onStillCapture?.(null);
+    onChange?.(null);
+    setLocalError(message);
+    setPhase("idle");
+  };
+
+  const finishRecording = async (blob) => {
+    // Capture the still WHILE the live stream is still attached. Reject
+    // blank / black frames so a dark preview can never count as a face scan.
+    const video = liveRef.current;
+    if (!frameHasVisibleContent(video)) {
+      rejectScan(
+        "No face was visible in the camera. Centre your face in the live preview, then scan again.",
+      );
+      return;
+    }
+    const still = await grabStill();
+    if (!still) {
+      rejectScan(
+        "Could not capture your face from the camera. Keep your face in the live preview and scan again.",
+      );
+      return;
+    }
+    stopStream();
+    if (!blob || blob.size < 8_000) {
+      rejectScan("That scan was empty — try again facing the camera.");
       return;
     }
     if (blob.size > MAX_VIDEO_SIZE_MB * 1024 * 1024) {
-      setLocalError(
+      rejectScan(
         `That scan is larger than ${MAX_VIDEO_SIZE_MB}MB. Try a shorter clip.`,
       );
-      setPhase("idle");
       return;
     }
     const mime = blob.type || "video/webm";
@@ -285,16 +377,24 @@ export default function FaceCameraScan({
       `face-scan-${Date.now()}.${extensionForMime(mime)}`,
       { type: mime },
     );
-    onStillCapture?.(still || null);
+    onStillCapture?.(still);
     onChange?.(file);
+    setLocalError("");
     setPhase("recorded");
   };
 
   const startRecording = () => {
     setLocalError("");
     const stream = streamRef.current;
+    const video = liveRef.current;
     if (!stream) {
       setLocalError("Open the camera first.");
+      return;
+    }
+    if (!frameHasVisibleContent(video)) {
+      setLocalError(
+        "Wait until you can see your face in the live preview, then start the scan.",
+      );
       return;
     }
     const mime = pickRecorderMime();
@@ -373,22 +473,34 @@ export default function FaceCameraScan({
         {required && <span className="text-cn-p-warn"> *</span>}
       </span>
 
-      {(phase === "ready" || phase === "recording") && (
-        <div className="overflow-hidden rounded-xl border border-cn-p-line bg-cn-p-ink">
-          <video
-            ref={liveRef}
-            autoPlay
-            playsInline
-            muted
-            className="max-h-72 w-full scale-x-[-1] object-cover"
-          />
-          {phase === "recording" && (
-            <p className="bg-cn-p-ink px-3 py-2 text-center text-[11px] font-semibold tracking-wide text-white">
-              Scanning… {secondsLeft}s
-            </p>
-          )}
-        </div>
-      )}
+      {/* Always mount the live <video> so getUserMedia can bind immediately.
+          Hide it off-layout when idle/recorded — remounting was the black-box bug. */}
+      <div
+        className={
+          phase === "ready" || phase === "recording"
+            ? "relative min-h-[16rem] overflow-hidden rounded-xl border border-cn-p-line bg-cn-p-ink"
+            : "pointer-events-none absolute h-px w-px overflow-hidden opacity-0"
+        }
+        aria-hidden={phase !== "ready" && phase !== "recording"}
+      >
+        <video
+          ref={liveRef}
+          autoPlay
+          playsInline
+          muted
+          className="aspect-video max-h-72 w-full scale-x-[-1] object-cover"
+        />
+        {phase === "recording" && (
+          <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1.5 text-center text-[11px] font-semibold tracking-wide text-white shadow-sm">
+            Recording live video… {secondsLeft}s
+          </p>
+        )}
+        {phase === "ready" && (
+          <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1.5 text-center text-[11px] font-medium tracking-wide text-white">
+            Camera on — press Start when your face is centred
+          </p>
+        )}
+      </div>
 
       {phase === "recorded" && previewUrl && (
         <div className="space-y-2">
