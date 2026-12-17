@@ -337,3 +337,8 @@ class TeacherSerializerTests(TestCase):
         serializer = TeacherSerializer(instance=self.user)
 
         self.assertEqual(serializer.data["full_name"], self.user.name)
+
+    def test_avatar_is_null_without_profile_photo(self):
+        serializer = TeacherSerializer(instance=self.user)
+
+        self.assertIsNone(serializer.data["avatar"])

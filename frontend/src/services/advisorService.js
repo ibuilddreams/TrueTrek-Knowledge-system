@@ -199,3 +199,20 @@ export async function getAdminAdvisorConversationMessages(advisorId, conversatio
     `/advisor/admin/advisors/${advisorId}/conversations/${conversationId}/messages/`,
   );
 }
+
+/**
+ * Reply in an advisor–student thread as admin.
+ * `asRole` is `"admin"` or `"advisor"` — what the student should read the
+ * line as. The server always stores the advisor as sender so both seats keep
+ * their left/right layout.
+ */
+export async function sendAdminAdvisorConversationMessage(
+  advisorId,
+  conversationId,
+  { body, asRole },
+) {
+  return backendClient.post(
+    `/advisor/admin/advisors/${advisorId}/conversations/${conversationId}/messages/`,
+    { body, as_role: asRole },
+  );
+}

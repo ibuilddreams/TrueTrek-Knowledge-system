@@ -50,7 +50,7 @@ export default function Navbar() {
   }, []);
 
   const linkClass = (key) =>
-    `block rounded-cn-sm px-3 py-2 text-cn-sm transition-colors duration-150 ${
+    `block rounded-cn-sm px-3 py-2 text-cn-sm transition-[color,background-color,transform] duration-150 ease-cn-out hover:-translate-y-px ${
       activeSection === key
         ? "font-semibold text-cn-accent"
         : "font-medium text-cn-ink-2 hover:bg-cn-paper-2 hover:text-cn-ink"
@@ -143,7 +143,7 @@ export default function Navbar() {
             id="mobile-menu-trigger"
             type="button"
             onClick={() => dispatch(toggleMobileMenu())}
-            className="grid h-11 w-11 place-items-center rounded-cn-sm text-cn-ink transition-colors duration-150 hover:bg-cn-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent lg:hidden"
+            className="grid h-11 w-11 place-items-center rounded-cn-sm text-cn-ink transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent lg:hidden"
             title="Toggle mobile navigation menu"
             aria-label="Toggle mobile navigation menu"
             aria-expanded={mobileMenuOpen}

@@ -702,7 +702,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
             <Link
               id="hero-pillnote"
               href={ROUTES.PARTNERSHIPS}
-              className="cn-enter mb-6 inline-flex h-[34px] items-center gap-2 rounded-full border border-cn-rule bg-white pr-3 pl-1 text-cn-sm font-medium text-cn-ink-2 no-underline shadow-cn-1 transition-colors duration-150 hover:border-cn-accent-soft"
+              className="cn-enter mb-6 inline-flex h-[34px] items-center gap-2 rounded-full border border-cn-rule bg-white pr-3 pl-1 text-cn-sm font-medium text-cn-ink-2 no-underline shadow-cn-1 transition-[border-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:border-cn-accent-soft"
             >
               <b className="inline-grid h-[26px] place-items-center rounded-full bg-cn-accent px-2 text-cn-xs font-bold text-white">
                 New
@@ -769,7 +769,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
               {heroStats.map((stat) => (
                 <div
                   key={stat.label}
-                  className="flex min-w-0 items-center gap-3 border-t border-cn-rule p-4 first:border-t-0 sm:border-t-0 sm:border-l sm:first:border-l-0"
+                  className="flex min-w-0 items-center gap-3 border-t border-cn-rule p-4 transition-transform duration-150 ease-cn-out first:border-t-0 hover:-translate-y-px sm:border-t-0 sm:border-l sm:first:border-l-0"
                 >
                   <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-cn-paper-3 text-cn-accent">
                     {stat.icon}
@@ -794,7 +794,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
               {HERO_CERTS.map((cert) => (
                 <li
                   key={cert}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-cn-rule bg-white py-[5px] pr-3 pl-2.5 text-cn-xs font-semibold text-cn-ink-2"
+                  className="inline-flex items-center gap-1.5 rounded-full border border-cn-rule bg-white py-[5px] pr-3 pl-2.5 text-cn-xs font-semibold text-cn-ink-2 transition-transform duration-150 ease-cn-out hover:-translate-y-px"
                 >
                   <ShieldCheck className="w-[15px] h-[15px] text-cn-ok" />
                   {cert}
@@ -836,7 +836,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
               />
             </div>
 
-            <div className="cn-float absolute top-[2%] right-[-3%] flex items-center gap-3 rounded-cn border border-cn-rule bg-white px-4 py-3 text-cn-sm whitespace-nowrap shadow-cn-2">
+            <div className="cn-float absolute top-[2%] right-[-3%] flex items-center gap-3 rounded-cn border border-cn-rule bg-white px-4 py-3 text-cn-sm whitespace-nowrap shadow-cn-2 transition-transform duration-150 ease-cn-out hover:-translate-y-px">
               <span className="grid h-9 w-9 flex-none place-items-center rounded-[10px] bg-cn-ok-bg text-cn-ok">
                 <Check className="w-[18px] h-[18px]" strokeWidth={2.4} />
               </span>
@@ -1036,7 +1036,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 key={principle.numeral}
                 data-cn-reveal
                 style={{ "--cn-d": index }}
-                className="cn-reveal grid content-start gap-4 rounded-cn-lg border border-cn-ink-line bg-white/[0.04] p-10 text-left transition-[background-color,border-color] duration-200 ease-cn-out hover:border-cn-accent-soft hover:bg-white/[0.07]"
+                className="cn-reveal grid content-start gap-4 rounded-cn-lg border border-cn-ink-line bg-white/[0.04] p-10 text-left transition-[background-color,border-color,transform] duration-200 ease-cn-out hover:-translate-y-px hover:border-cn-accent-soft hover:bg-white/[0.07]"
               >
                 <span className="text-cn-3xl font-extrabold tracking-[-0.02em] text-cn-accent-soft">
                   {principle.numeral}
@@ -1135,12 +1135,15 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 }
                 className="grid h-full grid-cols-1 overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-2 md:grid-cols-2"
               >
-                <figure className="relative m-0 grid h-full min-h-[240px] place-items-center overflow-hidden bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))] md:min-h-[440px]">
+                {/* Fills the left column edge-to-edge — no gap under the
+                    photo when the copy column is taller. `object-cover`
+                    crops rather than scaling the subject up or down. */}
+                <figure className="relative m-0 min-h-[240px] overflow-hidden bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))] md:min-h-0 md:self-stretch">
                   {pathwayImage(recommended.slug) && (
                     <img
                       src={pathwayImage(recommended.slug)}
                       alt={recommended.name || ""}
-                      className="h-full w-full object-cover"
+                      className="absolute inset-0 h-full w-full object-cover"
                     />
                   )}
                 </figure>
@@ -1186,7 +1189,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                           id="btn-recommendation-price"
                           type="button"
                           onClick={() => setIsPriceSignInOpen(true)}
-                          className="inline-flex items-center gap-1.5 text-cn-sm font-semibold text-cn-accent transition-colors duration-150 hover:text-cn-accent-3"
+                          className="inline-flex items-center gap-1.5 text-cn-sm font-semibold text-cn-accent transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-accent-3"
                         >
                           <Lock aria-hidden="true" className="h-3.5 w-3.5" />
                           Sign in to view
@@ -1389,7 +1392,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                   return (
                     <label
                       key={option.id}
-                      className={`relative flex shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-cn-sm font-semibold transition-[background-color,border-color,color] duration-200 ease-cn-out ${
+                      className={`relative flex shrink-0 items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-cn-sm font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-cn-out hover:-translate-y-px ${
                         isActive
                           ? "border-cn-ink bg-cn-ink text-white"
                           : "border-cn-rule bg-white text-cn-ink hover:border-cn-rule-strong"
@@ -1499,7 +1502,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                           setConsultKind(option.kind);
                           setConsultError("");
                         }}
-                        className={`rounded-full border px-4 py-[7px] text-cn-sm font-semibold transition-[background-color,border-color,color] duration-200 ease-cn-out ${
+                        className={`rounded-full border px-4 py-[7px] text-cn-sm font-semibold transition-[background-color,border-color,color,transform] duration-200 ease-cn-out hover:-translate-y-px ${
                           isActive
                             ? "border-cn-ink bg-cn-ink text-white"
                             : "border-cn-rule bg-white text-cn-ink hover:border-cn-rule-strong"
@@ -1586,7 +1589,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                     <button
                       type="button"
                       onClick={onExploreTiers}
-                      className="inline-flex h-[50px] items-center justify-center gap-2 rounded-cn-sm border border-cn-rule bg-white px-6 text-cn-base font-semibold text-cn-ink transition-[background-color,border-color] duration-150 ease-cn-out hover:border-cn-rule-strong"
+                      className="inline-flex h-[50px] items-center justify-center gap-2 rounded-cn-sm border border-cn-rule bg-white px-6 text-cn-base font-semibold text-cn-ink transition-[background-color,border-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:border-cn-rule-strong"
                     >
                       Browse the curriculum
                     </button>
@@ -1622,7 +1625,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                           key={prompt}
                           type="button"
                           onClick={() => setConsultQuery(prompt)}
-                          className="rounded-full border border-cn-rule bg-cn-paper-2 px-3.5 py-[7px] text-left text-cn-sm text-cn-ink-2 transition-[background-color,border-color,color] duration-200 ease-cn-out hover:border-cn-accent hover:bg-white hover:text-cn-accent-3"
+                          className="rounded-full border border-cn-rule bg-cn-paper-2 px-3.5 py-[7px] text-left text-cn-sm text-cn-ink-2 transition-[background-color,border-color,color,transform] duration-200 ease-cn-out hover:-translate-y-px hover:border-cn-accent hover:bg-white hover:text-cn-accent-3"
                         >
                           {prompt}
                         </button>
@@ -1809,7 +1812,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 <div
                   key={idx}
                   id={`faq-item-${idx}`}
-                  className={`overflow-hidden rounded-cn border bg-white transition-[border-color,box-shadow] duration-200 ease-cn-out ${
+                  className={`overflow-hidden rounded-cn border bg-white transition-[border-color,box-shadow,transform] duration-200 ease-cn-out hover:-translate-y-px ${
                     isOpen
                       ? "border-cn-paper-4 shadow-cn-2"
                       : "border-cn-rule hover:border-cn-rule-strong"
@@ -1900,7 +1903,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                   id="btn-cta-explore-curriculum"
                   type="button"
                   onClick={onExploreTiers}
-                  className="inline-flex h-[50px] items-center justify-center rounded-cn-sm border border-white/30 bg-white/12 px-6 text-cn-base font-semibold text-white transition-colors duration-150 ease-cn-out hover:bg-white/20"
+                  className="inline-flex h-[50px] items-center justify-center rounded-cn-sm border border-white/30 bg-white/12 px-6 text-cn-base font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-white/20"
                 >
                   Browse the curriculum
                 </button>
@@ -1948,14 +1951,14 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       setChatMessages([buildChatWelcome(selectedChatAdvisorId)])
                     }
                     title="Start this conversation again"
-                    className="grid h-8 w-8 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-white/5 text-cn-on-ink-2 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+                    className="grid h-8 w-8 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-white/5 text-cn-on-ink-2 transition-[background-color,color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-white/10 hover:text-white"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                   <button
                     id="close-concierge-chat-btn"
                     onClick={() => setIsChatOpen(false)}
-                    className="grid h-8 w-8 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-white/5 text-cn-on-ink-2 transition-colors duration-150 hover:bg-white/10 hover:text-white"
+                    className="grid h-8 w-8 cursor-pointer place-items-center rounded-cn-sm border border-cn-ink-line bg-white/5 text-cn-on-ink-2 transition-[background-color,color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-white/10 hover:text-white"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -2006,7 +2009,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       key={adv.id}
                       onClick={() => setSelectedChatAdvisorId(adv.id)}
                       title={adv.topic}
-                      className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-cn-sm border px-2 py-1 text-cn-xs font-semibold transition-colors duration-150 ${
+                      className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-cn-sm border px-2 py-1 text-cn-xs font-semibold transition-[background-color,border-color,color,transform] duration-150 ease-cn-out hover:-translate-y-px ${
                         selectedChatAdvisorId === adv.id
                           ? "border-cn-accent-soft/40 bg-cn-accent/25 text-white"
                           : "border-cn-ink-line bg-black/20 text-cn-on-ink-2 hover:text-white"
@@ -2137,7 +2140,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                     id="floating-chat-send-btn"
                     onClick={() => handleSendChatMessage()}
                     disabled={isChatLoading || !chatInput.trim()}
-                    className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-cn-sm bg-cn-accent text-white transition-colors duration-150 hover:bg-cn-accent-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-cn-sm bg-cn-accent text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
                   >
                     <Send className="w-4 h-4" />
                   </button>

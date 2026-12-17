@@ -63,7 +63,7 @@ function DrillTerms() {
       {DRILL_TERMS.map(({ icon: Icon, label, detail }) => (
         <li
           key={label}
-          className="flex items-center gap-3 rounded-cn-sm border border-cn-rule bg-white p-3"
+          className="flex items-center gap-3 rounded-cn-sm border border-cn-rule bg-white p-3 transition-transform duration-150 ease-cn-out hover:-translate-y-px"
         >
           <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-cn-paper-2 text-cn-accent">
             <Icon className="h-4 w-4" />
@@ -118,7 +118,7 @@ function OptionRow({ option, state, disabled, onPick }) {
       onClick={onPick}
       disabled={disabled}
       aria-label={`Option ${option.key}: ${option.text}`}
-      className={`flex w-full items-center gap-3 rounded-cn-sm border-[1.5px] p-3 text-left text-cn-sm transition-[border-color,background-color] duration-[400ms] disabled:cursor-default ${TONES[state]}`}
+      className={`flex w-full items-center gap-3 rounded-cn-sm border-[1.5px] p-3 text-left text-cn-sm transition-[border-color,background-color,transform] duration-[400ms] ease-cn-out disabled:cursor-default ${TONES[state]}`}
     >
       <span
         className={`grid h-[26px] w-[26px] flex-none place-items-center rounded-lg text-cn-xs font-bold ${KEY_TONES[state]}`}

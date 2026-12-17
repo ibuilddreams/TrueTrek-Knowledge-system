@@ -43,7 +43,7 @@ export default function Footer() {
                 <li key={link.href + link.label}>
                   <Link
                     href={link.href}
-                    className={`text-cn-sm no-underline transition-colors duration-150 hover:text-cn-on-ink hover:underline ${
+                    className={`inline-block text-cn-sm no-underline transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-on-ink hover:underline ${
                       link.highlight
                         ? "font-semibold text-cn-accent-soft"
                         : "text-cn-on-ink-2"
@@ -82,13 +82,13 @@ export default function Footer() {
           <nav aria-label="Legal" className="flex gap-6">
             <Link
               href={ROUTES.TERMS}
-              className="text-cn-on-ink-2 no-underline transition-colors duration-150 hover:text-cn-on-ink hover:underline"
+              className="inline-block text-cn-on-ink-2 no-underline transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-on-ink hover:underline"
             >
               TERMS OF COMPLIANCE
             </Link>
             <Link
               href={ROUTES.PRIVACY}
-              className="text-cn-on-ink-2 no-underline transition-colors duration-150 hover:text-cn-on-ink hover:underline"
+              className="inline-block text-cn-on-ink-2 no-underline transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-on-ink hover:underline"
             >
               PRIVACY COVENANTS
             </Link>

@@ -333,9 +333,9 @@ class TeacherListCreateView(generics.ListCreateAPIView):
 
     # Both applications are selected because `TeacherSerializer` renders them
     # beside the account status, and a page of rows would otherwise be two
-    # queries a row.
+    # queries a row. `profile` is for the avatar on each identity cell.
     queryset = UserModel.objects.filter(role=UserModel.Roles.TEACHER).select_related(
-        "teacher_onboarding", "advisor_onboarding"
+        "teacher_onboarding", "advisor_onboarding", "profile"
     )
     permission_classes = [IsAuthenticated]
     pagination_class = Pagination
@@ -388,7 +388,7 @@ class TeacherDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     http_method_names = ["get", "patch", "delete", "head", "options"]
     queryset = UserModel.objects.filter(role=UserModel.Roles.TEACHER).select_related(
-        "teacher_onboarding", "advisor_onboarding"
+        "teacher_onboarding", "advisor_onboarding", "profile"
     )
     permission_classes = [IsAuthenticated]
 

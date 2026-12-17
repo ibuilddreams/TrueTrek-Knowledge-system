@@ -48,6 +48,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "id",
             "sender_id",
             "body",
+            "sent_as",
             "is_read",
             "read_at",
             "created_at",

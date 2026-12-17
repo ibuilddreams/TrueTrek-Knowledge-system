@@ -19,7 +19,13 @@ const STATUS_OPTIONS = [
   { value: "DEACTIVATED", label: "Deactivated" },
 ];
 
-export default function EditTeacherModal({ isOpen, onClose, teacher, onUpdated }) {
+export default function EditTeacherModal({
+  isOpen,
+  onClose,
+  teacher,
+  onUpdated,
+  title = "Edit teacher",
+}) {
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",

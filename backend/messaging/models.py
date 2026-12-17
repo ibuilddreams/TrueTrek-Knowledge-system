@@ -82,6 +82,18 @@ class Message(BaseModel):
         max_digits=5, decimal_places=2, null=True, blank=True
     )
 
+    # When an admin replies inside an advisor–student thread they pick whether
+    # the student should read the line as from the advisor or from Cool Nerdz
+    # admin. The row's `sender` stays the advisor either way so both parties'
+    # left/right layout keeps working; this field is what the UI labels.
+    class SentAs(models.TextChoices):
+        ADVISOR = "ADVISOR", "Advisor"
+        ADMIN = "ADMIN", "Admin"
+
+    sent_as = models.CharField(
+        max_length=20, choices=SentAs.choices, blank=True, default=""
+    )
+
     class Meta:
         ordering = ["-created_at"]
         indexes = [

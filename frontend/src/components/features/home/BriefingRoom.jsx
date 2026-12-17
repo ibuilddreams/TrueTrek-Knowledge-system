@@ -586,7 +586,7 @@ export default function BriefingRoom() {
                   disabled={!isReady}
                   aria-current={isCurrent ? "true" : undefined}
                   onClick={() => handleSelectChapter(index)}
-                  className={`group grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-4 rounded-cn border-0 p-4 text-left text-cn-ink transition-colors duration-200 ease-cn-out ${
+                  className={`group grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-4 rounded-cn border-0 p-4 text-left text-cn-ink transition-[background-color,transform] duration-200 ease-cn-out hover:-translate-y-px ${
                     isCurrent
                       ? "bg-cn-paper-2 shadow-[inset_3px_0_0_var(--color-cn-accent)]"
                       : "bg-transparent"

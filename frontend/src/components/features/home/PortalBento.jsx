@@ -224,7 +224,7 @@ function RewardsTile({ className = "", style }) {
         {EARNING_RULES.map(({ icon: Icon, label, detail, points }) => (
           <li
             key={label}
-            className="flex items-center gap-3 rounded-cn-sm border border-cn-rule bg-white p-3"
+            className="flex items-center gap-3 rounded-cn-sm border border-cn-rule bg-white p-3 transition-transform duration-150 ease-cn-out hover:-translate-y-px"
           >
             <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-cn-paper-2 text-cn-accent">
               <Icon className="h-4 w-4" />
@@ -420,7 +420,7 @@ function CourseTypesTile({ className = "", style }) {
                 onClick={() => setActiveMode(value)}
                 aria-pressed={isActive}
                 aria-controls="portal-bento-course-type-example"
-                className={`flex w-full items-center gap-3 rounded-cn-sm border p-3 text-left transition-colors duration-200 ease-cn-out ${
+                className={`flex w-full items-center gap-3 rounded-cn-sm border p-3 text-left transition-[background-color,border-color,transform] duration-200 ease-cn-out hover:-translate-y-px ${
                   isActive
                     ? "border-cn-accent bg-cn-paper-2"
                     : "border-cn-rule bg-white hover:border-cn-accent/40"
@@ -510,7 +510,7 @@ export default function PortalBento() {
             {LESSON_ROWS.map((row) => (
               <li
                 key={row.code}
-                className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-4 border-b border-cn-rule py-3 last:border-b-0"
+                className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-4 border-b border-cn-rule py-3 last:border-b-0 transition-transform duration-150 ease-cn-out hover:-translate-y-px"
               >
                 <span className="h-[52px] w-[52px] overflow-hidden rounded-xl">
                   <img
@@ -559,7 +559,7 @@ export default function PortalBento() {
           straight away.
         </p>
         <div className={`${MINI} bg-white/10`}>
-          <div className="flex items-center justify-between gap-3 rounded-cn-sm bg-white/12 p-4">
+          <div className="flex items-center justify-between gap-3 rounded-cn-sm bg-white/12 p-4 transition-transform duration-150 ease-cn-out hover:-translate-y-px">
             <span>
               <b className="block">CEO-101 Module 1</b>
               <span className="text-cn-xs opacity-80">
