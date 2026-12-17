@@ -195,7 +195,17 @@ const TEACHER_NAV = [
 const ADMIN_NAV = [
   {
     heading: "Overview",
-    items: [{ slug: "dashboard", label: "Dashboard", icon: LayoutDashboard, title: "Dashboard" }],
+    items: [
+      { slug: "dashboard", label: "Dashboard", icon: LayoutDashboard, title: "Dashboard" },
+      // Directly under Dashboard — same place teachers keep Instructional
+      // manuals — so a new admin sees orientation before the rest of the rail.
+      {
+        slug: "manuals",
+        label: "Instructional manuals",
+        icon: List,
+        title: "Instructional manuals",
+      },
+    ],
   },
   {
     heading: "People",
@@ -320,10 +330,9 @@ const ADMIN_NAV = [
     ],
   },
   {
-    // Last, and its own group rather than a line under Support: the three
-    // entries above are queues waiting on somebody, while this is a reference
-    // nobody has to clear. Keeping it at the foot of the rail also means it
-    // sits in the same place however many screens are added above it.
+    // Last, and its own group rather than a line under Support: the queues
+    // above wait on somebody, while this is a reference nobody has to clear.
+    // (Instructional manuals live under Overview, under Dashboard.)
     heading: "Help",
     items: [
       {
