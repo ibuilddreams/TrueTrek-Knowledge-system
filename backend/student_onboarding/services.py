@@ -258,24 +258,32 @@ def missing_requirements(onboarding):
             )
         elif not verified_guardians(onboarding).exists():
             missing.append(
-                "Ask your parent or guardian to tick the confirmation and upload "
-                "a photo of their ID or driver's license."
+                "Ask your parent or guardian to tick the confirmation, upload "
+                "front and back of the same ID, record a face scan that matches "
+                "the ID photo, and pass the identity check."
             )
         if not onboarding.guardian_consent_accepted:
             missing.append(
                 "Confirm that your parent or guardian has read the commitment and "
                 "agrees to you joining."
             )
-    elif not onboarding.documents.filter(
-        document_type__in=StudentDocument.QUALIFYING_TYPES
-    ).exists():
+    elif not qualifying_id_documents(onboarding).exists():
         missing.append(
-            "Upload a photo of your government ID or driver's license."
+            "Upload clear photos of the front and back of your government ID, "
+            "driver's license or passport."
+        )
+    elif not onboarding.is_minor and not onboarding.identity_match_passed:
+        missing.append(
+            "Complete the identity check — front and back must be the same ID, "
+            "and your face scan must match the photo on that ID."
         )
 
     if not onboarding.verification_video:
         missing.append(
-            "Record and upload your verification video, saying the code on screen."
+            "Record and upload a short face video of yourself (saying the code "
+            "on screen) so it can be checked against your ID."
+            if not onboarding.is_minor
+            else "Record and upload your verification video, saying the code on screen."
         )
     if not onboarding.identity_declaration_accepted:
         missing.append("Confirm the declaration that the video and documents are yours.")
@@ -301,17 +309,42 @@ def missing_requirements(onboarding):
 def verified_guardians(onboarding):
     """The guardian entries that are evidence rather than a contact detail.
 
-    Both halves together — the adult ticked the confirmation *and* attached
-    their own photo ID — because either on its own proves nothing: a tick with
-    no document is a claim, and a document with no tick may have been
-    uploaded by the applicant. A FileField left alone stores NULL and an
-    emptied one stores the empty string, so both are excluded; a filter that
-    only looked for NULL would count a cleared upload as evidence.
+    The adult ticked the confirmation, attached front *and* back of their
+    photo ID, and recorded a face video — because any piece alone proves
+    nothing: a tick with no document is a claim, one side of an ID is
+    incomplete, and a face with no ID may not be the person on the card. A
+    FileField left alone stores NULL and an emptied one stores the empty
+    string, so both are excluded; a filter that only looked for NULL would
+    count a cleared upload as evidence.
     """
     return (
         onboarding.guardians.filter(identity_confirmed=True)
         .exclude(id_document="")
         .exclude(id_document__isnull=True)
+        .exclude(id_document_back="")
+        .exclude(id_document_back__isnull=True)
+        .exclude(face_video="")
+        .exclude(face_video__isnull=True)
+        .filter(identity_match_passed=True)
+    )
+
+
+def qualifying_id_documents(onboarding):
+    """Adult ID evidence: a government ID with *both* sides attached.
+
+    Front alone is not enough - the client asks for front and back of a
+    license or passport (phone photos), then a face video checked against
+    that card. FileField empty-string / NULL exclusions match
+    `verified_guardians`.
+    """
+    return (
+        onboarding.documents.filter(
+            document_type__in=StudentDocument.QUALIFYING_TYPES
+        )
+        .exclude(document="")
+        .exclude(document__isnull=True)
+        .exclude(document_back="")
+        .exclude(document_back__isnull=True)
     )
 
 
@@ -374,21 +407,29 @@ def ensure_primary_guardian(onboarding):
 def delete_guardian(guardian):
     """Removes one guardian, handing the primary flag on if it was theirs.
 
-    The ID goes with the row, for the reason `delete_document` deletes the
-    file behind a document: removing an entry means removing the photograph
-    of somebody's driver's license, not just the label over it.
+    The ID and face video go with the row, for the reason `delete_document`
+    deletes the file behind a document: removing an entry means removing
+    photographs of somebody's driver's license and a clip of their face, not
+    just the label over them.
     """
     onboarding = guardian.onboarding
     if guardian.id_document:
         guardian.id_document.delete(save=False)
+    if guardian.id_document_back:
+        guardian.id_document_back.delete(save=False)
+    if guardian.face_video:
+        guardian.face_video.delete(save=False)
     guardian.delete()
     ensure_primary_guardian(onboarding)
 
 
 def delete_document(document):
-    """Removes the row and the file behind it — an applicant deleting a
+    """Removes the row and the file(s) behind it - an applicant deleting a
     document means the document, not just its label."""
-    document.document.delete(save=False)
+    if document.document:
+        document.document.delete(save=False)
+    if document.document_back:
+        document.document_back.delete(save=False)
     document.delete()
 
 
@@ -511,9 +552,15 @@ def remove_rejected_account(onboarding):
     for document in onboarding.documents.all():
         if document.document:
             document.document.delete(save=False)
+        if document.document_back:
+            document.document_back.delete(save=False)
     for guardian in onboarding.guardians.all():
         if guardian.id_document:
             guardian.id_document.delete(save=False)
+        if guardian.id_document_back:
+            guardian.id_document_back.delete(save=False)
+        if guardian.face_video:
+            guardian.face_video.delete(save=False)
 
     user.delete()
     onboarding.account_removed = True

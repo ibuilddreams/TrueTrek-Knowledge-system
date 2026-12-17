@@ -228,16 +228,17 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
         """The half of the identity evidence a child cannot produce.
 
         A contact row on its own is not it — the adult has to tick the
-        confirmation *and* attach their own ID, because a tick with no
-        document is a claim and a document with no tick may have been
-        uploaded by the applicant.
+        confirmation, attach front and back of their ID, and record a face
+        video, because any piece alone proves nothing and a document with no
+        tick may have been uploaded by the applicant.
         """
         complete_application(self.onboarding)
         self.onboarding.guardians.update(identity_confirmed=False)
 
         self.assertIn(
-            "Ask your parent or guardian to tick the confirmation and upload "
-            "a photo of their ID or driver's license.",
+            "Ask your parent or guardian to tick the confirmation, upload "
+            "front and back of the same ID, record a face scan that matches "
+            "the ID photo, and pass the identity check.",
             missing_requirements(self.onboarding),
         )
 
@@ -257,10 +258,28 @@ class MissingRequirementsTests(TempMediaMixin, TestCase):
             self.onboarding,
             document_type=StudentDocument.DocumentType.TRANSCRIPT,
             title="Spring report card",
+            document_back=None,
+            document_back_name="",
         )
 
         self.assertIn(
-            "Upload a photo of your government ID or driver's license.",
+            "Upload clear photos of the front and back of your government ID, "
+            "driver's license or passport.",
+            missing_requirements(self.onboarding),
+        )
+
+    def test_an_adult_id_needs_the_back_as_well_as_the_front(self):
+        complete_application(self.onboarding, date_of_birth=ADULT_BIRTH_DATE)
+        self.onboarding.documents.all().delete()
+        add_document(
+            self.onboarding,
+            document_back=None,
+            document_back_name="",
+        )
+
+        self.assertIn(
+            "Upload clear photos of the front and back of your government ID, "
+            "driver's license or passport.",
             missing_requirements(self.onboarding),
         )
 
@@ -489,8 +508,14 @@ class RejectionTests(TempMediaMixin, TestCase):
         refused application's media outlives every trace of who it belonged
         to."""
         paths = [self.onboarding.verification_video.path]
-        paths += [row.document.path for row in self.onboarding.documents.all()]
-        paths += [row.id_document.path for row in self.onboarding.guardians.all()]
+        for row in self.onboarding.documents.all():
+            paths.append(row.document.path)
+            if row.document_back:
+                paths.append(row.document_back.path)
+        for row in self.onboarding.guardians.all():
+            paths.append(row.id_document.path)
+            paths.append(row.id_document_back.path)
+            paths.append(row.face_video.path)
         self.assertTrue(all(os.path.exists(path) for path in paths))
 
         self._reject()

@@ -14,6 +14,7 @@ import {
   Video,
 } from "lucide-react";
 import { AUTH_ROLES } from "@/constants/auth";
+import { useAuth } from "@/hooks/useAuth";
 import { usePortalSession } from "@/hooks/usePortalSession";
 import { useStudentAssignments } from "@/hooks/student/useStudentAssignments";
 import { useTodaysQuests } from "@/hooks/student/useTodaysQuests";
@@ -93,7 +94,10 @@ function formatDue(value) {
 }
 
 export default function StudentDashboard({ onNavigate }) {
+  const { user } = useAuth();
   const { points } = usePortalSession();
+  // Same greeting shape as the teacher / advisor dashboard hero.
+  const studentFirstName = (user?.name || "").trim().split(" ")[0] || "";
 
   const statsQuery = useQuery({
     queryKey: ["student-dashboard-stats"],
@@ -170,8 +174,8 @@ export default function StudentDashboard({ onNavigate }) {
       {/* Hero + progress panel */}
       <div className="grid grid-cols-[minmax(0,8fr)_minmax(0,4fr)] gap-5 max-[72rem]:grid-cols-[minmax(0,1fr)]">
         <PortalCard tone="accent" className="relative overflow-hidden p-8">
-          <p className="text-xs font-bold tracking-[0.12em] text-white/70 uppercase">
-            Welcome back
+          <p className="text-xs font-bold tracking-[0.12em] text-white uppercase">
+            Welcome back{studentFirstName ? `, ${studentFirstName}` : ""}
           </p>
           {leadCourse ? (
             <>

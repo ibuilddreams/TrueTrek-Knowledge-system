@@ -8,6 +8,7 @@ from .views import (
     MyStudentDocumentListCreateView,
     MyStudentGuardianDetailView,
     MyStudentGuardianListCreateView,
+    MyStudentIdentityVerifyView,
     MyStudentOnboardingView,
     StudentOnboardingAccessView,
     StudentOnboardingOptionsView,
@@ -23,6 +24,11 @@ urlpatterns = [
     ),
     path("me/", MyStudentOnboardingView.as_view(), name="student-onboarding-me"),
     path("me/submit/", StudentOnboardingSubmitView.as_view(), name="student-onboarding-submit"),
+    path(
+        "me/verify-identity/",
+        MyStudentIdentityVerifyView.as_view(),
+        name="student-onboarding-verify-identity",
+    ),
     path(
         "me/guardians/",
         MyStudentGuardianListCreateView.as_view(),

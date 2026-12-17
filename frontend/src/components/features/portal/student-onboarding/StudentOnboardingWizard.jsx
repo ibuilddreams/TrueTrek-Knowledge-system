@@ -13,6 +13,8 @@ import {
   submitMyStudentApplication,
   updateMyStudentApplication,
   updateMyStudentApplicationVerification,
+  verifyStudentIdentity,
+  verifyStudentIdSides,
 } from "@/services/studentOnboardingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -62,11 +64,11 @@ const STEP_COPY = {
   },
   DOCUMENTS: {
     title: "Your ID",
-    subtitle: "One document, and only if you're eighteen or over.",
+    subtitle: "Front and back — only if you're eighteen or over.",
   },
   VERIFICATION: {
     title: "Check it's really you",
-    subtitle: "A short video, and how we treat each other here.",
+    subtitle: "A short face video checked against your ID, and how we treat each other here.",
   },
   REVIEW: {
     title: "Review and submit",
@@ -157,6 +159,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
   const [form, setForm] = useState(() => toForm(application));
   const [errors, setErrors] = useState({});
   const [pendingVideo, setPendingVideo] = useState(null);
+  const [pendingFaceStill, setPendingFaceStill] = useState(null);
   const [removeVideo, setRemoveVideo] = useState(false);
   // Continue sits at the bottom of a long step, so a refusal rendered at the
   // top of the card is a refusal nobody sees. Every step change and every
@@ -175,6 +178,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
   const activeStep = ONBOARDING_STEPS[activeIndex];
 
   const isMinor = readIsMinor(form.date_of_birth, application);
+  const [isCheckingIdSides, setIsCheckingIdSides] = useState(false);
 
   // The two list-backed steps save as they go, so what they are judged on is
   // the server's own copy of the application rather than anything in `form`.
@@ -184,18 +188,73 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     return {
       guardianCount: guardians.length,
       documentCount: documents.length,
-      qualifyingCount: documents.filter((entry) =>
-        QUALIFYING_DOCUMENT_TYPES.includes(entry.document_type),
+      // Front *and* back of a government ID — `is_complete_id` from the API.
+      qualifyingCount: documents.filter(
+        (entry) =>
+          QUALIFYING_DOCUMENT_TYPES.includes(entry.document_type) &&
+          (entry.is_complete_id ||
+            (entry.document_url &&
+              (entry.has_document_back || entry.document_back_url))),
       ).length,
-      // An adult who both ticked their confirmation and attached their ID —
-      // the half of a minor's identity evidence the applicant cannot
-      // produce. Either on its own proves nothing, which is why the server
-      // counts the pair and not the two separately.
+      // An adult who ticked confirmation and attached ID front, ID back,
+      // and a face video — the half of a minor's identity evidence the
+      // applicant cannot produce. Any piece alone proves nothing, which is
+      // why the server counts the full set and not the parts separately.
       verifiedGuardianCount: guardians.filter(
         (entry) => entry.is_verified_adult,
       ).length,
     };
   }, [application.guardians, application.documents]);
+
+  // Adults: camera stays locked until Gemini has confirmed the stored ID
+  // front+back are the same physical card.
+  const adultCameraLocked =
+    !isMinor &&
+    (evidence.qualifyingCount < 1 ||
+      !application.identity_match_same_card ||
+      isCheckingIdSides);
+
+  // If they reach verification with a complete ID but no same-card pass yet
+  // (refresh, older draft), run phase 1 before the camera can open.
+  useEffect(() => {
+    if (activeStep.key !== "VERIFICATION" || isMinor) return;
+    if (evidence.qualifyingCount < 1) return;
+    if (application.identity_match_same_card) return;
+
+    let cancelled = false;
+    setIsCheckingIdSides(true);
+    (async () => {
+      try {
+        await verifyStudentIdSides();
+        if (!cancelled) {
+          await queryClient.invalidateQueries({ queryKey });
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setErrors((previous) => ({
+            ...previous,
+            verification_video: getApiErrorMessage(
+              error,
+              "Front and back must be the same ID card. Go back and upload both sides of one card.",
+            ),
+          }));
+        }
+      } finally {
+        if (!cancelled) setIsCheckingIdSides(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeStep.key,
+    isMinor,
+    evidence.qualifyingCount,
+    application.identity_match_same_card,
+    queryClient,
+    queryKey,
+  ]);
 
   // A step-level refusal has no field to hang off, so it is cleared by the
   // thing that caused it changing rather than by a keystroke — adding the
@@ -246,7 +305,8 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
           met: evidence.guardianCount > 0,
         },
         {
-          label: "Their own confirmation ticked, with a photo of their ID",
+          label:
+            "Their confirmation, ID front and back, and face video — all attached",
           met: evidence.verifiedGuardianCount > 0,
         },
         {
@@ -259,17 +319,33 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       if (isMinor) return [];
       return [
         {
-          label: "A photo of your government ID or driver's license, uploaded below",
+          label:
+            "Front and back of your government ID, driver's license or passport",
           met: evidence.qualifyingCount > 0,
+        },
+        {
+          label: "Front and back confirmed as the same ID card",
+          met: Boolean(application.identity_match_same_card),
         },
       ];
     }
     if (activeStep.key === "VERIFICATION") {
-      return [
+      const rows = [
         {
-          label: "A video of you reading your code out loud",
+          label: isMinor
+            ? "A video of you reading your code out loud"
+            : "A face video of you reading your code — checked against your ID",
           met: hasVerificationVideo,
         },
+      ];
+      if (!isMinor) {
+        rows.push({
+          label:
+            "Identity check passed (same ID front/back, face matches photo)",
+          met: Boolean(application.identity_match_passed) && !pendingVideo && !removeVideo,
+        });
+      }
+      rows.push(
         {
           label: "The box confirming the video and documents are yours",
           met: Boolean(form.identity_declaration_accepted),
@@ -278,7 +354,8 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
           label: "The commitments read and ticked",
           met: Boolean(form.conduct_declaration_accepted),
         },
-      ];
+      );
+      return rows;
     }
     return [];
   }, [
@@ -288,6 +365,10 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     evidence.verifiedGuardianCount,
     evidence.qualifyingCount,
     hasVerificationVideo,
+    application.identity_match_passed,
+    application.identity_match_same_card,
+    pendingVideo,
+    removeVideo,
     form.guardian_consent_accepted,
     form.identity_declaration_accepted,
     form.conduct_declaration_accepted,
@@ -314,6 +395,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
 
   const handleRemoveVideo = () => {
     setPendingVideo(null);
+    setPendingFaceStill(null);
     setRemoveVideo(true);
   };
 
@@ -394,7 +476,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
         // The half that replaced the student's own documents: a contact row
         // alone is not evidence of who is behind the application.
         nextErrors.step =
-          "Your parent or guardian still needs to tick their confirmation and attach a photo of their ID. Remove the entry and add it again with them, so all of it goes in together.";
+          "Your parent or guardian still needs to tick their confirmation, attach the front and back of their ID, and record a short face video. Remove the entry and add it again with them, so all of it goes in together.";
       } else if (!form.guardian_consent_accepted) {
         nextErrors.guardian_consent_accepted =
           "Tick the box to confirm they've read this and agree.";
@@ -407,15 +489,23 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       if (evidence.qualifyingCount === 0) {
         nextErrors.step =
           evidence.documentCount > 0
-            ? "Add a photo of your government ID or driver's license. What you have uploaded so far does not stand in for it."
-            : "Upload a photo of your government ID or driver's license before you continue.";
+            ? "Add clear photos of the front and back of your government ID, driver's license or passport. What you have uploaded so far is incomplete."
+            : "Upload front and back photos of your government ID, driver's license or passport before you continue.";
+      } else if (!application.identity_match_same_card) {
+        nextErrors.step =
+          "Front and back must be confirmed as the same ID card before you continue. Re-upload both sides of one card.";
       }
     }
 
     if (activeStep.key === "VERIFICATION") {
-      if (!hasVerificationVideo) {
+      if (!isMinor && adultCameraLocked) {
         nextErrors.verification_video =
-          "Record your video and choose it here before you continue.";
+          evidence.qualifyingCount < 1
+            ? "Upload the front and back of your ID on the previous step before opening the camera."
+            : "Front and back must be the same ID card before the camera opens.";
+      } else if (!hasVerificationVideo) {
+        nextErrors.verification_video =
+          "Open the camera and complete your face scan before you continue.";
       }
       if (!form.identity_declaration_accepted) {
         nextErrors.identity_declaration_accepted =
@@ -518,7 +608,39 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     try {
       await saveMutation.mutateAsync(buildPayload(nextStepKey));
       await queryClient.invalidateQueries({ queryKey });
+
+      // Adults: after the face scan is saved, Gemini must confirm same-card
+      // ID + face match before leaving this step.
+      if (activeStep.key === "VERIFICATION" && !isMinor) {
+        const needsCheck =
+          Boolean(pendingVideo) ||
+          removeVideo ||
+          !application.identity_match_passed;
+        if (needsCheck) {
+          try {
+            // Video is already on the application after the save above; prefer
+            // the camera still when we have one, otherwise the server reuses
+            // the stored verification video.
+            await verifyStudentIdentity({
+              faceImage: pendingFaceStill || null,
+            });
+            await queryClient.invalidateQueries({ queryKey });
+          } catch (error) {
+            setErrors((previous) => ({
+              ...previous,
+              verification_video: getApiErrorMessage(
+                error,
+                "Identity check failed. Use both sides of the same ID and a matching face scan.",
+              ),
+            }));
+            scrollToCard();
+            return;
+          }
+        }
+      }
+
       setPendingVideo(null);
+      setPendingFaceStill(null);
       setRemoveVideo(false);
       setActiveIndex(index);
       scrollToCard();
@@ -660,6 +782,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
               errors={errors}
               onChange={updateField}
               onFileSelected={handleVideoSelected}
+              onStillCapture={setPendingFaceStill}
               onRemoveFile={handleRemoveVideo}
               uploadedVideoUrl={removeVideo ? null : application.verification_video_url}
               uploadedVideoName={application.verification_video_name}
@@ -668,6 +791,14 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
               studentName={application.student?.name}
               isMinor={isMinor}
               disabled={isBusy}
+              cameraLocked={adultCameraLocked}
+              cameraLockedHint={
+                isCheckingIdSides
+                  ? "Checking that your ID front and back are the same card…"
+                  : evidence.qualifyingCount < 1
+                    ? "Go back and upload the front and back of your ID first. The camera stays closed until both sides are on your application."
+                    : "Front and back must be the same ID card before the camera opens. Go back and upload both sides of one card."
+              }
             />
           )}
           {activeStep.key === "REVIEW" && (

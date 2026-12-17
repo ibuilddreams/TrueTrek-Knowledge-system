@@ -16,7 +16,13 @@ from courses.services import is_course_instructor
 from enrollments.models import Enrollment
 from enrollments.services import can_view_student_in_course, get_visible_enrollments
 from modules.models import Module
-from progress.services import get_module_lock_info, get_module_lock_map
+from progress.services import (
+    assert_quiz_retake_allowed,
+    get_module_lock_info,
+    get_module_lock_map,
+    get_quiz_retake_gate,
+    reset_lessons_for_quiz_retry,
+)
 from users.permissions import IsStudent
 
 from .ai_grading import grade_pending_short_answers, grade_short_answer_with_ai
@@ -87,12 +93,17 @@ class StudentQuizListView(generics.GenericAPIView):
             course_id: get_module_lock_map(request.user, course)
             for course_id, course in courses_by_id.items()
         }
+        quizzes_by_id = Quiz.objects.in_bulk([row["id"] for row in data])
         for row in data:
             module = row.get("module")
             lock_map = lock_map_by_course.get(row["course"]["id"], {})
             lock_info = lock_map.get(module["id"]) if module else None
             row["is_locked"] = lock_info is not None
             row["lock_info"] = lock_info
+            quiz = quizzes_by_id.get(row["id"])
+            row["retake_gate"] = (
+                get_quiz_retake_gate(request.user, quiz) if quiz is not None else None
+            )
 
         return success_response(data, message="Student quizzes fetched successfully")
 
@@ -547,6 +558,24 @@ class StartQuizAttemptView(generics.GenericAPIView):
             if lock_info:
                 return error_response(message=lock_info["reason"], status_code=403, data=lock_info)
 
+        # Resume an in-progress attempt without the lesson-redo gate — that
+        # gate only blocks *new* attempts after a fail.
+        has_in_progress = QuizAttempt.objects.filter(
+            student=request.user,
+            quiz=quiz,
+            status=QuizAttempt.AttemptStatus.IN_PROGRESS,
+        ).exists()
+        if not has_in_progress:
+            try:
+                assert_quiz_retake_allowed(request.user, quiz)
+            except ValueError as exc:
+                gate = get_quiz_retake_gate(request.user, quiz)
+                return error_response(
+                    message=str(exc),
+                    status_code=403,
+                    data={"retake_gate": gate},
+                )
+
         # A request that will call generate_quiz_questions() (any attempt after the
         # first, when there's no attempt already IN_PROGRESS to resume) is a paid AI
         # call — throttle it separately from ordinary attempt starts/resumes. DRF's
@@ -690,9 +719,17 @@ class SubmitQuizAttemptView(generics.GenericAPIView):
             # `attempt` object was never invalidated. Re-fetch explicitly.
             result = QuizResult.objects.get(attempt=attempt)
 
-        return success_response(
-            QuizResultSerializer(result).data, message="Quiz submitted successfully"
-        )
+        # After the 3rd attempt in a cycle (1 + 2 Retakes) without a pass:
+        # clear module lessons so the next attempt waits on a redo.
+        if not result.is_passed:
+            gate = get_quiz_retake_gate(request.user, attempt.quiz)
+            if gate["attempts_in_cycle"] >= gate["max_attempts"]:
+                reset_lessons_for_quiz_retry(request.user, attempt.quiz)
+
+        payload = QuizResultSerializer(
+            result, context={"request": request, "retake_student": request.user}
+        ).data
+        return success_response(payload, message="Quiz submitted successfully")
 
 
 class QuizAttemptResultView(generics.GenericAPIView):
@@ -709,7 +746,10 @@ class QuizAttemptResultView(generics.GenericAPIView):
             )
 
         return success_response(
-            QuizResultSerializer(result).data, message="Quiz result fetched successfully"
+            QuizResultSerializer(
+                result, context={"request": request, "retake_student": request.user}
+            ).data,
+            message="Quiz result fetched successfully",
         )
 
 

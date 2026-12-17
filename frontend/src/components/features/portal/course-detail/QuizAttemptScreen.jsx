@@ -146,7 +146,12 @@ export default function QuizAttemptScreen({
           />
         )}
         {phase === "result" && attempt && (
-          <QuizResultPanel attemptId={attempt.attempt_id} onClose={closeAttempt} />
+          <QuizResultPanel
+            attemptId={attempt.attempt_id}
+            onClose={closeAttempt}
+            onRetake={canInteract ? handleStart : undefined}
+            isRetaking={startAttemptMutation.isPending}
+          />
         )}
       </PortalCard>
     </div>

@@ -14,6 +14,10 @@ export function useCompleteLesson(courseId) {
       toastSuccess(response?.message || "Lesson marked as completed");
       queryClient.invalidateQueries({ queryKey: ["studentEnrolledCourseDetail", courseId] });
       queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
+      // Fail → lesson reset blocks Retake until content is redone; refresh
+      // quiz list/result so the Retake CTA unlocks without a full reload.
+      queryClient.invalidateQueries({ queryKey: ["studentQuizzes"] });
+      queryClient.invalidateQueries({ queryKey: ["quizAttemptResult"] });
     },
     onError: (error) => {
       toastError(getApiErrorMessage(error, "Unable to mark this lesson as completed."));

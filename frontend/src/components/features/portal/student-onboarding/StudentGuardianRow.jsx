@@ -104,12 +104,13 @@ export default function StudentGuardianRow({
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
           )}
           {guardian.is_verified_adult
-            ? "Confirmed their identity and attached their ID"
-            : guardian.has_id_document
-              ? "ID attached, confirmation not ticked"
-              : guardian.identity_confirmed
-                ? "Confirmed, but no ID attached"
-                : "No identity confirmation or ID"}
+            ? "Confirmed — ID front & back and face video attached"
+            : guardian.has_id_document ||
+                guardian.has_id_document_back ||
+                guardian.has_face_video ||
+                guardian.identity_confirmed
+              ? "Identity evidence incomplete"
+              : "No identity confirmation or ID"}
         </p>
 
         {guardian.verification_comment && (
@@ -121,7 +122,9 @@ export default function StudentGuardianRow({
           </p>
         )}
 
-        {guardian.id_document_url && (
+        {(guardian.id_document_url ||
+          guardian.id_document_back_url ||
+          guardian.face_video_url) && (
           <div className="mt-2">
             <button
               type="button"
@@ -130,7 +133,7 @@ export default function StudentGuardianRow({
               aria-controls={idPanelId}
               className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-cn-p-line bg-cn-p-card px-2.5 text-[11px] font-semibold text-cn-p-ink-2 transition hover:border-cn-p-accent hover:text-cn-p-accent"
             >
-              {isIdOpen ? "Hide ID" : "View ID"}
+              {isIdOpen ? "Hide evidence" : "View ID & face"}
               {isIdOpen ? (
                 <ChevronUp className="h-3 w-3" />
               ) : (
@@ -142,13 +145,31 @@ export default function StudentGuardianRow({
             {isIdOpen && (
               <div
                 id={idPanelId}
-                className="mt-2 rounded-xl border border-cn-p-line bg-cn-p-card p-2.5"
+                className="mt-2 space-y-2 rounded-xl border border-cn-p-line bg-cn-p-card p-2.5"
               >
-                <CredentialPreview
-                  url={guardian.id_document_url}
-                  title={`${guardian.display_name} — ID`}
-                  originalName={guardian.id_document_name}
-                />
+                {guardian.id_document_url && (
+                  <CredentialPreview
+                    url={guardian.id_document_url}
+                    title={`${guardian.display_name} — ID front`}
+                    originalName={guardian.id_document_name}
+                  />
+                )}
+                {guardian.id_document_back_url && (
+                  <CredentialPreview
+                    url={guardian.id_document_back_url}
+                    title={`${guardian.display_name} — ID back`}
+                    originalName={guardian.id_document_back_name}
+                  />
+                )}
+                {guardian.face_video_url && (
+                  <video
+                    src={guardian.face_video_url}
+                    controls
+                    className="max-h-48 w-full rounded-lg border border-cn-p-line bg-cn-p-page"
+                  >
+                    {guardian.face_video_name || "Face video"}
+                  </video>
+                )}
               </div>
             )}
           </div>

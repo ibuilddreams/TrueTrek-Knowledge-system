@@ -20,6 +20,14 @@ from .services import (
     missing_requirements,
     verification_video_url,
 )
+from ai_courses.providers.base import ProviderError, ProviderQuotaError, ProviderTransportError
+
+from .identity_verify import (
+    apply_match_to_onboarding,
+    clear_identity_match,
+    pending_match_covers,
+    verify_id_and_face,
+)
 from .validators import validate_credential_document, validate_verification_video
 
 UserModel = get_user_model()
@@ -34,7 +42,11 @@ MIN_BIRTH_YEAR = 1900
 def _absolute_url(file_field, request):
     if not file_field:
         return None
-    return request.build_absolute_uri(file_field.url) if request else file_field.url
+    try:
+        url = file_field.url
+    except (ValueError, OSError):
+        return None
+    return request.build_absolute_uri(url) if request else url
 
 
 def _validated_phone(value):
@@ -78,7 +90,11 @@ class StudentGuardianSerializer(serializers.ModelSerializer):
     # admin review modal alike — the same URL, behind the same login, because
     # the two screens render one component.
     id_document_url = serializers.SerializerMethodField()
+    id_document_back_url = serializers.SerializerMethodField()
+    face_video_url = serializers.SerializerMethodField()
     has_id_document = serializers.BooleanField(read_only=True)
+    has_id_document_back = serializers.BooleanField(read_only=True)
+    has_face_video = serializers.BooleanField(read_only=True)
     is_verified_adult = serializers.BooleanField(read_only=True)
 
     class Meta:
@@ -99,7 +115,20 @@ class StudentGuardianSerializer(serializers.ModelSerializer):
             "id_document_name",
             "id_document_size",
             "has_id_document",
+            "id_document_back_url",
+            "id_document_back_name",
+            "id_document_back_size",
+            "has_id_document_back",
+            "face_video_url",
+            "face_video_name",
+            "face_video_size",
+            "has_face_video",
             "is_verified_adult",
+            "identity_match_passed",
+            "identity_match_same_card",
+            "identity_match_face",
+            "identity_match_reason",
+            "identity_match_at",
             "verification_comment",
             "created_at",
         ]
@@ -107,6 +136,12 @@ class StudentGuardianSerializer(serializers.ModelSerializer):
 
     def get_id_document_url(self, obj):
         return _absolute_url(obj.id_document, self.context.get("request"))
+
+    def get_id_document_back_url(self, obj):
+        return _absolute_url(obj.id_document_back, self.context.get("request"))
+
+    def get_face_video_url(self, obj):
+        return _absolute_url(obj.face_video, self.context.get("request"))
 
 
 class StudentGuardianWriteSerializer(serializers.ModelSerializer):
@@ -125,13 +160,13 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
     row.
 
     Since Dec 2026 the entry also carries **the adult's own evidence** — a
-    confirmation they tick themselves, a photograph of their ID or driver's
-    license, and a line to the review team — because for an applicant under
-    `AGE_OF_MAJORITY` that is the identity evidence the application has. The
-    file is optional *here* and required by `services.missing_requirements`
-    only where it applies, for the reason the documents work that way: an
-    adult applicant may add somebody purely to keep them in the loop, and
-    nothing is asked of that entry.
+    confirmation they tick themselves, front and back of their ID or driver's
+    license, a short face video, and a line to the review team — because for
+    an applicant under `AGE_OF_MAJORITY` that is the identity evidence the
+    application has. The files are optional *here* and required by
+    `services.missing_requirements` only where they apply, for the reason the
+    documents work that way: an adult applicant may add somebody purely to
+    keep them in the loop, and nothing is asked of that entry.
 
     Written as multipart, so this serializer owns its own `create`/`update` —
     the file's name and size are recorded as they are on `StudentDocument`,
@@ -140,6 +175,12 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
 
     id_document = serializers.FileField(
         required=False, allow_null=True, validators=[validate_credential_document]
+    )
+    id_document_back = serializers.FileField(
+        required=False, allow_null=True, validators=[validate_credential_document]
+    )
+    face_video = serializers.FileField(
+        required=False, allow_null=True, validators=[validate_verification_video]
     )
 
     class Meta:
@@ -153,6 +194,8 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
             "is_primary",
             "identity_confirmed",
             "id_document",
+            "id_document_back",
+            "face_video",
             "verification_comment",
         ]
         extra_kwargs = {
@@ -227,6 +270,8 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
         declarations follow.
         """
         new_document = validated_data.pop("id_document", None)
+        new_document_back = validated_data.pop("id_document_back", None)
+        new_face_video = validated_data.pop("face_video", None)
         confirmed = validated_data.pop("identity_confirmed", None)
 
         for field, value in validated_data.items():
@@ -234,13 +279,36 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
 
         if new_document is not None:
             if instance.id_document:
-                # One ID per adult — replacing it should not leave a
+                # One front photo per adult — replacing it should not leave a
                 # photograph of somebody's driver's license orphaned in
                 # MEDIA_ROOT forever.
-                instance.id_document.delete(save=False)
+                try:
+                    instance.id_document.delete(save=False)
+                except (OSError, ValueError):
+                    pass
             instance.id_document = new_document
             instance.id_document_name = new_document.name[:255]
             instance.id_document_size = new_document.size
+
+        if new_document_back is not None:
+            if instance.id_document_back:
+                try:
+                    instance.id_document_back.delete(save=False)
+                except (OSError, ValueError):
+                    pass
+            instance.id_document_back = new_document_back
+            instance.id_document_back_name = new_document_back.name[:255]
+            instance.id_document_back_size = new_document_back.size
+
+        if new_face_video is not None:
+            if instance.face_video:
+                try:
+                    instance.face_video.delete(save=False)
+                except (OSError, ValueError):
+                    pass
+            instance.face_video = new_face_video
+            instance.face_video_name = new_face_video.name[:255]
+            instance.face_video_size = new_face_video.size
 
         if confirmed is not None and confirmed != instance.identity_confirmed:
             instance.identity_confirmed = confirmed
@@ -249,8 +317,53 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
         return instance
 
     def create(self, validated_data):
-        instance = StudentGuardian(onboarding=validated_data.pop("onboarding"))
+        onboarding = validated_data.pop("onboarding")
+        # Peek at evidence before it is consumed by `_apply_evidence`.
+        id_front = validated_data.get("id_document")
+        id_back = validated_data.get("id_document_back")
+        face = validated_data.get("face_video")
+        needs_match = bool(
+            onboarding.is_minor
+            and validated_data.get("identity_confirmed")
+            and id_front
+            and id_back
+            and face
+        )
+        if needs_match and not pending_match_covers(
+            onboarding, id_front=id_front, id_back=id_back, face=face
+        ):
+            # FE usually calls `/verify-identity/` first; if it did not, run
+            # the same check here so a single multipart create still gates.
+            try:
+                result = verify_id_and_face(
+                    id_front=id_front, id_back=id_back, face=face
+                )
+            except ValueError as exc:
+                raise serializers.ValidationError({"face_video": str(exc)}) from exc
+            except (ProviderQuotaError, ProviderTransportError, ProviderError) as exc:
+                raise serializers.ValidationError(
+                    {"face_video": str(exc) or "Identity check failed. Try again."}
+                ) from exc
+            apply_match_to_onboarding(onboarding, result)
+            if not result.passed:
+                raise serializers.ValidationError(
+                    {
+                        "face_video": result.reason
+                        or (
+                            "Front and back must be the same ID, and the face "
+                            "scan must match the ID photo."
+                        )
+                    }
+                )
+
+        instance = StudentGuardian(onboarding=onboarding)
         self._apply_evidence(instance, validated_data)
+        if needs_match:
+            instance.identity_match_passed = onboarding.identity_match_passed
+            instance.identity_match_same_card = onboarding.identity_match_same_card
+            instance.identity_match_face = onboarding.identity_match_face
+            instance.identity_match_reason = onboarding.identity_match_reason
+            instance.identity_match_at = onboarding.identity_match_at
         instance.save()
         return instance
 
@@ -272,6 +385,9 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
         source="get_document_type_display", read_only=True
     )
     document_url = serializers.SerializerMethodField()
+    document_back_url = serializers.SerializerMethodField()
+    has_document_back = serializers.BooleanField(read_only=True)
+    is_complete_id = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = StudentDocument
@@ -285,12 +401,20 @@ class StudentDocumentSerializer(serializers.ModelSerializer):
             "document_url",
             "original_name",
             "file_size",
+            "document_back_url",
+            "document_back_name",
+            "document_back_size",
+            "has_document_back",
+            "is_complete_id",
             "created_at",
         ]
         read_only_fields = fields
 
     def get_document_url(self, obj):
         return _absolute_url(obj.document, self.context.get("request"))
+
+    def get_document_back_url(self, obj):
+        return _absolute_url(obj.document_back, self.context.get("request"))
 
 
 class StudentDocumentCreateSerializer(serializers.ModelSerializer):
@@ -299,10 +423,20 @@ class StudentDocumentCreateSerializer(serializers.ModelSerializer):
     document = serializers.FileField(
         validators=[validate_credential_document], required=False, allow_null=True
     )
+    document_back = serializers.FileField(
+        validators=[validate_credential_document], required=False, allow_null=True
+    )
 
     class Meta:
         model = StudentDocument
-        fields = ["document_type", "title", "institution", "year_awarded", "document"]
+        fields = [
+            "document_type",
+            "title",
+            "institution",
+            "year_awarded",
+            "document",
+            "document_back",
+        ]
 
     def to_internal_value(self, data):
         # Multipart sends blank year as "" which IntegerField refuses before
@@ -332,29 +466,70 @@ class StudentDocumentCreateSerializer(serializers.ModelSerializer):
         return value
 
     def validate(self, attrs):
+        errors = {}
+        doc_type = attrs.get("document_type")
+        if self.instance is not None and doc_type is None:
+            doc_type = self.instance.document_type
+
         if self.instance is None and not attrs.get("document"):
-            raise serializers.ValidationError({"document": "Choose a file to upload."})
+            errors["document"] = "Choose a photo of the front of your ID."
+
+        # Government ID needs both sides — same rule as a parent's evidence.
+        if doc_type in StudentDocument.QUALIFYING_TYPES:
+            has_back = attrs.get("document_back") is not None or (
+                self.instance is not None and bool(self.instance.document_back)
+            )
+            if not has_back:
+                errors["document_back"] = (
+                    "Choose a photo of the back of the same ID or passport."
+                )
+
+        if errors:
+            raise serializers.ValidationError(errors)
         return attrs
 
     def create(self, validated_data):
-        document = validated_data["document"]
-        return StudentDocument.objects.create(
+        document = validated_data.pop("document")
+        document_back = validated_data.pop("document_back", None)
+        row = StudentDocument(
             original_name=document.name[:255],
             file_size=document.size,
+            document=document,
             **validated_data,
         )
+        if document_back is not None:
+            row.document_back = document_back
+            row.document_back_name = document_back.name[:255]
+            row.document_back_size = document_back.size
+        row.save()
+        if row.document_type in StudentDocument.QUALIFYING_TYPES:
+            clear_identity_match(row.onboarding)
+        return row
 
     def update(self, instance, validated_data):
         document = validated_data.pop("document", None)
+        document_back = validated_data.pop("document_back", None)
+        files_changed = document is not None or document_back is not None
         if document is not None:
             if instance.document:
                 instance.document.delete(save=False)
             instance.document = document
             instance.original_name = document.name[:255]
             instance.file_size = document.size
+        if document_back is not None:
+            if instance.document_back:
+                try:
+                    instance.document_back.delete(save=False)
+                except (OSError, ValueError):
+                    pass
+            instance.document_back = document_back
+            instance.document_back_name = document_back.name[:255]
+            instance.document_back_size = document_back.size
         for field, value in validated_data.items():
             setattr(instance, field, value)
         instance.save()
+        if files_changed and instance.document_type in StudentDocument.QUALIFYING_TYPES:
+            clear_identity_match(instance.onboarding)
         return instance
 
     def to_representation(self, instance):
@@ -453,6 +628,11 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
             "identity_declaration_accepted_at",
             "conduct_declaration_accepted",
             "conduct_declaration_accepted_at",
+            "identity_match_passed",
+            "identity_match_same_card",
+            "identity_match_face",
+            "identity_match_reason",
+            "identity_match_at",
             "email_verified",
             "email_verification_required",
             "submitted_at",
@@ -480,11 +660,9 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
     def get_has_qualifying_document(self, obj):
         # Read off the prefetched list rather than re-querying: the admin
         # detail view prefetches `documents` and this is the same question
-        # `missing_requirements` answers with a filter.
-        return any(
-            document.document_type in StudentDocument.QUALIFYING_TYPES
-            for document in obj.documents.all()
-        )
+        # `qualifying_id_documents` answers — front *and* back of a
+        # government ID.
+        return any(document.is_complete_id for document in obj.documents.all())
 
     def get_verification_video_url(self, obj):
         return verification_video_url(obj, self.context.get("request"))
@@ -659,11 +837,13 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
         for field, value in validated_data.items():
             setattr(instance, field, value)
 
+        evidence_changed = False
         if remove_video and instance.verification_video:
             instance.verification_video.delete(save=False)
             instance.verification_video = None
             instance.verification_video_name = ""
             instance.verification_video_size = None
+            evidence_changed = True
         if new_video is not None:
             if instance.verification_video:
                 # One verification video per application — replacing it should
@@ -672,6 +852,7 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
             instance.verification_video = new_video
             instance.verification_video_name = new_video.name[:255]
             instance.verification_video_size = new_video.size
+            evidence_changed = True
 
         for field, accepted in declarations.items():
             if accepted == getattr(instance, field):
@@ -682,6 +863,8 @@ class StudentOnboardingUpdateSerializer(serializers.ModelSerializer):
             setattr(instance, f"{field}_at", timezone.now() if accepted else None)
 
         instance.save()
+        if evidence_changed and not instance.is_minor:
+            clear_identity_match(instance)
         return instance
 
     def to_representation(self, instance):
