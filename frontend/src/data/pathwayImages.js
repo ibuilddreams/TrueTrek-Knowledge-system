@@ -1,14 +1,17 @@
-// Photographs for the nine seeded pathways, extracted from the design file
+// Photographs for the ten seeded pathways, extracted from the design file
 // into `public/images/design/`. Keyed by the pathway's slug, which is stable
-// (`seeddata` upserts these nine in place and keeps their primary keys) and is
+// (`seeddata` upserts these in place and keeps their primary keys) and is
 // what the API already sends, so nothing has to match on a display name.
 //
 // A slug with no entry here simply renders the card's gradient placeholder
 // rather than a broken image — a pathway an admin adds by hand has no
-// photograph of ours, and that is the correct outcome, not a bug. The
-// Emotional Intelligence pathway is in that position deliberately: it was
-// added after the design file was cut, so it has no photograph until the
-// client supplies one, and a placeholder is the honest stand-in.
+// photograph of ours, and that is the correct outcome, not a bug.
+//
+// Every seeded pathway now has one. The Emotional Intelligence photograph is
+// the one that did not come out of the design file (that pathway was added
+// after it was cut) and is the client's own supplied image, so it is smaller
+// than its neighbours — the cards crop to 4:3 with `object-cover`, which the
+// 3:2 source it shares with the rest of the set satisfies.
 const PATHWAY_IMAGES = {
   "the-coaching-pathway": "/images/design/path-coaching.webp",
   "the-entrepreneur-pathway": "/images/design/path-entrepreneur.webp",
@@ -20,6 +23,8 @@ const PATHWAY_IMAGES = {
   "the-mental-toughness-pathway": "/images/design/path-mental.webp",
   "the-recruiting-readiness-pathway": "/images/design/path-recruiting.webp",
   "the-athlete-ceo-pathway": "/images/design/path-ceo.webp",
+  "the-emotional-intelligence-pathway":
+    "/images/design/path-emotional-intelligence.webp",
 };
 
 export function pathwayImage(slug) {

@@ -54,11 +54,16 @@ export default function AdvisorOnboardingScreen({ sideRoom = null }) {
     queryFn: async () => (await getMyAdvisorApplication())?.data,
   });
 
+  // `roleLabel` is spelled out rather than read off the account: an advisor is
+  // a TEACHER account carrying `is_advisor`, and the flag is granted only at
+  // approval — so the account's own role reads "Teacher" right through the one
+  // screen that is wholly about advising.
   const frame = (children) => (
     <OnboardingScreenFrame
       id="advisor-onboarding-view"
       icon={Handshake}
       title="Advisory council onboarding"
+      roleLabel="Advisor"
       profileHref={profileHref}
       messagesHref={messagesHref}
     >

@@ -477,7 +477,7 @@ export default function AdvisorOnboardingWizard({ application, queryKey }) {
         onStepSelect={goToStep}
         disabled={isBusy}
         eyebrow="ADVISORY COUNCIL"
-        title="Apply to advise."
+        title="Become an advisor."
         intro="Six short steps. A person reads every application and checks what you send before students can book you."
         outro="An admin reviews what you sent — where you practice, your documents, your video and your safeguarding commitment. You will hear by email, and you join the advisor roster the moment you are approved."
         icon={Handshake}
