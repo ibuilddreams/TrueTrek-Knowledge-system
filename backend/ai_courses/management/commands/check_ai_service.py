@@ -122,7 +122,7 @@ class Command(BaseCommand):
         if category is None or instructor is None:
             raise CommandError(
                 "--generate needs at least one Category and one teacher account to build a "
-                "realistic request. Seed the database first (python manage.py seeddata)."
+                "realistic request. Create one of each first, in the admin portal or a shell."
             )
 
         form_payload = {

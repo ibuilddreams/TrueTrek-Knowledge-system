@@ -1,15 +1,15 @@
-"""Where the advisory council's shipped portraits live, for `seeddata`.
+"""Where the advisory council's shipped portraits live, for `syncadvisors`.
 
 The roster itself is `advisor.council` — live app code, because the homepage's
 inquiry endpoint resolves slugs against it too and a slug must not mean one
-advisor there and another here. This module is only the seed's half: which file
-belongs to whom, where it is copied to inside MEDIA_ROOT, and how to tell one
-of ours from a photograph somebody uploaded through the portal.
+advisor there and another here. This module is only the roster's asset half:
+which file belongs to whom, where it is copied to inside MEDIA_ROOT, and how to
+tell one of ours from a photograph somebody uploaded through the portal.
 """
 
 from pathlib import Path
 
-from advisor.council import (  # noqa: F401  (re-exported for the seed command)
+from advisor.council import (  # noqa: F401  (re-exported for `_advisor_roster`)
     ADVISOR_DEFS,
     ADVISOR_EMAIL_DOMAIN,
     HEADLINE_WITHOUT_CATEGORY,
@@ -21,17 +21,15 @@ from advisor.council import (  # noqa: F401  (re-exported for the seed command)
     legacy_advisor_emails,
 )
 
-#: Where the shipped portraits live. Same arrangement as `_assets/course_images`
-#: and `_assets/product_images`: in the repository rather than downloaded, so a
-#: seed on a server with no outbound network still ends with a roster that has
-#: faces.
+#: Where the shipped portraits live: in the repository rather than downloaded,
+#: so a run on a server with no outbound network still ends with a roster that
+#: has faces.
 ASSET_DIR = Path(__file__).resolve().parent / "_assets" / "advisor_images"
 
 #: Where a seeded portrait is stored inside MEDIA_ROOT. Its own folder under
 #: `avatars/`, so `is_seeded_advisor_avatar` can tell one of ours from a photo
 #: an advisor or an admin uploaded through the portal (which lands directly in
-#: `avatars/`) and never overwrite the latter — the rule
-#: `_course_images.is_seeded_thumbnail` follows.
+#: `avatars/`) and never overwrite the latter.
 MEDIA_PREFIX = "avatars/advisors"
 
 
