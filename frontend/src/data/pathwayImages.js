@@ -1,4 +1,4 @@
-// Photographs for the thirteen seeded pathways, extracted from the design file
+// Photographs for the fourteen seeded pathways, extracted from the design file
 // into `public/images/design/`. Keyed by the pathway's slug, which is stable
 // (`seeddata` upserts these in place and keeps their primary keys) and is
 // what the API already sends, so nothing has to match on a display name.
@@ -7,14 +7,14 @@
 // rather than a broken image — a pathway an admin adds by hand has no
 // photograph of ours, and that is the correct outcome, not a bug.
 //
-// Every seeded pathway now has one. Four did not come out of the design file,
-// because all four pathways were added after it was cut, and all four are
+// Every seeded pathway now has one. Five did not come out of the design file,
+// because all five pathways were added after it was cut, and all five are
 // smaller than their neighbours — which costs nothing, because the cards crop
-// to 4:3 with `object-cover` and all four are the 3:2 the rest of the set is.
+// to 4:3 with `object-cover` and all five are the 3:2 the rest of the set is.
 // Emotional Intelligence is the client's own supplied image; Financial
-// Literacy, Post-Sport Career and AI Fluency are each the CC0 photograph that
-// pathway's fifty courses are also carded with, cropped to 3:2 and converted
-// to WebP. Provenance for those three is in
+// Literacy, Post-Sport Career, AI Fluency and Recruiting & NIL are each the
+// CC0 photograph that pathway's fifty courses are also carded with, cropped to
+// 3:2 and converted to WebP. Provenance for those four is in
 // `backend/pathways/management/commands/_pathway_seeds/_assets/course_images/CREDITS.md`,
 // which names the card each one becomes.
 const PATHWAY_IMAGES = {
@@ -36,6 +36,8 @@ const PATHWAY_IMAGES = {
     "/images/design/path-post-sport-career.webp",
   "the-ai-fluency-future-proof-digital-skills-pathway":
     "/images/design/path-ai-fluency.webp",
+  "the-athletic-recruiting-nil-agent-literacy-pathway":
+    "/images/design/path-recruiting-nil.webp",
 };
 
 export function pathwayImage(slug) {

@@ -17,14 +17,17 @@ import tempfile
 from io import StringIO
 from pathlib import Path
 
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
 from django.utils.text import slugify
 
 from common.models import Status
 from courses.levels import parse_level_label
 from courses.models import Category, Course, Tag
+from enrollments.models import Enrollment
 from pathways.management.commands._pathway_seeds import (
     PATHWAY_SEEDS,
     SeedError,
@@ -37,11 +40,19 @@ from pathways.management.commands.seed_pathways import (
     THUMBNAILS_PER_CATEGORY,
     build_course_title,
 )
-from pathways.models import Audience, Pathway, PathwayCourse, PathwayTier
+from pathways.models import (
+    Audience,
+    Pathway,
+    PathwayCourse,
+    PathwayEnrollment,
+    PathwayTier,
+)
+from pathways.services import PATHWAY_COURSE_ORDERING
 from tiers.models import Tier, TierPathway
 
 FINANCIAL = next(s for s in PATHWAY_SEEDS if s["key"] == "financial_literacy")
 POST_SPORT = next(s for s in PATHWAY_SEEDS if s["key"] == "post_sport_career")
+RECRUITING = next(s for s in PATHWAY_SEEDS if s["key"] == "recruiting_nil_agent")
 
 # Every ladder rung any seed asks for, so the fixtures below cover the whole
 # registry rather than the two pathways that exist today.
@@ -102,6 +113,14 @@ class SeedRegistryTests(TestCase):
     def test_no_two_seeds_claim_one_course_code(self):
         codes = [c["code"] for s in PATHWAY_SEEDS for c in s["courses"]]
         self.assertEqual(len(codes), len(set(codes)))
+
+    def test_the_recruiting_sheet_keeps_its_own_prefix(self):
+        """Its sheet numbers these REC-101…REC-510, which the catalog's
+        Recruiting Readiness courses already hold. The prefix moved instead —
+        see that module's docstring — and this is what stops it moving back."""
+        self.assertTrue(
+            all(c["code"].startswith("NIL-") for c in RECRUITING["courses"])
+        )
 
     def test_a_seed_that_reopens_a_tier_is_rejected(self):
         broken = dict(FINANCIAL)
@@ -321,6 +340,350 @@ class SelectionTests(SeedingTestCase):
         # Copying a file is not covered by the transaction, so a dry run must
         # not copy one either.
         self.assertFalse((self.media_root / SEED_THUMBNAIL_DIR).exists())
+
+
+class CodeCollisionTests(SeedingTestCase):
+    """A code already owned by another pathway stops the run.
+
+    This is the check `validate` cannot do, because it depends on what a
+    particular database holds — and the one that catches two curriculum sheets
+    colliding on one numbering, which is how the recruiting sheet's
+    REC-101…REC-510 met The Recruiting Readiness Pathway's ten authored
+    courses.
+    """
+
+    def _claim(self, code, pathway_name=None):
+        """A course under `code`, owned by a pathway this registry did not make."""
+        category, _ = Category.objects.get_or_create(name="Theirs")
+        course = Course.objects.create(
+            code=code, title=f"{code}: theirs", category=category
+        )
+        # A name of its own per call: `Pathway.slug` is unique, so claiming
+        # three codes from one pathway name would fail on the slug rather than
+        # on what is being tested.
+        pathway = Pathway.objects.create(
+            name=pathway_name or f"Somebody Else's Pathway ({code})"
+        )
+        PathwayCourse.objects.create(pathway=pathway, course=course, order=1)
+        return course
+
+    def test_a_code_owned_by_another_pathway_refuses_the_run(self):
+        taken = self._claim(
+            RECRUITING["courses"][0]["code"], "Somebody Else's Pathway"
+        )
+
+        with self.assertRaises(CommandError) as caught:
+            seed()
+
+        message = str(caught.exception)
+        self.assertIn(taken.code, message)
+        self.assertIn("Somebody Else's Pathway", message)
+        # Refused before the transaction opens, so nothing at all was written.
+        self.assertFalse(Pathway.objects.filter(slug=FINANCIAL["slug"]).exists())
+        self.assertFalse((self.media_root / SEED_THUMBNAIL_DIR).exists())
+
+    def test_the_refusal_names_every_clash_not_only_the_first(self):
+        for course_def in RECRUITING["courses"][:3]:
+            self._claim(course_def["code"])
+
+        with self.assertRaises(CommandError) as caught:
+            seed()
+
+        message = str(caught.exception)
+        self.assertIn("3 course code(s)", message)
+        for course_def in RECRUITING["courses"][:3]:
+            self.assertIn(course_def["code"], message)
+
+    def test_allow_shared_courses_proceeds_and_says_so(self):
+        taken = self._claim(RECRUITING["courses"][0]["code"])
+
+        output = seed("--allow-shared-courses")
+
+        self.assertIn(taken.code, output)
+        self.assertTrue(Pathway.objects.filter(slug=RECRUITING["slug"]).exists())
+        # Adopted, not rewritten: the other pathway keeps its course.
+        taken.refresh_from_db()
+        self.assertEqual(taken.title, f"{taken.code}: theirs")
+        self.assertEqual(PathwayCourse.objects.filter(course=taken).count(), 2)
+
+    def test_a_course_belonging_to_no_pathway_is_not_a_clash(self):
+        category, _ = Category.objects.get_or_create(name="Loose")
+        loose = Course.objects.create(
+            code=RECRUITING["courses"][0]["code"], title="Made by hand", category=category
+        )
+
+        seed()
+
+        loose.refresh_from_db()
+        self.assertEqual(loose.title, "Made by hand")
+        self.assertTrue(
+            PathwayCourse.objects.filter(
+                pathway=self.pathway(RECRUITING), course=loose
+            ).exists()
+        )
+
+    def test_the_seeded_pathways_do_not_clash_with_each_other(self):
+        """Seeding twice must not read the first run's own rows as a clash."""
+        seed()
+        seed()  # would raise if a seed's own courses counted against it
+
+
+class AdoptionTests(SeedingTestCase):
+    """A seed's `adopt` block: moving another pathway's courses into it.
+
+    The only thing in this package that takes anything away from anywhere, so
+    what is pinned here is mostly what it must not do.
+    """
+
+    ADOPT = RECRUITING["adopt"]
+
+    def setUp(self):
+        super().setUp()
+        self.source = Pathway.objects.create(
+            name="The Recruiting Readiness Pathway",
+            slug=self.ADOPT["from_pathway_slug"],
+            status=Status.PUBLISHED,
+            base_price=249,
+        )
+        category, _ = Category.objects.get_or_create(name="Theirs")
+        self.theirs = {}
+        for order, entry in enumerate(self.ADOPT["courses"], start=1):
+            course = Course.objects.create(
+                code=entry["code"],
+                title=f"{entry['code']}: their own title",
+                category=category,
+                amount=42,
+                status=Status.PUBLISHED,
+            )
+            PathwayCourse.objects.create(
+                pathway=self.source, course=course, order=order
+            )
+            self.theirs[entry["code"]] = course
+
+    def test_the_courses_move_into_the_new_pathway(self):
+        seed()
+
+        target = self.pathway(RECRUITING)
+        self.assertEqual(
+            PathwayCourse.objects.filter(pathway=target).count(),
+            len(RECRUITING["courses"]) + len(self.ADOPT["courses"]),
+        )
+        self.assertEqual(PathwayCourse.objects.filter(pathway=self.source).count(), 0)
+
+    def test_an_adopted_course_is_not_rewritten_even_with_update_existing(self):
+        seed("--update-existing")
+
+        for code, course in self.theirs.items():
+            with self.subTest(code):
+                course.refresh_from_db()
+                self.assertEqual(course.title, f"{code}: their own title")
+                self.assertEqual(course.amount, 42)
+                self.assertEqual(course.description, "")
+                self.assertEqual(course.learning_outcomes, [])
+
+    def test_each_adopted_course_lands_in_the_band_its_seed_names(self):
+        seed()
+
+        target = self.pathway(RECRUITING)
+        bands = {
+            t.order: t
+            for t in PathwayTier.objects.filter(pathway=target)
+        }
+        for entry in self.ADOPT["courses"]:
+            with self.subTest(entry["code"]):
+                row = PathwayCourse.objects.get(
+                    pathway=target, course=self.theirs[entry["code"]]
+                )
+                self.assertEqual(row.tier, bands[entry["tier"]])
+
+    def test_an_adopted_course_reads_after_the_sheet_s_own_in_its_band(self):
+        seed()
+
+        target = self.pathway(RECRUITING)
+        ordered = list(
+            PathwayCourse.objects.filter(pathway=target)
+            .order_by(*PATHWAY_COURSE_ORDERING)
+            .values_list("course__code", flat=True)
+        )
+        sheet_tier_one = [
+            c["code"] for c in RECRUITING["courses"] if c["tier"] == 1
+        ]
+        adopted_tier_one = [
+            e["code"] for e in self.ADOPT["courses"] if e["tier"] == 1
+        ]
+        self.assertEqual(
+            ordered[: len(sheet_tier_one) + len(adopted_tier_one)],
+            sheet_tier_one + adopted_tier_one,
+        )
+
+    def test_the_emptied_source_is_archived_not_deleted(self):
+        seed()
+
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.status, Status.ARCHIVED)
+        self.assertTrue(Pathway.objects.filter(pk=self.source.pk).exists())
+
+    def test_a_source_still_holding_a_course_is_left_published(self):
+        extra = Course.objects.create(
+            code="THEIRS-1", title="Not in the block", category=self.theirs["REC-101"].category
+        )
+        PathwayCourse.objects.create(pathway=self.source, course=extra, order=99)
+
+        output = seed()
+
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.status, Status.PUBLISHED)
+        self.assertIn("still holds 1 course", output)
+
+    def test_student_enrolments_are_untouched(self):
+        """An enrolment belongs to the course, not the bundle it came through."""
+        before = {
+            code: Enrollment.objects.filter(course=course).count()
+            for code, course in self.theirs.items()
+        }
+
+        seed()
+
+        for code, course in self.theirs.items():
+            self.assertEqual(
+                Enrollment.objects.filter(course=course).count(), before[code], code
+            )
+
+    def test_a_purchase_of_the_source_pathway_survives(self):
+        user = get_user_model().objects.create_user(
+            username="buyer", email="buyer@example.com", password="x"
+        )
+        PathwayEnrollment.objects.create(
+            user=user, pathway=self.source, price_paid=249
+        )
+
+        seed()
+
+        self.assertTrue(
+            PathwayEnrollment.objects.filter(user=user, pathway=self.source).exists()
+        )
+
+    def test_the_source_s_own_bands_audiences_and_rungs_are_left_alone(self):
+        band = PathwayTier.objects.create(pathway=self.source, name="Their band", order=1)
+        audience = Audience.objects.get(slug="student-athletes")
+        self.source.audiences.add(audience)
+        rung = Tier.objects.first()
+        TierPathway.objects.create(tier=rung, pathway=self.source, order=50)
+
+        seed()
+
+        self.assertTrue(PathwayTier.objects.filter(pk=band.pk).exists())
+        self.assertIn(audience, self.source.audiences.all())
+        self.assertTrue(
+            TierPathway.objects.filter(tier=rung, pathway=self.source).exists()
+        )
+
+    def test_a_course_an_admin_moved_elsewhere_is_left_where_it_is(self):
+        seed()
+        target = self.pathway(RECRUITING)
+        elsewhere = Pathway.objects.create(name="An admin's bundle")
+        row = PathwayCourse.objects.get(pathway=target, course=self.theirs["REC-101"])
+        row.pathway = elsewhere
+        row.tier = None
+        row.save()
+
+        seed()
+
+        self.assertTrue(
+            PathwayCourse.objects.filter(
+                pathway=elsewhere, course=self.theirs["REC-101"]
+            ).exists()
+        )
+        self.assertFalse(
+            PathwayCourse.objects.filter(
+                pathway=target, course=self.theirs["REC-101"]
+            ).exists()
+        )
+
+    def test_a_code_nothing_carries_is_skipped_rather_than_created(self):
+        gone = self.theirs["REC-303"]
+        PathwayCourse.objects.filter(course=gone).delete()
+        gone.delete()
+
+        output = seed()
+
+        self.assertIn("nothing to adopt for REC-303", output)
+        self.assertFalse(Course.objects.filter(code="REC-303").exists())
+        self.assertEqual(
+            PathwayCourse.objects.filter(pathway=self.pathway(RECRUITING)).count(),
+            len(RECRUITING["courses"]) + len(self.ADOPT["courses"]) - 1,
+        )
+
+    def test_is_idempotent(self):
+        seed()
+        counts = {
+            model: model.objects.count()
+            for model in (Course, Pathway, PathwayTier, PathwayCourse)
+        }
+        seed()
+        for model, count in counts.items():
+            self.assertEqual(model.objects.count(), count, model.__name__)
+
+    def test_the_buyer_of_an_archived_source_can_still_open_it(self):
+        """A purchase must not stop working because the bundle left the catalog.
+
+        `MyPathwaysView` lists a purchase whatever the pathway's status is, so
+        without `services.readable_status_filter` the card is listed and then
+        404s when it is opened.
+        """
+        user = get_user_model().objects.create_user(
+            username="buyer2", email="buyer2@example.com", password="x"
+        )
+        PathwayEnrollment.objects.create(
+            user=user, pathway=self.source, price_paid=249
+        )
+        seed()
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.status, Status.ARCHIVED)
+
+        client = APIClient()
+        client.force_authenticate(user=user)
+        self.assertEqual(
+            client.get(f"/api/pathways/public/{self.source.pk}/").status_code, 200
+        )
+        self.assertEqual(
+            client.get(f"/api/pathways/public/{self.source.slug}/").status_code, 200
+        )
+
+    def test_an_archived_source_stays_hidden_from_everybody_else(self):
+        seed()
+
+        anonymous = APIClient()
+        self.assertEqual(
+            anonymous.get(f"/api/pathways/public/{self.source.pk}/").status_code, 404
+        )
+
+        stranger = get_user_model().objects.create_user(
+            username="stranger", email="stranger@example.com", password="x"
+        )
+        client = APIClient()
+        client.force_authenticate(user=stranger)
+        self.assertEqual(
+            client.get(f"/api/pathways/public/{self.source.pk}/").status_code, 404
+        )
+
+        listed = anonymous.get("/api/pathways/public/", {"page_size": 100}).json()
+        names = [p["name"] for p in listed["data"]["results"]]
+        self.assertNotIn(self.source.name, names)
+
+    def test_the_run_works_when_the_source_pathway_does_not_exist(self):
+        """A fresh database that never had the old bundle."""
+        PathwayCourse.objects.filter(pathway=self.source).delete()
+        self.source.delete()
+        for course in list(self.theirs.values()):
+            course.delete()
+
+        seed()
+
+        self.assertEqual(
+            PathwayCourse.objects.filter(pathway=self.pathway(RECRUITING)).count(),
+            len(RECRUITING["courses"]),
+        )
 
 
 class AdminEditsSurviveTests(SeedingTestCase):

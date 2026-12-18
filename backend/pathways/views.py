@@ -53,6 +53,7 @@ from .services import (
     delete_custom_pathway,
     delete_pathway_tier,
     pathway_tier_prefetch,
+    readable_status_filter,
     reorder_pathway_courses,
     reorder_pathway_tiers,
     update_custom_pathway,
@@ -149,8 +150,13 @@ class PublicPathwayDetailView(generics.GenericAPIView):
 
     def get(self, request, pk):
         try:
-            pathway = Pathway.objects.filter(visible_pathway_filter(request.user)).get(
-                pk=pk, status=Status.PUBLISHED
+            pathway = (
+                Pathway.objects.filter(
+                    visible_pathway_filter(request.user),
+                    readable_status_filter(request.user),
+                )
+                .distinct()
+                .get(pk=pk)
             )
         except Pathway.DoesNotExist:
             return error_response(message="Pathway with the given id does not exist.", status_code=404)
@@ -171,8 +177,13 @@ class PublicPathwayDetailBySlugView(generics.GenericAPIView):
 
     def get(self, request, slug):
         try:
-            pathway = Pathway.objects.filter(visible_pathway_filter(request.user)).get(
-                slug=slug, status=Status.PUBLISHED
+            pathway = (
+                Pathway.objects.filter(
+                    visible_pathway_filter(request.user),
+                    readable_status_filter(request.user),
+                )
+                .distinct()
+                .get(slug=slug)
             )
         except Pathway.DoesNotExist:
             return error_response(

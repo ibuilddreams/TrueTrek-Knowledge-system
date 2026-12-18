@@ -35,6 +35,20 @@ an upsert on a natural key and **nothing is ever deleted**:
   attached course was unfiled and the plan accounts for all of them.
 * **Course attachments are added, never removed**, and the ladder rungs a
   pathway hangs off are added, never moved.
+* **Adopting another pathway's courses is the one exception**, and it is
+  declared course by course in a seed's `adopt` block
+  (`_pathway_seeds/__init__.py` documents it in full). An adopted course is
+  moved, never created, renamed, repriced or rewritten; it is detached only
+  from the pathway the block names; and that pathway is archived rather than
+  deleted once the move has emptied it. Students keep every enrolment, because
+  an enrolment belongs to the course rather than to the bundle it was reached
+  through.
+* **A code already owned by another pathway stops the run.** The client's
+  sheets number their courses independently and collide with this catalog
+  often (see `_pathway_seeds/__init__.py`), and adopting somebody else's
+  course would attach it to a second bundle under the wrong title. The check
+  runs before anything is written and names what it found;
+  `--allow-shared-courses` is the override.
 * **The card photographs are shipped in the repository**
   (`_pathway_seeds/_assets/course_images/`) and copied into
   `MEDIA_ROOT/course_thumbnails/seed/`, so this works on a server with no
@@ -207,6 +221,16 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            "--allow-shared-courses",
+            action="store_true",
+            help=(
+                "Proceed even when a course this run would seed already "
+                "belongs to another pathway. Off by default, because that is "
+                "almost always two sheets colliding on one code rather than a "
+                "course deliberately shared between bundles."
+            ),
+        )
+        parser.add_argument(
             "--keep-pathway-copy",
             action="store_true",
             help=(
@@ -220,6 +244,7 @@ class Command(BaseCommand):
         self.dry_run = options["dry_run"]
         self.update_existing = options["update_existing"]
         self.keep_pathway_copy = options["keep_pathway_copy"]
+        self.allow_shared_courses = options["allow_shared_courses"]
 
         # Every seed in the registry is checked, not only the ones being run:
         # a malformed file is worth hearing about before it is the one you
@@ -238,6 +263,8 @@ class Command(BaseCommand):
                     f"({len(seed['courses'])} courses, {len(seed['tiers'])} tiers)"
                 )
             return
+
+        self._assert_codes_are_free(seeds)
 
         try:
             with transaction.atomic():
@@ -268,14 +295,74 @@ class Command(BaseCommand):
         # reads the same however the flags were written.
         return [seed for seed in PATHWAY_SEEDS if seed["key"] in set(keys)]
 
+    def _assert_codes_are_free(self, seeds):
+        """Refuses a run whose codes are already owned by another pathway.
+
+        `validate` can only see the registry; this is the half that depends on
+        what a particular database holds, and it is the check that would have
+        caught the recruiting sheet numbering its courses REC-101…REC-510 over
+        ten courses The Recruiting Readiness Pathway already owned, each with
+        six or seven hand-authored modules. Adopting them would have attached
+        them to a second bundle under the wrong titles.
+
+        A code that exists but belongs to **no** pathway is fine and is adopted
+        as before — that is a course an admin made by hand, or one left behind
+        by an earlier run — so only a real conflict stops anything. Run before
+        the transaction opens, so a refusal has written nothing at all.
+        """
+        wanted = {
+            course["code"]: seed["name"]
+            for seed in seeds
+            for course in seed["courses"]
+        }
+        # A pathway a seed is deliberately adopting from is not a clash: that
+        # is the declared exception, and the move is what this run is for.
+        own_slugs = {seed["slug"] for seed in PATHWAY_SEEDS} | {
+            seed["adopt"]["from_pathway_slug"]
+            for seed in PATHWAY_SEEDS
+            if seed.get("adopt")
+        }
+        clashes = (
+            PathwayCourse.objects.filter(course__code__in=wanted)
+            .exclude(pathway__slug__in=own_slugs)
+            .select_related("course", "pathway")
+            .order_by("course__code")
+        )
+
+        lines = [
+            f"    {pc.course.code} is {pc.course.title!r} in "
+            f"{pc.pathway.name!r}, but {wanted[pc.course.code]!r} wants that code"
+            for pc in clashes
+        ]
+        if not lines:
+            return
+
+        message = (
+            f"{len(lines)} course code(s) already belong to another pathway:\n"
+            + "\n".join(lines)
+            + "\n\n  Two curriculum sheets have collided on one numbering. "
+            "Give the new sheet its own prefix in its `_pathway_seeds` module "
+            "and keep its running order, the way the Coaching sheet keeps COH- "
+            "and the recruiting sheet keeps NIL-. Renaming the courses above "
+            "would rewrite a bundle somebody may have bought.\n"
+            "  Pass --allow-shared-courses only if sharing them really is what "
+            "you want."
+        )
+        if self.allow_shared_courses:
+            self.stdout.write(self.style.WARNING(f"  ! {message}"))
+            return
+        raise CommandError(message)
+
     def _seed_one(self, seed):
         self.stdout.write(self.style.MIGRATE_HEADING(f"\n{seed['name']}"))
         category = self._category(seed)
         courses_by_code = self._seed_courses(seed, category)
+        adopted = self._resolve_adopted(seed)
         pathway = self._upsert_pathway(seed)
         tiers_by_index = self._seed_pathway_tiers(seed, pathway)
-        self._attach_courses(seed, pathway, tiers_by_index, courses_by_code)
+        self._attach_courses(seed, pathway, tiers_by_index, courses_by_code, adopted)
         self._attach_to_ladder(seed, pathway)
+        self._archive_emptied_source(seed)
 
     def _category(self, seed):
         category, created = Category.objects.get_or_create(
@@ -376,6 +463,138 @@ class Command(BaseCommand):
             if thumbnail:
                 names[code] = thumbnail
         return names
+
+    # ----------------------------------------------------------- adoption
+
+    def _resolve_adopted(self, seed):
+        """`[(Course, tier index), ...]` for a seed's `adopt` block.
+
+        Looks the courses up and **never creates one**: an adopted course is by
+        definition one that already exists somewhere else, so a code nothing
+        carries is a mistake in the seed or a database that never had the old
+        pathway, and inventing a row would be the wrong answer to both.
+        """
+        adopt = seed.get("adopt")
+        if not adopt:
+            return []
+
+        wanted = {entry["code"]: entry["tier"] for entry in adopt["courses"]}
+        found = {c.code: c for c in Course.objects.filter(code__in=wanted)}
+        missing = sorted(set(wanted) - set(found))
+        if missing:
+            self.stdout.write(
+                self.style.WARNING(
+                    f"  ! nothing to adopt for {', '.join(missing)} — no course "
+                    "carries that code here, so it is skipped."
+                )
+            )
+        # In the block's own order, so the band each lands in reads the way the
+        # file lists them.
+        return [
+            (found[entry["code"]], entry["tier"])
+            for entry in adopt["courses"]
+            if entry["code"] in found
+        ]
+
+    def _adoptable(self, seed, pathway, adopted, attached):
+        """The adopted courses this run may still touch.
+
+        One qualifies while it is **still in the source pathway** (the move has
+        not happened yet) or **already in this one** (it has, and this is a
+        rerun). Anything else is a course somebody has since moved of their own
+        accord, and putting it back would undo a decision this command has no
+        business second-guessing — so it is reported and left where it is.
+        """
+        adopt = seed.get("adopt")
+        if not adopt or not adopted:
+            return list(adopted)
+
+        in_source = set(
+            PathwayCourse.objects.filter(
+                pathway__slug=adopt["from_pathway_slug"],
+                course__in=[course for course, _tier in adopted],
+            ).values_list("course_id", flat=True)
+        )
+        keep, moved_on = [], []
+        for course, tier_index in adopted:
+            if course.id in attached or course.id in in_source:
+                keep.append((course, tier_index))
+            else:
+                moved_on.append(course.code)
+        if moved_on:
+            self.stdout.write(
+                f"    {len(moved_on)} adopted course(s) are no longer in "
+                f"{adopt['from_pathway_slug']!r} and not here either, so they "
+                f"are left where they are: {', '.join(sorted(moved_on))}"
+            )
+        return keep
+
+    def _detach_from_source(self, seed, pathway, adopted):
+        """Removes the adopted courses from the pathway they came from.
+
+        Only from the slug the block names, and only while they are still
+        there: a course an admin has since moved elsewhere, or one already in
+        this pathway, is left exactly where it is, so a rerun is a no-op and an
+        admin's later decision is never undone. Nothing but the join row is
+        deleted — the course, its modules, its enrolments and the source
+        pathway all stay.
+        """
+        adopt = seed.get("adopt")
+        if not adopt or not adopted:
+            return
+        source = Pathway.objects.filter(slug=adopt["from_pathway_slug"]).first()
+        if source is None or source.pk == pathway.pk:
+            return
+
+        rows = PathwayCourse.objects.filter(
+            pathway=source, course__in=[course for course, _tier in adopted]
+        )
+        moved = [row.course.code for row in rows.select_related("course")]
+        if not moved:
+            return
+        rows.delete()
+        self.stdout.write(
+            f"  - detached {len(moved)} course(s) from {source.name!r}: "
+            f"{', '.join(sorted(moved))}"
+        )
+
+    def _archive_emptied_source(self, seed):
+        """Archives the pathway an `adopt` block emptied.
+
+        A published, priced bundle advertising "0 courses" is worse than one
+        out of the catalog, and archiving is one click to undo in the admin.
+        It is **never deleted**, and neither are its own bands, its audiences,
+        its ladder rungs or the purchase rows against it — a student who bought
+        it keeps every course they reached through it, because an enrolment
+        belongs to the course.
+
+        Anything still attached to it means it was not this command that
+        emptied it, so it is left published and the run says so.
+        """
+        adopt = seed.get("adopt")
+        if not adopt or not adopt["archive_source_when_empty"]:
+            return
+        source = Pathway.objects.filter(slug=adopt["from_pathway_slug"]).first()
+        if source is None:
+            return
+
+        remaining = PathwayCourse.objects.filter(pathway=source).count()
+        if remaining:
+            self.stdout.write(
+                f"    {source.name!r} still holds {remaining} course(s), "
+                "so it is left as it is."
+            )
+            return
+        if source.status == Status.ARCHIVED:
+            return
+        source.status = Status.ARCHIVED
+        source.save(update_fields=["status", "updated_at"])
+        self.stdout.write(
+            self.style.WARNING(
+                f"  ~ {source.name!r} is now empty and has been ARCHIVED "
+                "(reversible in Admin -> Pathways)."
+            )
+        )
 
     # ---------------------------------------------------------------- courses
 
@@ -631,13 +850,28 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------ attachments
 
-    def _attach_courses(self, seed, pathway, tiers_by_index, courses_by_code):
+    def _attach_courses(self, seed, pathway, tiers_by_index, courses_by_code, adopted=()):
         """Attaches a pathway's courses and files them under their bands.
 
         Attachments are added and never removed, and a course is filed under a
         band only while it is filed nowhere — so a course an admin attached by
         hand, and a course an admin moved into a different band, both survive a
         rerun untouched.
+
+        Adopted courses (a seed's `adopt` block) are attached here too, after
+        the sheet's own courses in each band. They need no further ordering
+        work: `PATHWAY_COURSE_ORDERING` reads the band first and then `order`,
+        so a course appended at the end of the list still lands at the end of
+        its own band.
+
+        **Adoption is a move, not a standing attachment**, which is the one
+        place this method departs from "added, never removed". A seeded course
+        detached by an admin is re-attached on the next run, because the sheet
+        says it belongs here; an adopted course is not, because the sheet says
+        nothing about it at all — it belongs to the pathway it came from, and
+        this run is a one-time move. So one is adopted only while it is still
+        in the source pathway, or already here; a course an admin has since
+        moved somewhere else of their own accord is left exactly there.
         """
         attached = {
             pc.course_id: pc
@@ -646,10 +880,29 @@ class Command(BaseCommand):
         was_unfiled = all(pc.tier_id is None for pc in attached.values())
         before = len(attached)
 
+        adopted = self._adoptable(seed, pathway, adopted, attached)
+        self._detach_from_source(seed, pathway, adopted)
+
+        # Band by band: the sheet's own courses in the sheet's order, then
+        # anything adopted into that band. On a first run this is also the
+        # order `_apply_sheet_order` writes.
+        adopted_by_tier = {}
+        for course, tier_index in adopted:
+            adopted_by_tier.setdefault(tier_index, []).append(course)
+        plan = []
+        for index in sorted(tiers_by_index):
+            plan += [
+                (courses_by_code[d["code"]], index)
+                for d in seed["courses"]
+                if d["tier"] == index
+            ]
+            plan += [(course, index) for course in adopted_by_tier.get(index, [])]
+
         ordered_rows = []
         filed = 0
-        for course_def in seed["courses"]:
-            course = courses_by_code[course_def["code"]]
+        adopted_ids = {course.id for course, _tier in adopted}
+        newly_adopted = 0
+        for course, tier_index in plan:
             pathway_course = attached.get(course.id)
             if pathway_course is None:
                 # Appended at the next free order rather than at the list
@@ -662,16 +915,19 @@ class Command(BaseCommand):
                     order=get_next_order(PathwayCourse.objects.filter(pathway=pathway)),
                 )
                 attached[course.id] = pathway_course
+                if course.id in adopted_ids:
+                    newly_adopted += 1
 
-            tier = tiers_by_index[course_def["tier"]]
+            tier = tiers_by_index[tier_index]
             ordered_rows.append((pathway_course, tier))
             if pathway_course.tier_id is None:
                 pathway_course.tier = tier
                 pathway_course.save(update_fields=["tier", "updated_at"])
                 filed += 1
 
+        adopted_note = f" ({newly_adopted} adopted)" if newly_adopted else ""
         self.stdout.write(
-            f"  Pathway courses: {len(attached) - before} attached, "
+            f"  Pathway courses: {len(attached) - before} attached{adopted_note}, "
             f"{filed} filed under a tier, {len(attached)} in the bundle."
         )
 
