@@ -48,6 +48,21 @@ copying them in can only ever restore a picture, never change one.
 | `professional-3.jpg` | Writing Papers | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/writing-papers-Y01VDYAX63) |
 | `professional-4.jpg` | Work Business | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/work-business-J5LXKNDREC) |
 
+## Athletic
+
+Carries The Athletic Recruiting, NIL & Agent Literacy Pathway, and is the pool
+the catalog's existing Recruiting Readiness and Mental Toughness courses
+already use — so these four are shipped under the names those courses already
+point at, and copying them in can only ever restore a picture, never change
+one.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `athletic-1.jpg` | Fitness Runner | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/fitness-runner-OJRAM6WIRV) |
+| `athletic-2.jpg` | Shoe Runner | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/shoe-runner-X0BGOIK7NW) |
+| `athletic-3.jpg` | Male Fitness | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/male-fitness-ITU4JG3WXJ) |
+| `athletic-4.jpg` | Athlete Resting | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/athlete-resting-AFJ2XWSUM0) |
+
 ## AI & Digital Skills
 
 Carries The AI Fluency & Future-Proof Digital Skills Pathway, and is the one
@@ -87,3 +102,4 @@ one thing is the point.
 | `legacy-family-offices-1.jpg` | `path-financial-literacy.webp` |
 | `professional-1.jpg` | `path-post-sport-career.webp` |
 | `ai-digital-skills-3.jpg` | `path-ai-fluency.webp` |
+| `athletic-1.jpg` | `path-recruiting-nil.webp` |
