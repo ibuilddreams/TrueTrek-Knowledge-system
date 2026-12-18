@@ -3,7 +3,11 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from courses.models import Category, Course
-from quizzes.constants import DEFAULT_QUESTIONS_PER_QUIZ, MAX_QUESTIONS_PER_QUIZ
+from quizzes.constants import (
+    DEFAULT_QUESTIONS_PER_QUIZ,
+    MAX_QUESTIONS_PER_QUIZ,
+    MIN_QUESTIONS_PER_QUIZ,
+)
 from tiers.models import Tier
 
 from .models import AICourseGeneration
@@ -55,7 +59,9 @@ class GenerationRequestSerializer(serializers.Serializer):
     # of its own: a generated quiz is a quiz, and an admin who never opened the field
     # should not get a shorter one than a hand-authored course's.
     questions_per_quiz = serializers.IntegerField(
-        min_value=1, max_value=MAX_QUESTIONS_PER_QUIZ, default=DEFAULT_QUESTIONS_PER_QUIZ
+        min_value=MIN_QUESTIONS_PER_QUIZ,
+        max_value=MAX_QUESTIONS_PER_QUIZ,
+        default=DEFAULT_QUESTIONS_PER_QUIZ,
     )
     include_assignments = serializers.BooleanField(default=True)
     # Whether the generated quizzes' short-answer questions and generated

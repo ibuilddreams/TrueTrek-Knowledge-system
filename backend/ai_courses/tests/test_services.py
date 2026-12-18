@@ -163,6 +163,7 @@ class ConcurrencyAndQuotaTests(TestCase):
         self.assertEqual(job.model_name, "")
 
     def test_reap_stale_jobs_marks_stale_running_as_failed(self):
+        # No external_job_id — nothing on the AI service to reattach to.
         job = AICourseGeneration.objects.create(
             requested_by=self.admin,
             status=GenerationStatus.RUNNING,
@@ -174,6 +175,7 @@ class ConcurrencyAndQuotaTests(TestCase):
 
         job.refresh_from_db()
         self.assertEqual(job.status, GenerationStatus.FAILED)
+        self.assertIn("server restarted", job.error_message)
 
     def test_reap_stale_jobs_leaves_fresh_running_jobs_alone(self):
         job = AICourseGeneration.objects.create(
@@ -186,6 +188,63 @@ class ConcurrencyAndQuotaTests(TestCase):
 
         job.refresh_from_db()
         self.assertEqual(job.status, GenerationStatus.RUNNING)
+
+    def test_reap_stale_jobs_reattaches_when_external_job_still_running(self):
+        job = AICourseGeneration.objects.create(
+            requested_by=self.admin,
+            status=GenerationStatus.RUNNING,
+            input_payload={},
+            external_job_id="svc-alive-1",
+            heartbeat_at=timezone.now() - timedelta(seconds=999),
+            step="Generating course",
+            progress_percent=20,
+        )
+        provider = StubCourseProvider()
+        # fetch_job is what recovery uses before spawning resume.
+        provider.fetch_job = lambda job_id: {"status": "running", "stage": "writing"}
+
+        started = []
+
+        def fake_thread(target=None, args=(), kwargs=None, daemon=None):
+            started.append((target, args))
+            class _T:
+                def start(self_inner):
+                    return None
+            return _T()
+
+        with self.settings(AI_STALE_JOB_THRESHOLD_SECONDS=180):
+            with patch("ai_courses.services.get_course_provider", return_value=provider):
+                with patch("ai_courses.services.threading.Thread", side_effect=fake_thread):
+                    services.reap_stale_jobs()
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, GenerationStatus.RUNNING)
+        self.assertEqual(job.step, "Reconnecting to AI service")
+        self.assertEqual(len(started), 1)
+        self.assertIs(started[0][0], services._resume_generation_safe)
+        self.assertEqual(started[0][1], (job.id,))
+
+    def test_reap_stale_jobs_fails_when_external_job_already_failed(self):
+        job = AICourseGeneration.objects.create(
+            requested_by=self.admin,
+            status=GenerationStatus.RUNNING,
+            input_payload={},
+            external_job_id="svc-dead-1",
+            heartbeat_at=timezone.now() - timedelta(seconds=999),
+        )
+        provider = StubCourseProvider()
+        provider.fetch_job = lambda job_id: {
+            "status": "failed",
+            "error": "upstream model overloaded",
+        }
+
+        with self.settings(AI_STALE_JOB_THRESHOLD_SECONDS=180):
+            with patch("ai_courses.services.get_course_provider", return_value=provider):
+                services.reap_stale_jobs()
+
+        job.refresh_from_db()
+        self.assertEqual(job.status, GenerationStatus.FAILED)
+        self.assertIn("upstream model overloaded", job.error_message)
 
     def test_cancel_generation_transitions_pending_to_cancelled(self):
         job = AICourseGeneration.objects.create(
@@ -204,7 +263,11 @@ class ConcurrencyAndQuotaTests(TestCase):
         self.assertEqual(job.status, GenerationStatus.SUCCEEDED)
 
 
-@override_settings(AI_COURSE_SERVICE_URL="https://llm.example.test")
+@override_settings(
+    AI_COURSE_SERVICE_URL="https://llm.example.test",
+    # These tests pin the custom-LLM path; Gemini fallback is covered separately.
+    AI_COURSE_GEMINI_FALLBACK=False,
+)
 class RunGenerationTests(TestCase):
     def setUp(self):
         self.admin = _admin()
@@ -807,3 +870,98 @@ class FailureMessageTests(TestCase):
         message = services._failure_message(ProviderError("404 not found"))
         self.assertIn("the service", message)
         self.assertIn("404 not found", message)
+
+
+@override_settings(
+    AI_COURSE_SERVICE_URL="https://llm.example.test",
+    AI_COURSE_GEMINI_FALLBACK=True,
+    AI_COURSE_PREFER_GEMINI=False,
+    AI_COURSE_PROMPT_PROVIDER="gemini",
+    GEMINI_API_KEY="test-gemini-key",
+    AI_PROVIDER="gemini",
+    AI_MODEL="gemini-test-model",
+    AI_FALLBACK_MODEL="",
+    AI_COURSE_GEMINI_MODEL="gemini-test-model",
+    AI_COURSE_GEMINI_FALLBACK_MODEL="",
+)
+class GeminiFallbackTests(TestCase):
+    """When the Cool Nerdz LLM returns 500/unreachable, Create-with-AI uses Gemini."""
+
+    def setUp(self):
+        self.admin = _admin("gemini-admin@example.com")
+        self.category = Category.objects.create(name="Gemini Cat")
+        self.teacher = _teacher("gemini-teacher@example.com")
+
+    def _create_job(self):
+        validated_data = {
+            "title": "Gemini Fallback Course",
+            "description": "",
+            "category": self.category,
+            "difficulty": Course.Difficulty.BEGINNER,
+            "instructors": [self.teacher],
+            "amount": Decimal("0"),
+            "target_audience": "",
+            "objectives": [],
+            "tier": None,
+            "modules_count": 1,
+            "lessons_per_module": 1,
+            "include_quizzes": False,
+            "questions_per_quiz": 3,
+            "include_assignments": False,
+            "weeks_between_modules": 2,
+            "additional_instructions": "",
+        }
+        return AICourseGeneration.objects.create(
+            requested_by=self.admin,
+            status=GenerationStatus.PENDING,
+            input_payload=services._serialize_input(validated_data),
+        )
+
+    def test_custom_llm_500_falls_back_to_gemini_and_writes_a_course(self):
+        job = self._create_job()
+        custom = StubCourseProvider(
+            submit_errors=[ProviderTransportError("The AI service returned a server error (500).")]
+        )
+        plan = {
+            "summary": "s",
+            "objectives": [],
+            "learning_outcomes": ["One solid outcome students can use"],
+            "modules": [
+                {
+                    "title": "M1",
+                    "description": "",
+                    "items": [
+                        {
+                            "kind": "lesson",
+                            "title": "L1",
+                            "body": "lesson body",
+                            "estimated_minutes": 10,
+                        }
+                    ],
+                }
+            ],
+        }
+
+        class FakeGeminiResult:
+            text = json.dumps(plan)
+            input_tokens = 10
+            output_tokens = 20
+
+        class FakeGeminiProvider:
+            def generate_course(self, prompt, response_schema, timeout, files=None):
+                return FakeGeminiResult()
+
+        with patch("ai_courses.services.get_course_provider", return_value=custom):
+            with patch(
+                "ai_courses.services.get_course_prompt_provider",
+                return_value=FakeGeminiProvider(),
+            ):
+                services._run_generation(job.id)
+
+        job.refresh_from_db()
+        self.assertIn(job.status, (GenerationStatus.SUCCEEDED, GenerationStatus.PARTIAL))
+        self.assertEqual(job.provider, services.GEMINI_COURSE_PROVIDER_NAME)
+        self.assertIsNotNone(job.course)
+        self.assertTrue(
+            any("Cool Nerdz AI course service was unavailable" in w for w in (job.warnings or []))
+        )

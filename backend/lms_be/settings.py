@@ -402,6 +402,59 @@ AI_COURSE_SERVICE_DEFAULT_URL = 'https://llm.coolnerdz.com'
 # suggestions, the daily drill — still uses AI_PROVIDER/GEMINI_API_KEY above.
 AI_COURSE_SERVICE_URL = os.getenv('AI_COURSE_SERVICE_URL', AI_COURSE_SERVICE_DEFAULT_URL).strip().rstrip('/')
 
+# When the Cool Nerdz course-generation service is unreachable or returns a
+# server error on submit, fall back to Gemini (GEMINI_API_KEY / AI_MODEL /
+# AI_FALLBACK_MODEL) so Create-with-AI still works. Set to false to keep the
+# hard failure and never spend a Gemini call on course generation.
+AI_COURSE_GEMINI_FALLBACK = os.getenv(
+    'AI_COURSE_GEMINI_FALLBACK', 'true'
+).strip().lower() in ('true', '1', 'yes')
+
+# Prefer Gemini for Create-with-AI instead of the Cool Nerdz job API. That
+# service currently accepts jobs then sits on "Pipeline starting" (often behind
+# a stuck concurrency=1 worker), which never triggers the submit-time Gemini
+# fallback. Default on so admin course generation actually finishes; set
+# AI_COURSE_PREFER_GEMINI=false to try the Cool Nerdz service first again.
+AI_COURSE_PREFER_GEMINI = os.getenv(
+    'AI_COURSE_PREFER_GEMINI', 'true'
+).strip().lower() in ('true', '1', 'yes')
+
+# Prompt provider for Create-with-AI when not using the Cool Nerdz job API:
+# 'nvidia' (Nemotron via integrate.api.nvidia.com) or 'gemini'.
+AI_COURSE_PROMPT_PROVIDER = os.getenv('AI_COURSE_PROMPT_PROVIDER', 'nvidia').strip().lower()
+
+NVIDIA_API_KEY = os.getenv('NVIDIA_API_KEY', '').strip()
+# Nemotron 3.5 Super VL — generative chat model. Not the systemone
+# decision-8b endpoint (that API only answers yes/no safety questions).
+# Bolt answers full course JSON in ~1 minute. Super VL often read-times-out on
+# the same prompt from this network, so it is the fallback rather than primary.
+AI_COURSE_NVIDIA_MODEL = os.getenv(
+    'AI_COURSE_NVIDIA_MODEL', 'nvidia/nemotron-3.5-bolt-e4b'
+).strip()
+AI_COURSE_NVIDIA_FALLBACK_MODEL = os.getenv(
+    'AI_COURSE_NVIDIA_FALLBACK_MODEL', 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+).strip()
+# Full Nemotron course plans are large; 120s was cutting Super VL (and slow Bolt
+# runs) mid-response. Prompt-API course calls use this instead of AI_REQUEST_TIMEOUT.
+AI_COURSE_NVIDIA_TIMEOUT = int(os.getenv('AI_COURSE_NVIDIA_TIMEOUT', 240))
+
+# Student/guardian ID + face checks need a vision model. Super VL is the
+# multimodal Nemotron; course generation can stay on bolt (text-only JSON).
+AI_IDENTITY_NVIDIA_MODEL = os.getenv(
+    'AI_IDENTITY_NVIDIA_MODEL', 'nvidia/nemotron-3.5-super-vl-120b-a12b'
+).strip()
+AI_IDENTITY_TIMEOUT = int(os.getenv('AI_IDENTITY_TIMEOUT', 90))
+
+# Course-sized structured JSON on the "thinking" flash models (AI_MODEL /
+# AI_FALLBACK_MODEL) currently hangs until read timeout from this network.
+# Lite models answer in seconds; use those for Create-with-AI unless overridden.
+AI_COURSE_GEMINI_MODEL = os.getenv(
+    'AI_COURSE_GEMINI_MODEL', 'gemini-3.1-flash-lite'
+).strip()
+AI_COURSE_GEMINI_FALLBACK_MODEL = os.getenv(
+    'AI_COURSE_GEMINI_FALLBACK_MODEL', 'gemini-flash-lite-latest'
+).strip()
+
 # Daily Drill AI generation — a single small MCQ question, not a full course,
 # so it's generated synchronously (same pattern as advisor's live chat) on the
 # fast AI_CHAT_MODEL rather than the slower "thinking" AI_MODEL used for

@@ -1,4 +1,4 @@
-"""Gemini identity gate: same-card + face match, with the provider mocked."""
+"""Identity gate: same-card + face match, with the vision provider mocked."""
 
 from unittest.mock import MagicMock, patch
 
@@ -14,24 +14,26 @@ from django.test import TestCase
 
 
 def _image(name="front.jpg"):
-    return SimpleUploadedFile(name, b"\xff\xd8\xfffake-jpeg", content_type="image/jpeg")
+    # Face scans under 8KB are rejected as empty before the model runs.
+    payload = b"\xff\xd8\xfffake-jpeg" + (b"\x00" * 8_200)
+    return SimpleUploadedFile(name, payload, content_type="image/jpeg")
 
 
 class IdentityVerifyServiceTests(TempMediaMixin, TestCase):
-    @patch("student_onboarding.identity_verify.get_provider")
-    def test_pass_when_gemini_says_same_card_and_face(self, get_provider):
+    @patch("student_onboarding.identity_verify._identity_provider")
+    def test_pass_when_model_says_same_card_and_face(self, identity_provider):
         provider = MagicMock()
         provider.generate_course.return_value = ProviderResult(
             text='{"same_card": true, "face_match": true, "reason": ""}',
             input_tokens=1,
             output_tokens=1,
         )
-        get_provider.return_value = provider
+        identity_provider.return_value = provider
 
         result = verify_id_and_face(
             id_front=_image("front.jpg"),
             id_back=_image("back.jpg"),
-            face=a_video("face.mp4"),
+            face=_image("face.jpg"),
         )
 
         self.assertTrue(result.passed)
@@ -40,8 +42,8 @@ class IdentityVerifyServiceTests(TempMediaMixin, TestCase):
         self.assertTrue(result.front_sha256)
         self.assertTrue(result.face_sha256)
 
-    @patch("student_onboarding.identity_verify.get_provider")
-    def test_fail_when_front_and_back_differ(self, get_provider):
+    @patch("student_onboarding.identity_verify._identity_provider")
+    def test_fail_when_front_and_back_differ(self, identity_provider):
         provider = MagicMock()
         provider.generate_course.return_value = ProviderResult(
             text=(
@@ -51,7 +53,7 @@ class IdentityVerifyServiceTests(TempMediaMixin, TestCase):
             input_tokens=1,
             output_tokens=1,
         )
-        get_provider.return_value = provider
+        identity_provider.return_value = provider
 
         result = verify_id_and_face(
             id_front=_image("front.jpg"),
@@ -63,15 +65,15 @@ class IdentityVerifyServiceTests(TempMediaMixin, TestCase):
         self.assertFalse(result.same_card)
         self.assertIn("Different", result.reason)
 
-    @patch("student_onboarding.identity_verify.get_provider")
-    def test_same_card_only_never_marks_full_pass(self, get_provider):
+    @patch("student_onboarding.identity_verify._identity_provider")
+    def test_same_card_only_never_marks_full_pass(self, identity_provider):
         provider = MagicMock()
         provider.generate_course.return_value = ProviderResult(
             text='{"same_card": true, "reason": ""}',
             input_tokens=1,
             output_tokens=1,
         )
-        get_provider.return_value = provider
+        identity_provider.return_value = provider
 
         result = verify_id_same_card(
             id_front=_image("front.jpg"),

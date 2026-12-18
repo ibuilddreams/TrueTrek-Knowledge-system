@@ -8,7 +8,7 @@ from common.models import BaseModel, Status
 from courses.models import Course
 from modules.models import Module
 
-from .constants import DEFAULT_QUESTIONS_PER_QUIZ
+from .constants import DEFAULT_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ
 from .randomization import NO_SHUFFLE_SEED
 
 
@@ -29,7 +29,8 @@ class Quiz(BaseModel):
     # How many questions belong to a single attempt: the original quiz's authored/AI-course
     # template set, and every AI-regenerated retry (see Question.attempt below).
     number_of_questions = models.PositiveIntegerField(
-        default=DEFAULT_QUESTIONS_PER_QUIZ, validators=[MinValueValidator(1)]
+        default=DEFAULT_QUESTIONS_PER_QUIZ,
+        validators=[MinValueValidator(MIN_QUESTIONS_PER_QUIZ)],
     )
     available_from = models.DateTimeField(null=True, blank=True)
     available_until = models.DateTimeField(null=True, blank=True)
