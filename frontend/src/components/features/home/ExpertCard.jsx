@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Star, Users } from "lucide-react";
 import AdvisorAvatar from "@/components/ui/AdvisorAvatar";
+import InstructorRoleTag from "@/components/features/instructors/InstructorRoleTag";
 import { pluralize } from "@/lib/courseOutline";
 import { ROUTES } from "@/constants/routes";
 
@@ -60,9 +61,12 @@ export default function ExpertCard({ instructor, index = 0 }) {
       />
 
       <div className="flex flex-1 flex-col p-5">
-        <h3 className="text-cn-lg font-bold tracking-[-0.02em] text-cn-ink">
-          {instructor.name}
-        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-cn-lg font-bold tracking-[-0.02em] text-cn-ink">
+            {instructor.name}
+          </h3>
+          <InstructorRoleTag role={instructor.profile_role} />
+        </div>
         {instructor.headline && (
           <p className="mt-1.5 line-clamp-2 text-cn-sm text-cn-muted">
             {instructor.headline}

@@ -58,10 +58,18 @@ class InstructorDetailTests(InstructorTestCase):
         data = response.data["data"]
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(data["name"], self.teacher.name)
+        self.assertEqual(data["profile_role"], "Teacher")
         self.assertEqual(data["stats"]["courses"], 1)
         self.assertEqual(data["stats"]["students"], 1)
         self.assertEqual([c["id"] for c in data["courses"]], [self.course.id])
         self.assertNotIn(self.teacher.email, str(data))
+
+    def test_advisor_teacher_is_tagged_both(self):
+        self.teacher.is_advisor = True
+        self.teacher.save(update_fields=["is_advisor"])
+
+        data = self.client.get(self.detail_url).data["data"]
+        self.assertEqual(data["profile_role"], "Both")
 
     def test_teacher_without_published_course_is_not_found(self):
         url = reverse("instructor-detail", args=[self.idle_teacher.id])
@@ -109,6 +117,9 @@ class PublicInstructorListTests(InstructorTestCase):
         self.assertNotIn(self.student.name, self._names(response))
         self.assertNotIn(self.teacher.email, str(response.data))
         self.assertNotIn(self.idle_teacher.email, str(response.data))
+        roles = {row["name"]: row["profile_role"] for row in response.data["data"]["results"]}
+        self.assertEqual(roles[self.teacher.name], "Teacher")
+        self.assertEqual(roles[self.unwritten.name], "Teacher")
 
     def test_card_stats_match_the_instructor_page(self):
         card = next(

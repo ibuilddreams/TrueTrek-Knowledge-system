@@ -574,25 +574,32 @@ export default function StudentGuardianForm({
         </div>
       </div>
 
-      <div className="flex justify-end">
-        <button type="submit" disabled={isBusy} className={PRIMARY_BUTTON_CLASS}>
-          {isVerifying ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Checking ID and face...
-            </>
-          ) : isAdding ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              Adding...
-            </>
-          ) : (
-            <>
-              <Plus className="h-3.5 w-3.5" />
-              Add this person
-            </>
-          )}
-        </button>
+      <div>
+        <div className="flex justify-end">
+          <button type="submit" disabled={isBusy} className={PRIMARY_BUTTON_CLASS}>
+            {isVerifying ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Checking ID and face...
+              </>
+            ) : isAdding ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Adding...
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" />
+                Add this person
+              </>
+            )}
+          </button>
+        </div>
+        <p className={HINT_CLASS}>
+          {requireIdentity
+            ? "Their ID and face are checked first, then they are added to your application. Only the review team sees the uploads."
+            : "Adds them to your application. You can come back and add another person if you need to."}
+        </p>
       </div>
     </form>
   );

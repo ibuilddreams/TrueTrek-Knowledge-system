@@ -50,6 +50,11 @@ export default function SiteShell({ children }) {
     ROUTES.PARTNERSHIPS,
     ROUTES.LOGIN,
     ROUTES.SIGNUP,
+    // Same cobalt shell as /login — without these the auth forms sat on the
+    // old porcelain cream while the navbar stayed white/cobalt.
+    ROUTES.FORGOT_PASSWORD,
+    ROUTES.RESET_PASSWORD,
+    ROUTES.VERIFY_EMAIL,
     // Signup consent links open these; without cobalt they painted porcelain
     // under a cobalt navbar and looked wrong next to FAQ / signup.
     ROUTES.TERMS,

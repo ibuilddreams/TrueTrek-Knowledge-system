@@ -9,7 +9,7 @@ from courses.models import Course
 from users.models import UserProfile
 
 from .models import InstructorFeedback, InstructorProfile
-from .services import instructor_stats
+from .services import instructor_profile_role, instructor_stats
 
 MAX_SKILLS = 12
 MAX_SKILL_LENGTH = 40
@@ -51,10 +51,15 @@ class InstructorPublicSerializer(serializers.Serializer):
     youtube_url = serializers.SerializerMethodField()
     intro_video_url = serializers.SerializerMethodField()
     skills = serializers.SerializerMethodField()
+    # Teacher / Expert / Both — derived from role + is_advisor, not a free tag.
+    profile_role = serializers.SerializerMethodField()
 
     def _extra(self, obj, field, default=""):
         extras = _extras(obj)
         return getattr(extras, field, default) if extras else default
+
+    def get_profile_role(self, obj):
+        return instructor_profile_role(obj)
 
     def get_headline(self, obj):
         return self._extra(obj, "headline")

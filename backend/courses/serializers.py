@@ -309,10 +309,21 @@ class PublicCourseInstructorSerializer(serializers.ModelSerializer):
     bio = serializers.SerializerMethodField()
     avatar = serializers.SerializerMethodField()
     stats = serializers.SerializerMethodField()
+    profile_role = serializers.SerializerMethodField()
 
     class Meta:
         model = CourseInstructor
-        fields = ["id", "user_id", "name", "is_lead", "headline", "bio", "avatar", "stats"]
+        fields = [
+            "id",
+            "user_id",
+            "name",
+            "is_lead",
+            "headline",
+            "bio",
+            "avatar",
+            "stats",
+            "profile_role",
+        ]
         read_only_fields = fields
 
     def get_headline(self, obj):
@@ -331,6 +342,11 @@ class PublicCourseInstructorSerializer(serializers.ModelSerializer):
         from instructors.services import instructor_stats
 
         return instructor_stats(obj.instructor)
+
+    def get_profile_role(self, obj):
+        from instructors.services import instructor_profile_role
+
+        return instructor_profile_role(obj.instructor)
 
 
 class PublicCourseDetailSerializer(PublicCourseListSerializer):
