@@ -1,4 +1,4 @@
-// Photographs for the ten seeded pathways, extracted from the design file
+// Photographs for the eleven seeded pathways, extracted from the design file
 // into `public/images/design/`. Keyed by the pathway's slug, which is stable
 // (`seeddata` upserts these in place and keeps their primary keys) and is
 // what the API already sends, so nothing has to match on a display name.
@@ -7,11 +7,14 @@
 // rather than a broken image — a pathway an admin adds by hand has no
 // photograph of ours, and that is the correct outcome, not a bug.
 //
-// Every seeded pathway now has one. The Emotional Intelligence photograph is
-// the one that did not come out of the design file (that pathway was added
-// after it was cut) and is the client's own supplied image, so it is smaller
-// than its neighbours — the cards crop to 4:3 with `object-cover`, which the
-// 3:2 source it shares with the rest of the set satisfies.
+// Every seeded pathway now has one. Two did not come out of the design file,
+// because both pathways were added after it was cut, and both are smaller than
+// their neighbours — which costs nothing, because the cards crop to 4:3 with
+// `object-cover` and both are the 3:2 the rest of the set is. Emotional
+// Intelligence is the client's own supplied image; Financial Literacy is the
+// CC0 photograph its fifty courses are also carded with, cropped to 3:2 and
+// converted to WebP (provenance in
+// `backend/pathways/management/commands/_assets/course_images/CREDITS.md`).
 const PATHWAY_IMAGES = {
   "the-coaching-pathway": "/images/design/path-coaching.webp",
   "the-entrepreneur-pathway": "/images/design/path-entrepreneur.webp",
@@ -25,6 +28,8 @@ const PATHWAY_IMAGES = {
   "the-athlete-ceo-pathway": "/images/design/path-ceo.webp",
   "the-emotional-intelligence-pathway":
     "/images/design/path-emotional-intelligence.webp",
+  "the-financial-literacy-taxes-wealth-protection-pathway":
+    "/images/design/path-financial-literacy.webp",
 };
 
 export function pathwayImage(slug) {
