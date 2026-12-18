@@ -132,8 +132,9 @@ def can_learn(user):
     student-facing write already requires an enrolment, so acquiring one is
     the only place an unapproved account can become a participant. It is
     composed as `(IsAdmin | IsApprovedStudent)` on `enrollments`'
-    `CoursePurchaseView` and `pathways`' `PathwayCheckoutView`, which are the
-    two.
+    `CoursePurchaseView`, `pathways`' `PathwayCheckoutView`, and
+    `memberships`' `MembershipCheckoutView` — the doors that grant a student
+    a place on a course.
 
     Admins always can. Anybody who is not a student is unaffected — a teacher
     has no business at a student checkout and is already refused there by

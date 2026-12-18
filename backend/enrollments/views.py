@@ -70,8 +70,17 @@ class EnrollmentListCreateView(generics.ListCreateAPIView):
         return super().get_permissions()
 
     def get_queryset(self):
+        from memberships.services import sync_membership_access
+
+        sync_membership_access(self.request.user)
         return (
-            Enrollment.objects.filter(student=self.request.user)
+            Enrollment.objects.filter(
+                student=self.request.user,
+                status__in=[
+                    Enrollment.EnrollmentStatus.ACTIVE,
+                    Enrollment.EnrollmentStatus.COMPLETED,
+                ],
+            )
             .select_related("course", "course__category")
             .prefetch_related("course__tags", "course__instructors__instructor")
         )
@@ -84,9 +93,13 @@ class EnrollmentListCreateView(generics.ListCreateAPIView):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         course_ids = list(
-            Enrollment.objects.filter(student=self.request.user).values_list(
-                "course_id", flat=True
-            )
+            Enrollment.objects.filter(
+                student=self.request.user,
+                status__in=[
+                    Enrollment.EnrollmentStatus.ACTIVE,
+                    Enrollment.EnrollmentStatus.COMPLETED,
+                ],
+            ).values_list("course_id", flat=True)
         )
         progress_map = {
             progress.course_id: progress

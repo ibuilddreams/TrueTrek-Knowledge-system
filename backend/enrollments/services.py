@@ -605,7 +605,20 @@ def purchase_courses(student, course_ids):
             )
             continue
 
-        if Enrollment.objects.filter(student=student, course=course).exists():
+        existing = Enrollment.objects.filter(student=student, course=course).first()
+        if existing is not None:
+            # Membership may already have opened this course. Buying it keeps
+            # the enrollment and clears the membership flag so expiry cannot
+            # revoke a course the student paid for.
+            updates = []
+            if existing.status != Enrollment.EnrollmentStatus.ACTIVE:
+                existing.status = Enrollment.EnrollmentStatus.ACTIVE
+                updates.append("status")
+            if existing.granted_by_membership:
+                existing.granted_by_membership = False
+                updates.append("granted_by_membership")
+            if updates:
+                existing.save(update_fields=updates + ["updated_at"])
             already_enrolled.append(
                 {"course_id": course.id, "course_title": course.title}
             )

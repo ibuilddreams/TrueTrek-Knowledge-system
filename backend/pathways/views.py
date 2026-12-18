@@ -600,6 +600,12 @@ class MyPathwaysView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
+        from memberships.services import sync_membership_access
+
+        # A live membership opens its pathways as enrollments. Syncing here
+        # means the portal's "my pathways" list is current even if the
+        # student never opened /memberships/me/.
+        sync_membership_access(self.request.user)
         return PathwayEnrollment.objects.filter(
             user=self.request.user, status=PathwayEnrollment.EnrollmentStatus.ACTIVE
         ).select_related("pathway")

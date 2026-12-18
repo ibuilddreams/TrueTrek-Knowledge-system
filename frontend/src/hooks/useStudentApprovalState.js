@@ -29,10 +29,11 @@ import { STUDENT_ONBOARDING_STATUS_QUERY_KEY } from "@/components/features/porta
  * refuses anything real, so a check that could not be made must never be the
  * thing that shuts somebody out of a portal they may well be entitled to.
  */
-export function useStudentApprovalState() {
+export function useStudentApprovalState({ enabled = true } = {}) {
   const { data, isLoading, isError } = useQuery({
     queryKey: STUDENT_ONBOARDING_STATUS_QUERY_KEY,
     queryFn: async () => (await getStudentOnboardingStatus())?.data,
+    enabled,
     // An approval is granted in somebody else's browser, so nothing here
     // would otherwise notice it. A minute's polling is what makes a waiting
     // applicant's portal open up on its own — the banner clears, the rail

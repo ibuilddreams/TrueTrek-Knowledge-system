@@ -88,11 +88,15 @@ def compute_bundle_total(pathways):
     return total.quantize(Decimal("0.01")), discount_percent
 
 
-def _enroll_user_in_pathway_courses(user, pathway):
+def _enroll_user_in_pathway_courses(user, pathway, *, from_membership=False):
     """Grants real course Enrollments for every published course in the pathway.
 
     Idempotent — safe to call for an already-purchased pathway (e.g. a course was
     attached after purchase) since it only creates enrollments that don't exist yet.
+
+    `from_membership` marks new (or reactivated) rows so a later expiry can
+    close them without touching courses the student bought outright. A
+    purchase of the same pathway clears that flag.
     """
     courses = [
         pc.course
@@ -102,7 +106,17 @@ def _enroll_user_in_pathway_courses(user, pathway):
 
     courses_without_instructor = []
     for course in courses:
-        if Enrollment.objects.filter(student=user, course=course).exists():
+        existing = Enrollment.objects.filter(student=user, course=course).first()
+        if existing is not None:
+            updates = []
+            if existing.status != Enrollment.EnrollmentStatus.ACTIVE:
+                existing.status = Enrollment.EnrollmentStatus.ACTIVE
+                updates.append("status")
+            if not from_membership and existing.granted_by_membership:
+                existing.granted_by_membership = False
+                updates.append("granted_by_membership")
+            if updates:
+                existing.save(update_fields=updates + ["updated_at"])
             continue
 
         teacher = assign_teacher_for_course(course)
@@ -111,7 +125,12 @@ def _enroll_user_in_pathway_courses(user, pathway):
             continue
 
         try:
-            Enrollment.objects.create(student=user, course=course, teacher=teacher)
+            Enrollment.objects.create(
+                student=user,
+                course=course,
+                teacher=teacher,
+                granted_by_membership=from_membership,
+            )
         except IntegrityError:
             # Lost a race to a duplicate enrollment created in the same instant.
             continue
@@ -157,8 +176,39 @@ def checkout_pathways(user, pathway_ids):
 
         existing = PathwayEnrollment.objects.filter(user=user, pathway=pathway).first()
         if existing is not None:
-            _enroll_user_in_pathway_courses(user, pathway)
-            already_enrolled_pathways.append({"pathway_id": pathway.id, "pathway_name": pathway.name})
+            already_purchased = (
+                existing.status == PathwayEnrollment.EnrollmentStatus.ACTIVE
+                and existing.source == PathwayEnrollment.AccessSource.PURCHASE
+            )
+            if already_purchased:
+                _enroll_user_in_pathway_courses(user, pathway)
+                already_enrolled_pathways.append(
+                    {"pathway_id": pathway.id, "pathway_name": pathway.name}
+                )
+                continue
+
+            # Membership access is period-bound. Buying the same pathway
+            # outright keeps it after the plan ends, which is what
+            # PathwayEnrollment.source documents.
+            with transaction.atomic():
+                existing.status = PathwayEnrollment.EnrollmentStatus.ACTIVE
+                existing.source = PathwayEnrollment.AccessSource.PURCHASE
+                existing.price_paid = discounted_price
+                existing.save(
+                    update_fields=["status", "source", "price_paid", "updated_at"]
+                )
+                courses_without_instructor = _enroll_user_in_pathway_courses(
+                    user, pathway
+                )
+            enrolled_pathways.append(
+                {
+                    "pathway_id": pathway.id,
+                    "pathway_name": pathway.name,
+                    "pathway_enrollment_id": existing.id,
+                    "price_paid": str(discounted_price),
+                    "courses_without_instructor": courses_without_instructor,
+                }
+            )
             continue
 
         # A custom pathway's price is the sum of its courses, snapshotted when

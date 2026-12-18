@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     'instructors',
     'daily_drill',
     'pathways',
+    'memberships',
     'onboarding',
     'tiers',
     'reports',

@@ -43,6 +43,7 @@ urlpatterns = [
     path('api/progress/', include('progress.urls')),
     path('api/dashboard/', include('dashboard.urls')),
     path('api/pathways/', include('pathways.urls')),
+    path('api/memberships/', include('memberships.urls')),
     path('api/tiers/', include('tiers.urls')),
     path('api/onboarding/', include('onboarding.urls')),
     path('api/ai-courses/', include('ai_courses.urls')),
