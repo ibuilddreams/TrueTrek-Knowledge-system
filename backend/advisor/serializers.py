@@ -413,6 +413,19 @@ class AdvisorInquiryStatusSerializer(serializers.Serializer):
 # expecting to attend.
 
 
+class AdminAdvisorReplySerializer(serializers.Serializer):
+    """Body + whose name the student should see on the reply.
+
+    `as_role` is required: the admin is not a party to the thread, so every
+    send must say whether it should read as the advisor speaking or as Cool
+    Nerdz admin speaking for them. The message still lands with the advisor
+    as `sender` either way (see `AdminAdvisorConversationMessagesView.post`).
+    """
+
+    body = serializers.CharField(required=True, allow_blank=False, trim_whitespace=True)
+    as_role = serializers.ChoiceField(choices=["admin", "advisor"])
+
+
 class AdminAdvisorSerializer(serializers.Serializer):
     """One advisor, as the admin roster lists them.
 
@@ -436,6 +449,8 @@ class AdminAdvisorSerializer(serializers.Serializer):
 
     id = serializers.IntegerField()
     name = serializers.SerializerMethodField()
+    first_name = serializers.CharField()
+    last_name = serializers.CharField()
     email = serializers.EmailField()
     headline = serializers.SerializerMethodField()
     skills = serializers.SerializerMethodField()

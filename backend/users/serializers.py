@@ -644,6 +644,7 @@ class TeacherSerializer(serializers.ModelSerializer):
     """
 
     full_name = serializers.CharField(source="name", read_only=True)
+    avatar = serializers.SerializerMethodField()
     application_status = serializers.SerializerMethodField()
     application_status_display = serializers.SerializerMethodField()
     advisor_application_status = serializers.SerializerMethodField()
@@ -657,6 +658,7 @@ class TeacherSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "full_name",
+            "avatar",
             "email",
             "role",
             "account_status",
@@ -668,6 +670,15 @@ class TeacherSerializer(serializers.ModelSerializer):
             "date_joined",
         ]
         read_only_fields = fields
+
+    def get_avatar(self, teacher):
+        # Same portrait the Advisors roster shows: `UserProfile.avatar`, so a
+        # teacher who uploaded a face on either surface appears with it here.
+        profile = getattr(teacher, "profile", None)
+        return build_absolute_image_url(
+            self.context.get("request"),
+            profile.avatar if profile else None,
+        )
 
     def _teacher_application(self, teacher):
         # Both are the reverse side of a OneToOne, so these are free on a

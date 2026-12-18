@@ -40,6 +40,7 @@ import EditTeacherModal from "@/components/features/admin/EditTeacherModal";
 import BulkImportModal from "@/components/features/admin/BulkImportModal";
 import { PortalPageHead } from "@/components/features/portal/shell/PortalUI";
 import AdminTeacherDetailScreen from "@/components/features/admin/AdminTeacherDetailScreen";
+import TeacherIdentityCell from "@/components/features/admin/TeacherIdentityCell";
 
 const PAGE_SIZE = 10;
 

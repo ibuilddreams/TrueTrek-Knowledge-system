@@ -209,6 +209,7 @@ def send_message(
     attachment_category=None,
     course=None,
     course_progress_percentage=None,
+    sent_as="",
 ):
     message = Message.objects.create(
         conversation=conversation,
@@ -220,6 +221,7 @@ def send_message(
         attachment_size=attachment.size if attachment else None,
         course=course,
         course_progress_percentage=course_progress_percentage,
+        sent_as=sent_as or "",
     )
     conversation.last_message_at = message.created_at
     conversation.save(update_fields=["last_message_at"])

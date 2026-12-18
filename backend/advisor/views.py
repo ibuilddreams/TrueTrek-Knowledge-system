@@ -3,7 +3,9 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from common.response import error_response, success_response
+from messaging.models import Message
 from messaging.serializers import MessageSerializer
+from messaging.services import send_message
 from users.permissions import IsAdmin
 from users.views import PUBLIC_AUTH_AUTHENTICATION_CLASSES
 
@@ -20,6 +22,7 @@ from .permissions import IsActiveAdvisor
 from .serializers import (
     AdminAdvisorConversationSerializer,
     AdminAdvisorMeetingSerializer,
+    AdminAdvisorReplySerializer,
     AdminAdvisorSerializer,
     AdvisorChatRequestSerializer,
     AdvisorInquiryCreateSerializer,
@@ -531,7 +534,7 @@ class AdminAdvisorConversationsView(_AdminAdvisorView):
 
 
 class AdminAdvisorConversationMessagesView(_AdminAdvisorView):
-    """One of those threads, oldest message first.
+    """One of those threads, oldest message first — and a place to reply.
 
     The conversation travels back beside its messages so the panel can put a
     name and a count in its header without a second request, and because the
@@ -544,6 +547,11 @@ class AdminAdvisorConversationMessagesView(_AdminAdvisorView):
     as it does in the thread the advisor and the student are looking at,
     soft-deleted ones included (the body is already stripped on delete, and
     the row reports itself as deleted rather than showing stale content).
+
+    POST lets an admin reply. The row's `sender` is always the advisor, so both
+    seats keep their left/right layout; `sent_as` is what tells the student
+    (and the advisor) whether the line is from the advisor or from Cool Nerdz
+    admin speaking in this thread.
     """
 
     def get(self, request, advisor_id, conversation_id, *args, **kwargs):
@@ -569,4 +577,37 @@ class AdminAdvisorConversationMessagesView(_AdminAdvisorView):
                 ).data,
             },
             message="Messages fetched successfully",
+        )
+
+    def post(self, request, advisor_id, conversation_id, *args, **kwargs):
+        advisor, failure = self.get_advisor_or_error(advisor_id)
+        if failure is not None:
+            return failure
+
+        conversation = meeting_services.get_advisor_conversation(advisor, conversation_id)
+        if conversation is None:
+            return error_response(
+                message="This conversation could not be found.",
+                status_code=status.HTTP_404_NOT_FOUND,
+            )
+
+        serializer = AdminAdvisorReplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        as_role = serializer.validated_data["as_role"]
+        sent_as = (
+            Message.SentAs.ADMIN
+            if as_role == "admin"
+            else Message.SentAs.ADVISOR
+        )
+
+        message = send_message(
+            conversation,
+            advisor,
+            body=serializer.validated_data["body"],
+            sent_as=sent_as,
+        )
+        return success_response(
+            MessageSerializer(message, context={"request": request}).data,
+            message="Message sent successfully",
+            status_code=status.HTTP_201_CREATED,
         )

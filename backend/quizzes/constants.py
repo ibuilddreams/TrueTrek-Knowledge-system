@@ -17,6 +17,11 @@ exactly as it already shares `quizzes.question_repair`'s repair rules.
 # rejects.
 MAX_QUESTIONS_PER_QUIZ = 70
 
+# Smallest attempt size the admin/teacher forms and API accept. Matches the
+# default below so a quiz cannot be saved thinner than the platform's usual
+# authored/AI-generated set.
+MIN_QUESTIONS_PER_QUIZ = 10
+
 # What a quiz is created with when nobody says otherwise — kept in step with
 # `Quiz.number_of_questions`' model default, which `ai_courses` also defaults to
 # so a generated quiz is not quietly shorter than an authored one.

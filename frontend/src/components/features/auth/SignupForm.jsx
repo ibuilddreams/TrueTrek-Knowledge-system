@@ -163,6 +163,11 @@ function PasswordField({
   hint = null,
 }) {
   const hintId = hint ? `${id}-hint` : undefined;
+  // Create-password shares a row-level rules hint (`input-signup-password-hint`)
+  // so both fields stay inline; wire that for screen readers when no local hint.
+  const describedBy =
+    hintId ||
+    (id === "input-signup-password" ? "input-signup-password-hint" : undefined);
   return (
     <div className="grid gap-1">
       <label htmlFor={id} className={LABEL}>
@@ -177,7 +182,7 @@ function PasswordField({
           minLength={8}
           autoComplete="new-password"
           aria-invalid={invalid ? "true" : undefined}
-          aria-describedby={hintId}
+          aria-describedby={describedBy}
           value={value}
           onChange={onChange}
         />
@@ -613,36 +618,47 @@ export default function SignupForm() {
             )}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <PasswordField
-              id="input-signup-password"
-              label="Create a password"
-              fieldName="password"
-              value={form.password}
-              onChange={updateField("password")}
-              isVisible={showPassword}
-              onToggleVisible={() => setShowPassword((shown) => !shown)}
-              invalid={Boolean(fieldErrors.password)}
-              error={fieldErrors.password || null}
-              hint={PASSWORD_RULES_HINT}
-            />
-            <PasswordField
-              id="input-signup-password-confirm"
-              label="Confirm your password"
-              fieldName="password confirmation"
-              value={form.confirmPassword}
-              onChange={updateField("confirmPassword")}
-              isVisible={showConfirmPassword}
-              onToggleVisible={() => setShowConfirmPassword((shown) => !shown)}
-              // Live mismatch once both sides have text; submit also collects
-              // empty/mismatch via `validateSignupForm` so empty forms show
-              // every field error together (G-001).
-              invalid={mismatched || Boolean(fieldErrors.confirmPassword)}
-              error={
-                fieldErrors.confirmPassword ||
-                (mismatched ? "Those two passwords don't match." : null)
-              }
-            />
+          {/* Rules sit under the whole row, not inside the first cell — a
+              hint in one column was stretching that cell and throwing the
+              confirm field out of horizontal line with Create a password. */}
+          <div className="grid gap-1">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
+              <PasswordField
+                id="input-signup-password"
+                label="Create a password"
+                fieldName="password"
+                value={form.password}
+                onChange={updateField("password")}
+                isVisible={showPassword}
+                onToggleVisible={() => setShowPassword((shown) => !shown)}
+                invalid={Boolean(fieldErrors.password)}
+                error={fieldErrors.password || null}
+                hint={null}
+              />
+              <PasswordField
+                id="input-signup-password-confirm"
+                label="Confirm your password"
+                fieldName="password confirmation"
+                value={form.confirmPassword}
+                onChange={updateField("confirmPassword")}
+                isVisible={showConfirmPassword}
+                onToggleVisible={() => setShowConfirmPassword((shown) => !shown)}
+                // Live mismatch once both sides have text; submit also collects
+                // empty/mismatch via `validateSignupForm` so empty forms show
+                // every field error together (G-001).
+                invalid={mismatched || Boolean(fieldErrors.confirmPassword)}
+                error={
+                  fieldErrors.confirmPassword ||
+                  (mismatched ? "Those two passwords don't match." : null)
+                }
+              />
+            </div>
+            <p
+              id="input-signup-password-hint"
+              className="text-cn-xs text-cn-muted"
+            >
+              {PASSWORD_RULES_HINT}
+            </p>
           </div>
 
           {/* G-006 — required Terms / Privacy consent before Create account.

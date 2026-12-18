@@ -16,8 +16,8 @@ import { PortalEmpty } from "@/components/features/portal/shell/PortalUI";
  *
  * The two-column list-and-thread shape is the advisor's own "Questions" view
  * (`AdvisorQuestionsTab`), so an admin is looking at the same conversation
- * laid out the same way — but read-only throughout, because an admin is a
- * party to none of it.
+ * laid out the same way. The thread itself has a composer: an admin can reply
+ * as Admin or as the Advisor so the student can tell who spoke.
  *
  * Separate from the "From the website" tab beside it, and the difference is
  * not cosmetic: those come from visitors with **no account** and are answered

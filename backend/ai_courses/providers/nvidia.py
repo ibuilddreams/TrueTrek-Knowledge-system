@@ -1,0 +1,215 @@
+"""NVIDIA Integrate API (Nemotron) provider for course-sized prompt calls.
+
+Uses the OpenAI-compatible chat completions endpoint:
+
+    POST https://integrate.api.nvidia.com/v1/chat/completions
+
+The `systemone` decision endpoint (`nvidia/nemotron-3.5-decision-8b`) is a
+different product — yes/no tool-safety judgments — and cannot emit a course
+plan. Create-with-AI therefore talks to chat/completions with a generative
+Nemotron model (default: Super VL).
+"""
+
+import json
+import re
+
+import requests
+
+from .base import (
+    AIProvider,
+    ProviderError,
+    ProviderQuotaError,
+    ProviderResult,
+    ProviderTransportError,
+)
+
+NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+
+# Full courses are large JSON; the NIM default is far too small.
+DEFAULT_MAX_TOKENS = 16384
+
+
+def _message_text(message):
+    """Prefer `content`; some Nemotron builds put the answer in reasoning_content."""
+    if not isinstance(message, dict):
+        return ""
+    content = message.get("content")
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    reasoning = message.get("reasoning_content")
+    if isinstance(reasoning, str) and reasoning.strip():
+        return reasoning.strip()
+    return ""
+
+
+def _extract_json_object(text):
+    """Strip optional markdown fences / prose so validators see raw JSON."""
+    text = (text or "").strip()
+    if not text:
+        return text
+    fence = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text, re.IGNORECASE)
+    if fence:
+        text = fence.group(1).strip()
+    if text.startswith("{"):
+        return text
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        return text[start : end + 1]
+    return text
+
+
+class NvidiaProvider(AIProvider):
+    """Nemotron via NVIDIA Integrate chat completions."""
+
+    def __init__(self, api_key, model, max_tokens=DEFAULT_MAX_TOKENS):
+        if not api_key:
+            raise ProviderError(
+                "NVIDIA_API_KEY is not configured. Set it in the environment before "
+                "using Nemotron course generation — there is no offline/placeholder mode."
+            )
+        self.api_key = api_key
+        self.model = model
+        self.max_tokens = max_tokens
+
+    def generate_course(self, prompt, response_schema, timeout, files=None):
+        # response_schema is Gemini-shaped; we ask for JSON mode and rely on the
+        # prompt plus validators / callers to enforce the plan shape.
+        if files:
+            # Multimodal path (student/guardian ID + face checks). Super VL accepts
+            # OpenAI-style image_url parts; keep max_tokens modest — these answers
+            # are tiny JSON, not a full course.
+            system = (
+                "You verify identity evidence. Respond with a single JSON object only — "
+                "no markdown fences, no commentary. Match the field names and types in "
+                f"this schema exactly:\n{json.dumps(response_schema)}"
+            )
+            user_content = [{"type": "text", "text": prompt}]
+            for file in files:
+                mime = (file.get("mime_type") or "application/octet-stream").split(";")[0].strip()
+                if not mime.startswith("image/"):
+                    # Face scans may arrive as short videos; NVIDIA chat image parts
+                    # only accept images. Ask the caller to send a still frame.
+                    raise ProviderError(
+                        "Identity verification needs image uploads (JPEG/PNG/WebP). "
+                        "Video face scans are not supported on the Nemotron path — "
+                        "capture a still photo of the face instead."
+                    )
+                b64 = file.get("data_base64") or ""
+                user_content.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{mime};base64,{b64}"},
+                    }
+                )
+            body = {
+                "model": self.model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user_content},
+                ],
+                "temperature": 0.1,
+                "max_tokens": min(self.max_tokens, 1024),
+                "response_format": {"type": "json_object"},
+            }
+            return self._call(body, timeout)
+
+        system = (
+            "You are generating a Cool Nerdz LMS course plan. "
+            "Respond with a single JSON object only — no markdown fences, no commentary. "
+            "Top-level keys MUST be exactly: summary (string), objectives (array of strings), "
+            "learning_outcomes (array of strings), modules (array). "
+            "Each module has title, description, and items (array). "
+            "Each item has kind (lesson|quiz|assignment) plus the fields the user message requires "
+            "(lesson: title, body, estimated_minutes; quiz: title, questions; "
+            "assignment: title, instructions, estimated_minutes). "
+            "Do not invent alternate keys such as course_title, chapters, or lessons."
+        )
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.2,
+            "max_tokens": self.max_tokens,
+            "response_format": {"type": "json_object"},
+        }
+        return self._call(body, timeout)
+
+    def generate_text(self, prompt, system_instruction, timeout, temperature=0.7):
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_instruction or "Be helpful and concise."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": temperature,
+            "max_tokens": min(self.max_tokens, 4096),
+        }
+        return self._call(body, timeout)
+
+    def _call(self, body, timeout):
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        try:
+            response = requests.post(
+                NVIDIA_CHAT_URL,
+                headers=headers,
+                json=body,
+                timeout=timeout,
+            )
+        except requests.RequestException as exc:
+            raise ProviderTransportError(f"NVIDIA request failed: {exc}") from exc
+
+        if response.status_code >= 500:
+            raise ProviderTransportError(
+                f"NVIDIA returned a server error ({response.status_code})."
+            )
+        if response.status_code == 429:
+            raise ProviderQuotaError(
+                f"NVIDIA rate-limited the request ({response.status_code}).",
+                model=self.model,
+            )
+        if response.status_code >= 400:
+            detail = (response.text or "").strip()[:300] or "no details given"
+            raise ProviderError(
+                f"NVIDIA rejected the request ({response.status_code}): {detail}"
+            )
+
+        try:
+            data = response.json()
+        except ValueError as exc:
+            raise ProviderError(f"NVIDIA returned a non-JSON response: {exc}") from exc
+
+        try:
+            message = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise ProviderError(
+                f"NVIDIA response did not contain the expected choice shape: {data}"
+            ) from exc
+
+        text = _extract_json_object(_message_text(message))
+        if not text:
+            raise ProviderError(
+                "NVIDIA returned an empty message (no content or reasoning_content)."
+            )
+
+        # Cheap sanity check so a prose refusal fails here, not deep in validators.
+        if body.get("response_format", {}).get("type") == "json_object":
+            try:
+                json.loads(text)
+            except ValueError as exc:
+                raise ProviderError(
+                    f"NVIDIA JSON mode returned non-JSON text: {exc}"
+                ) from exc
+
+        usage = data.get("usage") or {}
+        return ProviderResult(
+            text=text,
+            input_tokens=usage.get("prompt_tokens"),
+            output_tokens=usage.get("completion_tokens"),
+        )

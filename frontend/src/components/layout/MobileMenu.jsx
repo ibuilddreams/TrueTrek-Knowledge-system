@@ -56,7 +56,7 @@ export default function MobileMenu() {
                 id={`mobile-${link.id}`}
                 href={link.href}
                 onClick={closeMenu}
-                className={`rounded-cn-sm px-3 py-3 text-cn-base transition-colors duration-150 ${
+                className={`rounded-cn-sm px-3 py-3 text-cn-base transition-[background-color,color,transform] duration-150 ease-cn-out hover:-translate-y-px ${
                   activeSection === link.key
                     ? "font-semibold text-cn-accent"
                     : "font-medium text-cn-ink-2 hover:bg-cn-paper-2 hover:text-cn-ink"
@@ -76,7 +76,7 @@ export default function MobileMenu() {
                 id="mobile-nav-apply-link"
                 href={ROUTES.SIGNUP}
                 onClick={closeMenu}
-                className="rounded-cn-sm px-3 py-3 text-cn-base font-medium text-cn-ink-2 transition-colors duration-150 hover:bg-cn-paper-2 hover:text-cn-ink"
+                className="rounded-cn-sm px-3 py-3 text-cn-base font-medium text-cn-ink-2 transition-[background-color,color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-paper-2 hover:text-cn-ink"
                 title="Apply for a Cool Nerdz account"
               >
                 Apply
@@ -87,7 +87,7 @@ export default function MobileMenu() {
               id="mobile-nav-link-portal"
               href={action.href}
               onClick={closeMenu}
-              className="mt-3 inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-sm font-semibold text-white transition-colors duration-150 hover:bg-cn-accent-2"
+              className="mt-3 inline-flex h-[50px] w-full items-center justify-center gap-2 rounded-cn-sm bg-cn-accent px-6 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
               title={action.title}
             >
               {action.label}

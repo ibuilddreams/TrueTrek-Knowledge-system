@@ -3,6 +3,7 @@ from django.conf import settings
 from .base import ProviderError
 from .custom_llm import CustomLLMProvider
 from .gemini import GeminiProvider
+from .nvidia import NvidiaProvider
 
 
 def get_provider(model=None):
@@ -15,11 +16,41 @@ def get_provider(model=None):
     uses a faster, non-"thinking" model for live chat.
 
     Note: full-course generation does NOT come through here any more — see
-    get_course_provider() below."""
+    get_course_provider() / get_course_prompt_provider() below."""
     provider_name = settings.AI_PROVIDER
     if provider_name == "gemini":
         return GeminiProvider(api_key=settings.GEMINI_API_KEY, model=model or settings.AI_MODEL)
+    if provider_name == "nvidia":
+        return NvidiaProvider(
+            api_key=settings.NVIDIA_API_KEY,
+            model=model or settings.AI_COURSE_NVIDIA_MODEL,
+        )
     raise ProviderError(f"Unknown AI_PROVIDER '{provider_name}' — no provider implementation registered.")
+
+
+def get_course_prompt_provider(model=None):
+    """Prompt-based provider used when Create-with-AI is not on the Cool Nerdz job API.
+
+    Separate from get_provider() so advisor chat / grading can stay on Gemini while
+    course generation uses Nemotron (or the reverse) without flipping AI_PROVIDER.
+    """
+    name = (getattr(settings, "AI_COURSE_PROMPT_PROVIDER", "") or "nvidia").strip().lower()
+    if name == "nvidia":
+        return NvidiaProvider(
+            api_key=settings.NVIDIA_API_KEY,
+            model=model or settings.AI_COURSE_NVIDIA_MODEL,
+        )
+    if name == "gemini":
+        return GeminiProvider(
+            api_key=settings.GEMINI_API_KEY,
+            model=model
+            or getattr(settings, "AI_COURSE_GEMINI_MODEL", None)
+            or settings.AI_CHAT_MODEL
+            or settings.AI_MODEL,
+        )
+    raise ProviderError(
+        f"Unknown AI_COURSE_PROMPT_PROVIDER '{name}' — use 'nvidia' or 'gemini'."
+    )
 
 
 def get_course_provider():

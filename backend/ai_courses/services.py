@@ -33,9 +33,9 @@ from django.utils import timezone
 
 from .custom_llm_mapping import adapt_job_result, build_request_payload
 from .models import AICourseGeneration
-from .prompts.course import PROMPT_VERSION
-from .providers import get_course_provider
-from .providers.custom_llm import RAG_ENABLED
+from .prompts.course import PROMPT_VERSION, RESPONSE_SCHEMA, build_prompt
+from .providers import get_course_provider, get_course_prompt_provider
+from .providers.custom_llm import RAG_ENABLED, job_event_from_payload
 from .providers.base import (
     ProviderError,
     ProviderJobFailedError,
@@ -44,14 +44,6 @@ from .providers.base import (
 )
 from .validators import PlanValidationError, validate_and_repair
 from .writer import write_course_tree
-
-# --- Gemini course generation (replaced by our own LLM service) --------------
-# The prompt template and its structured-output schema are kept intact so that
-# restoring this path is uncommenting, not rewriting. See also the commented
-# branch in ai_courses/providers/__init__.py::get_course_provider.
-# from .prompts.course import RESPONSE_SCHEMA, build_prompt
-# from .providers import get_provider
-# -----------------------------------------------------------------------------
 
 logger = logging.getLogger("ai_courses")
 
@@ -106,6 +98,77 @@ RAW_RESPONSE_MAX_CHARS = 1_000_000
 # ("gemini"), which still describes every other AI call in this backend, so an
 # old Gemini-generated job row stays distinguishable from a new one.
 COURSE_PROVIDER_NAME = "custom-llm"
+GEMINI_COURSE_PROVIDER_NAME = "gemini"
+NVIDIA_COURSE_PROVIDER_NAME = "nvidia"
+
+
+def _course_prompt_provider_name():
+    return (getattr(settings, "AI_COURSE_PROMPT_PROVIDER", "") or "nvidia").strip().lower()
+
+
+def _prompt_api_enabled():
+    """True when Create-with-AI may use the configured prompt provider (Nemotron/Gemini)."""
+    if not getattr(settings, "AI_COURSE_GEMINI_FALLBACK", True):
+        return False
+    name = _course_prompt_provider_name()
+    if name == "nvidia":
+        return bool((getattr(settings, "NVIDIA_API_KEY", None) or "").strip())
+    if name == "gemini":
+        return bool((getattr(settings, "GEMINI_API_KEY", None) or "").strip())
+    return False
+
+
+def _course_prompt_models():
+    """(primary, fallback) model ids for the configured prompt provider."""
+    if _course_prompt_provider_name() == "nvidia":
+        primary = (
+            getattr(settings, "AI_COURSE_NVIDIA_MODEL", None)
+            or "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        ).strip()
+        fallback = (getattr(settings, "AI_COURSE_NVIDIA_FALLBACK_MODEL", None) or "").strip()
+        return primary, fallback
+    primary = (
+        getattr(settings, "AI_COURSE_GEMINI_MODEL", None)
+        or settings.AI_CHAT_MODEL
+        or settings.AI_MODEL
+    ).strip()
+    fallback = (getattr(settings, "AI_COURSE_GEMINI_FALLBACK_MODEL", None) or "").strip()
+    return primary, fallback
+
+
+def _course_prompt_provider_label():
+    return (
+        NVIDIA_COURSE_PROVIDER_NAME
+        if _course_prompt_provider_name() == "nvidia"
+        else GEMINI_COURSE_PROVIDER_NAME
+    )
+
+# Job ids that already have a worker thread in *this* process. A deploy or
+# runserver reload empties this set; that is what `reap_stale_jobs` is for —
+# without it a RUNNING row whose thread died would poll forever. With it, a
+# stale row that still has an `external_job_id` is reattached to the service
+# rather than failed as "server restarted", because the service often keeps
+# generating after this process is gone.
+_worker_job_ids = set()
+_worker_job_ids_lock = threading.Lock()
+
+
+def _acquire_worker_slot(job_id):
+    with _worker_job_ids_lock:
+        if job_id in _worker_job_ids:
+            return False
+        _worker_job_ids.add(job_id)
+        return True
+
+
+def _release_worker_slot(job_id):
+    with _worker_job_ids_lock:
+        _worker_job_ids.discard(job_id)
+
+
+def _has_worker_slot(job_id):
+    with _worker_job_ids_lock:
+        return job_id in _worker_job_ids
 
 
 def _retry_delay(attempt):
@@ -158,22 +221,169 @@ def get_monthly_usage(user):
     return {"used": used, "limit": settings.AI_MONTHLY_LIMIT}
 
 
+# How soon a RUNNING row with an `external_job_id` and no local worker is worth
+# reattaching. Kept well under AI_STALE_JOB_THRESHOLD_SECONDS so a `runserver`
+# reload (or a single gunicorn worker recycle) does not leave the admin watching
+# a frozen progress bar for five minutes before anything happens — the service
+# job is usually still alive, and resume is cheap to attempt.
+REATTACH_AFTER_SECONDS = 90
+
+
 def reap_stale_jobs():
-    """Any RUNNING job whose heartbeat has gone stale was almost certainly killed by
-    a deploy restart (Restart=always, TimeoutStopSec=30 of grace) rather than still
-    genuinely running. Called on every poll and on every new generation start."""
-    threshold = timezone.now() - timedelta(seconds=settings.AI_STALE_JOB_THRESHOLD_SECONDS)
-    stale = AICourseGeneration.objects.filter(
-        status=GenerationStatus.RUNNING,
-        heartbeat_at__lt=threshold,
+    """Handle RUNNING jobs whose heartbeat has gone stale.
+
+    A stale heartbeat usually means this process lost the worker thread (deploy
+    restart, `runserver` autoreload, crash) — not that the AI service stopped.
+    When the row still has an `external_job_id`, the service often kept going;
+    those jobs are reattached instead of failed. Jobs that never reached the
+    service (no external id) are still marked failed: there is nothing to resume.
+
+    Reattach is attempted after REATTACH_AFTER_SECONDS. Hard failure (no external
+    id, or the service itself is gone) still waits for the full stale threshold
+    so a brief network blip cannot kill a generation the service is still on.
+    """
+    now = timezone.now()
+    reattach_threshold = now - timedelta(seconds=REATTACH_AFTER_SECONDS)
+    fail_threshold = now - timedelta(seconds=settings.AI_STALE_JOB_THRESHOLD_SECONDS)
+
+    reattach_ids = list(
+        AICourseGeneration.objects.filter(
+            status=GenerationStatus.RUNNING,
+            heartbeat_at__lt=reattach_threshold,
+        )
+        .exclude(external_job_id="")
+        .values_list("id", flat=True)
     )
-    count = stale.update(
+    for job_id in reattach_ids:
+        _recover_stale_job(job_id, reattach_threshold, allow_fail=False)
+
+    fail_ids = list(
+        AICourseGeneration.objects.filter(
+            status=GenerationStatus.RUNNING,
+            heartbeat_at__lt=fail_threshold,
+        ).values_list("id", flat=True)
+    )
+    for job_id in fail_ids:
+        _recover_stale_job(job_id, fail_threshold, allow_fail=True)
+
+
+def _remote_error_message(job_body):
+    """One-line reason from a failed service job body."""
+    if not isinstance(job_body, dict):
+        return "the service did not say why"
+    for key in ("error", "error_message", "detail", "message", "reason"):
+        value = job_body.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()[:500]
+        if isinstance(value, dict):
+            nested = value.get("message") or value.get("detail")
+            if isinstance(nested, str) and nested.strip():
+                return nested.strip()[:500]
+    return "the service did not say why"
+
+
+def _mark_stale_unrecoverable(job, message):
+    logger.warning("Reaping AI generation job %s: %s", job.id, message)
+    external_job_id = job.external_job_id
+    updated = AICourseGeneration.objects.filter(
+        pk=job.pk, status=GenerationStatus.RUNNING
+    ).update(
         status=GenerationStatus.FAILED,
-        error_message="Generation failed: the server restarted mid-generation.",
+        error_message=message,
         finished_at=timezone.now(),
+        heartbeat_at=timezone.now(),
     )
-    if count:
-        logger.warning("Reaped %d stale AI generation job(s).", count)
+    if updated:
+        _cancel_external_job(external_job_id)
+
+
+def _recover_stale_job(job_id, threshold, allow_fail=True):
+    """Fail, finish, or reattach one stale RUNNING job.
+
+    `allow_fail=False` is the early reattach pass: transport errors leave the row
+    alone so a later hard pass (or a healthy poll) can try again.
+    """
+    try:
+        job = AICourseGeneration.objects.get(pk=job_id)
+    except AICourseGeneration.DoesNotExist:
+        return
+
+    if job.status != GenerationStatus.RUNNING:
+        return
+    if job.heartbeat_at and job.heartbeat_at >= threshold:
+        return
+
+    # A live worker in this process still owns the job — even if its heartbeat
+    # lagged (rare). Starting a second await would double-consume the stream.
+    if _has_worker_slot(job_id):
+        logger.warning(
+            "Job %s heartbeat is stale but a worker is still claimed; leaving it alone.",
+            job_id,
+        )
+        return
+
+    external_job_id = (job.external_job_id or "").strip()
+    if not external_job_id:
+        if allow_fail:
+            _mark_stale_unrecoverable(
+                job,
+                "Generation failed: the server restarted mid-generation.",
+            )
+        return
+
+    try:
+        provider = get_course_provider()
+        remote = provider.fetch_job(external_job_id)
+    except (ProviderTransportError, ProviderError) as exc:
+        if not allow_fail:
+            logger.warning(
+                "Job %s: early reattach could not reach AI service (%s); will retry.",
+                job_id,
+                exc,
+            )
+            return
+        _mark_stale_unrecoverable(
+            job,
+            "Generation failed: the AI service could not be reached after the "
+            f"server interrupted the job ({exc}).",
+        )
+        return
+
+    outcome = job_event_from_payload(remote).outcome
+    if outcome == "failed":
+        _mark_stale_unrecoverable(
+            job,
+            f"Generation failed: {_remote_error_message(remote)}",
+        )
+        return
+    if outcome == "cancelled":
+        AICourseGeneration.objects.filter(pk=job.pk, status=GenerationStatus.RUNNING).update(
+            status=GenerationStatus.CANCELLED,
+            error_message="The AI service reported the generation was cancelled.",
+            finished_at=timezone.now(),
+            heartbeat_at=timezone.now(),
+        )
+        return
+
+    # Service still running, or already finished successfully — refresh the
+    # heartbeat so the next poll does not re-enter recovery, then spawn a
+    # worker that awaits (or finalizes) the same external job.
+    step = (
+        "Finishing generated course"
+        if outcome == "succeeded"
+        else "Reconnecting to AI service"
+    )
+    _touch(job, step=step)
+    logger.info(
+        "Job %s heartbeat was stale; reattaching to AI service job %s (remote=%s).",
+        job_id,
+        external_job_id,
+        outcome or "running",
+    )
+    thread = threading.Thread(
+        target=_resume_generation_safe, args=(job_id,), daemon=True
+    )
+    thread.start()
 
 
 # How long after it finished a generation is still "the one you were waiting on"
@@ -294,23 +504,47 @@ def _touch(job, **fields):
     job.save(update_fields=list(fields.keys()))
 
 
+def _fail_unhandled_worker(job_id, exc):
+    logger.exception("Unhandled error running AI generation job %s", job_id)
+    # Include the real exception in the job so an admin (or the next debugging
+    # session) isn't stuck with an opaque message — the full traceback is
+    # already in the server log via logger.exception above; this is the honest
+    # short version of it, not a fabricated placeholder.
+    AICourseGeneration.objects.filter(pk=job_id).update(
+        status=GenerationStatus.FAILED,
+        error_message=f"Generation failed due to an unexpected server error: "
+        f"{type(exc).__name__}: {exc}",
+        finished_at=timezone.now(),
+        heartbeat_at=timezone.now(),
+    )
+
+
 def _run_generation_safe(job_id):
+    if not _acquire_worker_slot(job_id):
+        logger.info("Job %s already has a worker; skipping duplicate start.", job_id)
+        return
     try:
-        _run_generation(job_id)
-    except Exception as exc:  # noqa: BLE001 — a background thread must never crash silently
-        logger.exception("Unhandled error running AI generation job %s", job_id)
-        # Include the real exception in the job so an admin (or the next debugging
-        # session) isn't stuck with an opaque message — the full traceback is
-        # already in the server log via logger.exception above; this is the honest
-        # short version of it, not a fabricated placeholder.
-        AICourseGeneration.objects.filter(pk=job_id).update(
-            status=GenerationStatus.FAILED,
-            error_message=f"Generation failed due to an unexpected server error: "
-            f"{type(exc).__name__}: {exc}",
-            finished_at=timezone.now(),
-            heartbeat_at=timezone.now(),
-        )
+        try:
+            _run_generation(job_id)
+        except Exception as exc:  # noqa: BLE001 — a background thread must never crash silently
+            _fail_unhandled_worker(job_id, exc)
     finally:
+        _release_worker_slot(job_id)
+        connection.close()
+
+
+def _resume_generation_safe(job_id):
+    """Reattach to an AI-service job after this process lost the original worker."""
+    if not _acquire_worker_slot(job_id):
+        logger.info("Job %s already has a worker; skipping resume.", job_id)
+        return
+    try:
+        try:
+            _resume_generation(job_id)
+        except Exception as exc:  # noqa: BLE001
+            _fail_unhandled_worker(job_id, exc)
+    finally:
+        _release_worker_slot(job_id)
         connection.close()
 
 
@@ -328,18 +562,39 @@ def _humanize_seconds(seconds):
     return f"{minutes}m"
 
 
-# --- Gemini multi-model fallback (replaced by our own LLM service) -----------
-# Gemini answers 503 per model, so a failed primary model was retried on
-# settings.AI_FALLBACK_MODEL. Our own service chooses its own model, so there is
-# no second model here to fall back to and nothing for this helper to name.
-#
-# def _join_models(models):
-#     if len(models) == 1:
-#         return models[0]
-#     if len(models) == 2:
-#         return f"both {models[0]} and {models[1]}"
-#     return ", ".join(models[:-1]) + f" and {models[-1]}"
-# -----------------------------------------------------------------------------
+def _join_models(models):
+    if len(models) == 1:
+        return models[0]
+    if len(models) == 2:
+        return f"both {models[0]} and {models[1]}"
+    return ", ".join(models[:-1]) + f" and {models[-1]}"
+
+
+def _gemini_failure_message(exc, models_tried):
+    """Admin-facing sentence when the Gemini course path fails."""
+    models = _join_models(models_tried)
+
+    if isinstance(exc, ProviderQuotaError):
+        resets_in = _humanize_seconds(getattr(exc, "retry_after_seconds", None))
+        when = f" The provider reports it resets in about {resets_in}." if resets_in else ""
+        return (
+            f"The AI provider's request quota is used up for {models}.{when} Raise the "
+            f"API plan's limits or try again once the quota resets. ({exc})"
+        )
+
+    if isinstance(exc, ProviderTransportError):
+        return (
+            f"The AI provider is temporarily unavailable — {models} did not answer "
+            "within the retry window. This is provider-side overload, not a problem "
+            f"with your course settings, so trying again in a few minutes usually "
+            f"works. ({exc})"
+        )
+
+    return (
+        f"The AI provider rejected the request to {models}. This usually means the "
+        f"server's API credentials or model name need attention rather than anything "
+        f"in this form. ({exc})"
+    )
 
 
 def _failure_message(exc):
@@ -613,41 +868,186 @@ def _model_from_job(job_body):
     return ""
 
 
-# --- Gemini single-call path (replaced by our own LLM service) ---------------
-# Gemini answered the whole course in one blocking generate_course() call, so the
-# retry loop wrapped the content call itself and a quota error handed back to the
-# caller to try settings.AI_FALLBACK_MODEL. Our service accepts the job and
-# streams progress instead, so submitting (above) and waiting (in the provider)
-# are separate concerns with separate failure handling.
-#
-# def _call_model(job, model, prompt, step_label):
-#     provider = get_provider(model=model)
-#     started = time.monotonic()
-#     last_transport_error = None
-#
-#     for attempt in range(1, MAX_TRANSPORT_ATTEMPTS + 1):
-#         try:
-#             return provider.generate_course(
-#                 prompt, RESPONSE_SCHEMA, settings.AI_REQUEST_TIMEOUT
-#             ), None
-#         except ProviderQuotaError as exc:
-#             logger.warning("Job %s: %s is out of quota (%s).", job.id, model, exc)
-#             return None, exc
-#         except ProviderTransportError as exc:
-#             last_transport_error = exc
-#             if attempt == MAX_TRANSPORT_ATTEMPTS:
-#                 break
-#             delay = _retry_delay(attempt)
-#             if time.monotonic() - started + delay > TRANSPORT_RETRY_DEADLINE_SECONDS:
-#                 break
-#             time.sleep(delay)
-#             job.refresh_from_db(fields=["status"])
-#             if job.status == GenerationStatus.CANCELLED:
-#                 raise _JobCancelled from exc
-#             _touch(job, step=f"{step_label} (retry {attempt}/{MAX_TRANSPORT_ATTEMPTS - 1})")
-#
-#     return None, last_transport_error
-# -----------------------------------------------------------------------------
+def _call_prompt_model(job, model, prompt, step_label):
+    """Runs one prompt-API model through the transport-retry budget.
+
+    Returns (result, last_error) — result is None when every attempt failed in a
+    way the fallback model might still fix (quota / transport).
+    """
+    provider = get_course_prompt_provider(model=model)
+    started = time.monotonic()
+    last_transport_error = None
+
+    # Nemotron full-course JSON often needs longer than chat-sized AI_REQUEST_TIMEOUT.
+    if _course_prompt_provider_name() == "nvidia":
+        call_timeout = int(getattr(settings, "AI_COURSE_NVIDIA_TIMEOUT", 240) or 240)
+    else:
+        call_timeout = settings.AI_REQUEST_TIMEOUT
+
+    for attempt in range(1, MAX_TRANSPORT_ATTEMPTS + 1):
+        try:
+            # Heartbeat before each blocking call so a long Nemotron wait is not
+            # mistaken for a dead worker by reap_stale_jobs.
+            _touch(job, step=step_label if attempt == 1 else f"{step_label} (retry {attempt - 1})")
+            return provider.generate_course(
+                prompt, RESPONSE_SCHEMA, call_timeout
+            ), None
+        except ProviderQuotaError as exc:
+            logger.warning("Job %s: %s is out of quota (%s).", job.id, model, exc)
+            return None, exc
+        except ProviderTransportError as exc:
+            last_transport_error = exc
+            if attempt == MAX_TRANSPORT_ATTEMPTS:
+                break
+            delay = _retry_delay(attempt)
+            if time.monotonic() - started + delay > TRANSPORT_RETRY_DEADLINE_SECONDS:
+                break
+            time.sleep(delay)
+            job.refresh_from_db(fields=["status"])
+            if job.status == GenerationStatus.CANCELLED:
+                raise _JobCancelled from exc
+            _touch(job, step=f"{step_label} (retry {attempt}/{MAX_TRANSPORT_ATTEMPTS - 1})")
+
+    return None, last_transport_error
+
+
+def _run_generation_via_prompt_api(job, validated_data, *, service_error=None):
+    """Full-course generation on Nemotron/Gemini when not using the Cool Nerdz job API.
+
+    Same prompt/validators/writer as the old Gemini path. `service_error` is only
+    for the log and the admin warning note when we fell over from that service.
+    """
+    provider_label = _course_prompt_provider_label()
+    display_name = "Nemotron" if provider_label == NVIDIA_COURSE_PROVIDER_NAME else "Gemini"
+
+    if service_error is not None:
+        logger.warning(
+            "Job %s: Cool Nerdz AI service unusable (%s) — falling back to %s.",
+            job.id,
+            service_error,
+            display_name,
+        )
+        _touch(
+            job,
+            provider=provider_label,
+            step=f"Cool Nerdz AI service unavailable — switching to {display_name}",
+            progress_percent=10,
+        )
+    else:
+        _touch(job, provider=provider_label)
+
+    try:
+        prompt = build_prompt(validated_data)
+        get_course_prompt_provider()
+    except ProviderError as exc:
+        _fail(job, f"AI provider could not be configured: {exc}")
+        return
+
+    primary_model, fallback_model = _course_prompt_models()
+
+    _touch(job, step="Calling AI provider", progress_percent=15, model_name=primary_model)
+
+    fallback_note = None
+    models_tried = [primary_model]
+    if service_error is not None:
+        fallback_note = (
+            f"Generated with {display_name} because the Cool Nerdz AI course service was "
+            f"unavailable ({service_error}). Give the content a closer read before publishing."
+        )
+
+    try:
+        result, last_error = _call_prompt_model(
+            job, primary_model, prompt, "Calling AI provider"
+        )
+
+        if result is None and fallback_model and fallback_model != primary_model:
+            logger.warning(
+                "Job %s: %s was unusable (%s) — falling back to %s.",
+                job.id, primary_model, last_error, fallback_model,
+            )
+            _touch(job, step=f"Primary model unavailable — switching to {fallback_model}")
+            models_tried.append(fallback_model)
+            result, fallback_error = _call_prompt_model(
+                job, fallback_model, prompt, "Calling backup AI provider"
+            )
+            if result is None:
+                last_error = fallback_error or last_error
+            else:
+                model_note = (
+                    f"Generated with the backup model {fallback_model} because "
+                    f"{primary_model} was unavailable — give the content a closer "
+                    "read than usual before publishing."
+                )
+                fallback_note = (
+                    f"{fallback_note} {model_note}" if fallback_note else model_note
+                )
+                _touch(job, model_name=fallback_model)
+    except _JobCancelled:
+        return
+    except ProviderError as exc:
+        _fail(job, _gemini_failure_message(exc, [primary_model]))
+        return
+
+    if result is None:
+        _fail(job, _gemini_failure_message(last_error, models_tried))
+        return
+
+    job.refresh_from_db(fields=["status"])
+    if job.status == GenerationStatus.CANCELLED:
+        return
+
+    _touch(
+        job,
+        step="Validating response",
+        progress_percent=70,
+        raw_response=result.text,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+    )
+
+    try:
+        normalized_plan, warnings = validate_and_repair(
+            result.text, validated_data, settings.AI_MAX_MODULES
+        )
+    except PlanValidationError as exc:
+        _fail(job, f"AI response could not be used: {exc}")
+        return
+
+    if fallback_note:
+        warnings.insert(0, fallback_note)
+
+    job.refresh_from_db(fields=["status"])
+    if job.status == GenerationStatus.CANCELLED:
+        return
+
+    _touch(
+        job,
+        step="Writing course",
+        progress_percent=90,
+        normalized_plan=normalized_plan,
+        warnings=warnings,
+    )
+
+    try:
+        course = write_course_tree(normalized_plan, validated_data)
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Writing AI-generated course tree failed for job %s", job.id)
+        _fail(job, f"Saving the generated course failed: {exc}")
+        return
+
+    final_status = GenerationStatus.PARTIAL if warnings else GenerationStatus.SUCCEEDED
+    _touch(
+        job,
+        status=final_status,
+        step="Done",
+        course=course,
+        progress_percent=100,
+        finished_at=timezone.now(),
+    )
+
+
+# Back-compat alias for older call sites / tests.
+_run_generation_via_gemini = _run_generation_via_prompt_api
 
 
 def _run_generation(job_id):
@@ -662,6 +1062,16 @@ def _run_generation(job_id):
         started_at=timezone.now(),
     )
 
+    prompt_api_ok = _prompt_api_enabled()
+
+    # Prefer Nemotron/Gemini when configured: the Cool Nerdz service can accept a
+    # job and then sit forever on "Pipeline starting" (submit succeeded, so the
+    # submit-time fallback never runs). Skipping straight to the prompt API is
+    # what makes Create-with-AI finish in that state.
+    if prompt_api_ok and getattr(settings, "AI_COURSE_PREFER_GEMINI", True):
+        _run_generation_via_prompt_api(job, validated_data)
+        return
+
     try:
         # Constructing the provider is the configuration pre-check (missing
         # service URL), so a misconfigured server fails here with a clear
@@ -669,20 +1079,28 @@ def _run_generation(job_id):
         provider = get_course_provider()
         request_payload = build_request_payload(validated_data, rag_enabled=RAG_ENABLED)
     except ProviderError as exc:
+        if prompt_api_ok:
+            _run_generation_via_prompt_api(job, validated_data, service_error=exc)
+            return
         _fail(job, f"AI provider could not be configured: {exc}")
         return
 
     _touch(job, step="Sending the course brief to the AI service", progress_percent=10)
 
     try:
-        external_job_id = _submit_with_retry(job, provider, request_payload)
+        # When the prompt API can cover a down service, do not burn the full
+        # submit-retry window first — one hard failure (e.g. HTTP 500) should
+        # hand off quickly.
+        if prompt_api_ok:
+            external_job_id = provider.submit_course_job(request_payload)
+        else:
+            external_job_id = _submit_with_retry(job, provider, request_payload)
     except _JobCancelled:
         return
     except (ProviderTransportError, ProviderError) as exc:
-        # Both are the end of the road here — the retry budget is spent, or the
-        # service rejected the request outright. ProviderTransportError does not
-        # subclass ProviderError, so both have to be named. _failure_message
-        # tells them apart for the admin.
+        if prompt_api_ok:
+            _run_generation_via_prompt_api(job, validated_data, service_error=exc)
+            return
         _fail(job, _failure_message(exc))
         return
 
@@ -710,6 +1128,72 @@ def _run_generation(job_id):
         _fail(job, _failure_message(exc))
         return
 
+    _finalize_from_result(job, result_body, validated_data)
+
+
+def _resume_generation(job_id):
+    """Pick up a row that already has an `external_job_id` after the worker died.
+
+    Skips submit — the service already accepted the brief — and either awaits the
+    same job or finalizes it when the service already finished while we were gone.
+    """
+    job = AICourseGeneration.objects.select_related("requested_by").get(pk=job_id)
+    if job.status == GenerationStatus.CANCELLED:
+        return
+
+    external_job_id = (job.external_job_id or "").strip()
+    if not external_job_id:
+        _fail(job, "Generation failed: the server restarted mid-generation.")
+        return
+
+    validated_data = _rehydrate_input(job.input_payload)
+
+    try:
+        provider = get_course_provider()
+    except ProviderError as exc:
+        _fail(job, f"AI provider could not be configured: {exc}")
+        return
+
+    try:
+        remote = provider.fetch_job(external_job_id)
+    except (ProviderTransportError, ProviderError) as exc:
+        _fail(job, _failure_message(exc))
+        return
+
+    outcome = job_event_from_payload(remote).outcome
+    if outcome == "failed":
+        _fail(job, f"Generation failed: {_remote_error_message(remote)}")
+        return
+    if outcome == "cancelled":
+        job.status = GenerationStatus.CANCELLED
+        job.finished_at = timezone.now()
+        job.error_message = "The AI service reported the generation was cancelled."
+        job.save(update_fields=["status", "finished_at", "error_message"])
+        return
+
+    if outcome == "succeeded":
+        result_body = remote
+    else:
+        _touch(
+            job,
+            step="Generating course",
+            progress_percent=max(job.progress_percent or 0, GENERATION_PROGRESS_FLOOR),
+        )
+        try:
+            result_body = provider.await_course_job(
+                external_job_id, on_event=_progress_handler(job)
+            )
+        except _JobCancelled:
+            return
+        except (ProviderTransportError, ProviderError) as exc:
+            _fail(job, _failure_message(exc))
+            return
+
+    _finalize_from_result(job, result_body, validated_data)
+
+
+def _finalize_from_result(job, result_body, validated_data):
+    """Validate the service payload and write the Course tree for a finished job."""
     job.refresh_from_db(fields=["status"])
     if job.status == GenerationStatus.CANCELLED:
         return
@@ -747,12 +1231,18 @@ def _run_generation(job_id):
     if job.status == GenerationStatus.CANCELLED:
         return
 
-    _touch(job, step="Writing course", progress_percent=90, normalized_plan=normalized_plan, warnings=warnings)
+    _touch(
+        job,
+        step="Writing course",
+        progress_percent=90,
+        normalized_plan=normalized_plan,
+        warnings=warnings,
+    )
 
     try:
         course = write_course_tree(normalized_plan, validated_data)
     except Exception as exc:  # noqa: BLE001 — any DB failure here must not vanish
-        logger.exception("Writing AI-generated course tree failed for job %s", job_id)
+        logger.exception("Writing AI-generated course tree failed for job %s", job.id)
         _fail(job, f"Saving the generated course failed: {exc}")
         return
 
@@ -790,13 +1280,32 @@ def _rehydrate_input(input_payload):
     return data
 
 
+def _cancel_external_job(external_job_id):
+    """Best-effort stop of the mirrored AI-service job.
+
+    The service caps concurrency (often at 1). Leaving a cancelled/failed LMS
+    row's external job running blocks every later generation on
+    "Pipeline starting".
+    """
+    job_id = (external_job_id or "").strip()
+    if not job_id:
+        return
+    try:
+        get_course_provider().cancel_course_job(job_id)
+        logger.info("Cancelled AI service job %s.", job_id)
+    except (ProviderTransportError, ProviderError) as exc:
+        logger.warning("Could not cancel AI service job %s: %s", job_id, exc)
+
+
 def cancel_generation(job):
     if job.status not in (GenerationStatus.PENDING, GenerationStatus.RUNNING):
         return job
+    external_job_id = job.external_job_id
     job.status = GenerationStatus.CANCELLED
     job.finished_at = timezone.now()
     job.error_message = "Cancelled by the requesting admin."
     job.save(update_fields=["status", "finished_at", "error_message"])
+    _cancel_external_job(external_job_id)
     return job
 
 

@@ -455,7 +455,7 @@ export default function TeacherQuizFormModal({ isOpen, onClose, modules = [], de
           </div>
           <p className="-mt-2 text-xs text-cn-p-ink-2">
             How many questions each attempt gets — the original quiz and every AI-regenerated retry all use this
-            count (up to {MAX_QUESTIONS_PER_QUIZ}). Each attempt is served in its own order, and a retry gets a
+            count ({MIN_QUESTIONS_PER_QUIZ}–{MAX_QUESTIONS_PER_QUIZ}). Each attempt is served in its own order, and a retry gets a
             fresh set of questions rather than this one again.
           </p>
 

@@ -513,6 +513,45 @@ class CustomLLMProvider(AIProvider):
             raise ProviderError("The AI service's job response was not a JSON object.")
         return unwrap_job(body)
 
+    def cancel_course_job(self, job_id):
+        """Ask the service to stop a running job (`DELETE /api/v1/jobs/<id>`).
+
+        The service only runs `max_concurrency` jobs at once (currently 1). If we
+        mark a row failed/cancelled here but leave the service job alive, every
+        later Create-with-AI sits forever on "Pipeline starting" behind it. Best
+        effort: a missing/terminal job is fine (404/409), so those are not errors.
+        """
+        url = self._url(JOB_PATH.format(job_id=job_id))
+        try:
+            response = self.session.request(
+                "DELETE",
+                url,
+                headers=self._headers(),
+                timeout=(self.connect_timeout, self.request_timeout),
+            )
+        except requests.RequestException as exc:
+            raise ProviderTransportError(
+                f"Could not reach the AI service at {url}: {exc}"
+            ) from exc
+
+        logger.info(
+            "AI service <- DELETE %s %s body=%s",
+            url,
+            response.status_code,
+            _truncate(response.text),
+        )
+        # 200 cancelled; 404 gone; 409 already terminal — all fine.
+        if response.status_code in (200, 404, 409):
+            return response.status_code
+        if response.status_code >= 500:
+            raise ProviderTransportError(
+                f"The AI service returned a server error ({response.status_code})."
+            )
+        raise ProviderError(
+            f"The AI service rejected the cancel ({response.status_code}): "
+            f"{_describe_error(response)}"
+        )
+
     def stream_job_events(self, job_id, on_event):
         """Follows the SSE stream until the job reaches a terminal state.
 

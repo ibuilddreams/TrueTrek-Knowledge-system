@@ -5,7 +5,7 @@ from common.ordering import get_next_order
 from courses.models import Course
 from modules.models import Module
 
-from .constants import MAX_QUESTIONS_PER_QUIZ
+from .constants import MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ
 from .models import Choice, Question, Quiz, QuizAnswer, QuizResult
 
 
@@ -67,7 +67,9 @@ class QuizWriteSerializer(serializers.ModelSerializer):
     # retry asks for them in parallel batches (quizzes/ai_generation.py), which is
     # what keeps a 70-question set inside one synchronous request's budget.
     number_of_questions = serializers.IntegerField(
-        min_value=1, max_value=MAX_QUESTIONS_PER_QUIZ, required=False
+        min_value=MIN_QUESTIONS_PER_QUIZ,
+        max_value=MAX_QUESTIONS_PER_QUIZ,
+        required=False,
     )
 
     class Meta:

@@ -1,8 +1,12 @@
-"""Gemini vision check: same ID card (front+back) and face matches the ID photo.
+"""Vision check: same ID card (front+back) and face matches the ID photo.
 
 Used to gate adding a verified guardian (minors) and completing adult ID
 evidence. A human reviewer still sees the uploads; this is the automated
 gate the client asked for before Continue / Add.
+
+Provider: NVIDIA Nemotron Super VL when `NVIDIA_API_KEY` is set (same key as
+Create-with-AI), otherwise Gemini. Behaviour is unchanged — only the model
+behind the check.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from django.utils import timezone
 
 from ai_courses.providers import get_provider
 from ai_courses.providers.base import ProviderError, ProviderQuotaError, ProviderTransportError
+from ai_courses.providers.nvidia import NvidiaProvider
 
 logger = logging.getLogger(__name__)
 
@@ -190,36 +195,47 @@ def _parse_model_json(text: str) -> dict:
     return json.loads(text)
 
 
-def _require_gemini_key():
+def _identity_provider():
+    """Prefer Nemotron Super VL when NVIDIA is configured; else Gemini."""
+    nvidia_key = (getattr(settings, "NVIDIA_API_KEY", None) or "").strip()
+    if nvidia_key:
+        model = (
+            getattr(settings, "AI_IDENTITY_NVIDIA_MODEL", None)
+            or "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        ).strip()
+        return NvidiaProvider(api_key=nvidia_key, model=model, max_tokens=1024)
+
     if not (getattr(settings, "GEMINI_API_KEY", "") or "").strip():
         raise ProviderError(
-            "Identity verification is not configured (GEMINI_API_KEY). "
-            "Ask an admin to set it before applicants can continue."
+            "Identity verification is not configured (NVIDIA_API_KEY or "
+            "GEMINI_API_KEY). Ask an admin to set one before applicants can continue."
         )
-
-
-def _call_gemini(prompt, schema, files):
     model = getattr(settings, "AI_CHAT_MODEL", None) or settings.AI_MODEL
-    provider = get_provider(model=model)
+    return get_provider(model=model)
+
+
+def _call_vision(prompt, schema, files):
+    provider = _identity_provider()
+    timeout = int(getattr(settings, "AI_IDENTITY_TIMEOUT", 90) or 90)
     try:
         result = provider.generate_course(
             prompt,
             schema,
-            timeout=90,
+            timeout=timeout,
             files=files,
         )
         return _parse_model_json(result.text)
     except (ProviderTransportError, ProviderQuotaError, ProviderError):
         raise
     except (json.JSONDecodeError, TypeError, KeyError) as exc:
-        logger.warning("identity_verify: bad Gemini payload: %s", exc)
+        logger.warning("identity_verify: bad vision payload: %s", exc)
         raise ProviderError(
             "Identity check returned an unreadable answer. Try again in a moment."
         ) from exc
 
 
 def verify_id_same_card(*, id_front, id_back) -> IdentityVerifyResult:
-    """Gemini check that front + back are the same physical ID. No face yet.
+    """Vision check that front + back are the same physical ID. No face yet.
 
     Used to unlock the live camera only after both sides are confirmed.
     """
@@ -230,9 +246,8 @@ def verify_id_same_card(*, id_front, id_back) -> IdentityVerifyResult:
 
     front_hash = file_sha256(id_front)
     back_hash = file_sha256(id_back)
-    _require_gemini_key()
 
-    payload = _call_gemini(
+    payload = _call_vision(
         SAME_CARD_PROMPT,
         SAME_CARD_SCHEMA,
         [_read_inline(id_front), _read_inline(id_back)],
@@ -259,7 +274,7 @@ def verify_id_same_card(*, id_front, id_back) -> IdentityVerifyResult:
 
 
 def verify_id_and_face(*, id_front, id_back, face) -> IdentityVerifyResult:
-    """Run Gemini vision over front, back, and face evidence."""
+    """Run vision over front, back, and face evidence."""
     if not id_front or not id_back or not face:
         raise ValueError(
             "Front of ID, back of ID, and a face scan are all required to verify."
@@ -268,7 +283,7 @@ def verify_id_and_face(*, id_front, id_back, face) -> IdentityVerifyResult:
     front_hash = file_sha256(id_front)
     back_hash = file_sha256(id_back)
     face_hash = file_sha256(face)
-    # Tiny / empty captures are never a usable face — reject before Gemini.
+    # Tiny / empty captures are never a usable face — reject before the model.
     face_size = getattr(face, "size", None)
     if face_size is None and hasattr(face, "tell") and hasattr(face, "seek"):
         pos = face.tell()
@@ -280,12 +295,21 @@ def verify_id_and_face(*, id_front, id_back, face) -> IdentityVerifyResult:
             "That face scan looks empty. Open the camera, wait until you see "
             "a live picture of the face, then scan again."
         )
-    _require_gemini_key()
 
-    payload = _call_gemini(
+    face_inline = _read_inline(face)
+    face_mime = (face_inline.get("mime_type") or "").split(";")[0].strip().lower()
+    if face_mime.startswith("video/"):
+        # Nemotron Super VL accepts images; the wizard normally sends the JPEG
+        # still grabbed from the live camera. A raw video alone cannot be checked.
+        raise ValueError(
+            "Use the live camera face scan so a still photo of the face is "
+            "captured. A video file alone cannot be checked automatically."
+        )
+
+    payload = _call_vision(
         VERIFY_PROMPT,
         VERIFY_SCHEMA,
-        [_read_inline(id_front), _read_inline(id_back), _read_inline(face)],
+        [_read_inline(id_front), _read_inline(id_back), face_inline],
     )
 
     same_card = bool(payload.get("same_card"))

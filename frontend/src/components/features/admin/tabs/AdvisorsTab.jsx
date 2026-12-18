@@ -2,14 +2,28 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, MessageCircleQuestion, UserRoundCheck } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+  CalendarClock,
+  Edit3,
+  Eye,
+  MessageCircleQuestion,
+  Trash2,
+  UserCheck,
+  UserRoundCheck,
+  UserX,
+} from "lucide-react";
 import { getAdminAdvisors } from "@/services/advisorService";
+import {
+  deleteTeacher,
+  permanentlyDeleteTeacher,
+  updateTeacher,
+} from "@/services/teachersService";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useSortConfig } from "@/hooks/useSortConfig";
 import { sortRows } from "@/lib/sorting";
 import { getApiErrorMessage } from "@/lib/apiErrors";
-import { AUTH_ROLES } from "@/constants/auth";
+import { toastError, toastSuccess } from "@/lib/toast";
 import { formatDate } from "@/lib/adminFormatters";
 import SearchBar from "@/components/ui/SearchBar";
 import SearchableSelect from "@/components/ui/SearchableSelect";
@@ -17,14 +31,29 @@ import StatCard from "@/components/ui/StatCard";
 import DataTable from "@/components/ui/DataTable";
 import Pagination from "@/components/ui/Pagination";
 import StatusBadge from "@/components/ui/StatusBadge";
+import ActionMenu from "@/components/ui/ActionMenu";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import AdminAdvisorDetailScreen from "@/components/features/admin/AdminAdvisorDetailScreen";
 import AdvisorIdentityCell from "@/components/features/admin/AdvisorIdentityCell";
-import { portalHref } from "@/components/features/portal/shell/portalNav";
+import EditTeacherModal from "@/components/features/admin/EditTeacherModal";
 import {
-  PortalButton,
   PortalPageHead,
   PortalPill,
 } from "@/components/features/portal/shell/PortalUI";
+
+/** Shape `EditTeacherModal` expects — advisors are teacher accounts. */
+function advisorAsTeacher(advisor) {
+  if (!advisor) return null;
+  return {
+    id: advisor.id,
+    email: advisor.email,
+    first_name: advisor.first_name || "",
+    last_name: advisor.last_name || "",
+    full_name: advisor.name || "",
+    account_status: advisor.account_status || "ACTIVE",
+    is_advisor: true,
+  };
+}
 
 const PAGE_SIZE = 10;
 
@@ -44,10 +73,9 @@ const STATUS_FILTER_OPTIONS = [
  * somebody on the list and the account's status is a column rather than a
  * filter (`advisor/meetings.py::admin_advisor_queryset`).
  *
- * Read-only, like Daily Quests' submissions feed and the wargamer's runs: the
- * questions and meetings here are already being acted on by the advisor, and
- * the one thing an admin changes about one of them — the `is_advisor` flag
- * itself — is edited where every other account field is, in Admin → Teachers.
+ * Account edits still go through the teacher APIs — an advisor *is* a
+ * teacher carrying `is_advisor` — but the Actions menu lives here too so an
+ * admin does not have to bounce to Teachers for view / edit / deactivate.
  *
  * The detail screen is a query param rather than a path segment, the same
  * shape `TeachersTab` uses (`?teacherId=`): the portal route forwards only its
@@ -64,6 +92,12 @@ export default function AdvisorsTab() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [sortConfig, toggleSort] = useSortConfig();
+  const [editingAdvisor, setEditingAdvisor] = useState(null);
+  const [deactivatingAdvisor, setDeactivatingAdvisor] = useState(null);
+  const [activatingAdvisor, setActivatingAdvisor] = useState(null);
+  const [deletingAdvisor, setDeletingAdvisor] = useState(null);
+  const [isDeactivating, setIsDeactivating] = useState(false);
+  const [isActivating, setIsActivating] = useState(false);
 
   const advisorsQuery = useQuery({
     queryKey: ["admin-advisors"],
@@ -71,6 +105,11 @@ export default function AdvisorsTab() {
   });
 
   const advisors = useMemo(() => advisorsQuery.data || [], [advisorsQuery.data]);
+  const refreshAdvisors = () => advisorsQuery.refetch();
+
+  const deleteAdvisorMutation = useMutation({
+    mutationFn: (id) => permanentlyDeleteTeacher(id),
+  });
 
   const detailId = searchParams.get("advisorId");
   const openDetail = (id) => {
@@ -126,6 +165,48 @@ export default function AdvisorsTab() {
 
   const totalPages = Math.max(1, Math.ceil(sortedAdvisors.length / PAGE_SIZE));
   const paginatedAdvisors = sortedAdvisors.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const handleDeactivateConfirm = async () => {
+    if (!deactivatingAdvisor) return;
+    setIsDeactivating(true);
+    try {
+      await deleteTeacher(deactivatingAdvisor.id);
+      toastSuccess("Advisor deactivated successfully.");
+      setDeactivatingAdvisor(null);
+      refreshAdvisors();
+    } catch (error) {
+      toastError(getApiErrorMessage(error, "Unable to deactivate advisor."));
+    } finally {
+      setIsDeactivating(false);
+    }
+  };
+
+  const handleActivateConfirm = async () => {
+    if (!activatingAdvisor) return;
+    setIsActivating(true);
+    try {
+      await updateTeacher(activatingAdvisor.id, { account_status: "ACTIVE" });
+      toastSuccess("Advisor activated successfully.");
+      setActivatingAdvisor(null);
+      refreshAdvisors();
+    } catch (error) {
+      toastError(getApiErrorMessage(error, "Unable to activate advisor."));
+    } finally {
+      setIsActivating(false);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deletingAdvisor) return;
+    try {
+      await deleteAdvisorMutation.mutateAsync(deletingAdvisor.id);
+      toastSuccess("Advisor permanently deleted.");
+      setDeletingAdvisor(null);
+      refreshAdvisors();
+    } catch (error) {
+      toastError(getApiErrorMessage(error, "Unable to delete advisor."));
+    }
+  };
 
   const columns = [
     {
@@ -213,6 +294,48 @@ export default function AdvisorsTab() {
       sortable: true,
       render: (advisor) => formatDate(advisor.date_joined),
     },
+    {
+      key: "actions",
+      header: "Actions",
+      render: (advisor) => (
+        <ActionMenu
+          actions={[
+            {
+              key: "view",
+              label: "View profile",
+              icon: Eye,
+              onSelect: () => openDetail(advisor.id),
+            },
+            {
+              key: "edit",
+              label: "Edit advisor",
+              icon: Edit3,
+              onSelect: () => setEditingAdvisor(advisor),
+            },
+            advisor.account_status !== "DEACTIVATED" && {
+              key: "deactivate",
+              label: "Deactivate",
+              icon: UserX,
+              tone: "danger",
+              onSelect: () => setDeactivatingAdvisor(advisor),
+            },
+            advisor.account_status !== "ACTIVE" && {
+              key: "activate",
+              label: "Activate",
+              icon: UserCheck,
+              onSelect: () => setActivatingAdvisor(advisor),
+            },
+            {
+              key: "delete",
+              label: "Delete permanently",
+              icon: Trash2,
+              tone: "danger",
+              onSelect: () => setDeletingAdvisor(advisor),
+            },
+          ]}
+        />
+      ),
+    },
   ];
 
   if (detailId) {
@@ -224,18 +347,7 @@ export default function AdvisorsTab() {
       <PortalPageHead
         title="Advisors"
         subtitle="The advisory council, the questions people send them from the website, and the meetings they have been asked for."
-      >
-        {/* Where advisors come from: an advisor *is* a teacher an admin
-            flagged, so the roster is maintained on the teacher's own record
-            rather than by a second form here. */}
-        <PortalButton
-          as="link"
-          variant="sec"
-          href={portalHref(AUTH_ROLES.ADMIN, "teachers")}
-        >
-          Manage teachers
-        </PortalButton>
-      </PortalPageHead>
+      />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard
@@ -319,6 +431,44 @@ export default function AdvisorsTab() {
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(deactivatingAdvisor)}
+        onClose={() => setDeactivatingAdvisor(null)}
+        onConfirm={handleDeactivateConfirm}
+        isConfirming={isDeactivating}
+        title="Deactivate advisor"
+        message={`Are you sure you want to deactivate "${deactivatingAdvisor?.name}"?`}
+        confirmLabel="Deactivate"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(activatingAdvisor)}
+        onClose={() => setActivatingAdvisor(null)}
+        onConfirm={handleActivateConfirm}
+        isConfirming={isActivating}
+        title="Activate advisor"
+        message={`Are you sure you want to activate "${activatingAdvisor?.name}"?`}
+        confirmLabel="Activate"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(deletingAdvisor)}
+        onClose={() => setDeletingAdvisor(null)}
+        onConfirm={handleDeleteConfirm}
+        isConfirming={deleteAdvisorMutation.isPending}
+        title="Permanently delete advisor"
+        message={`Are you sure you want to permanently delete "${deletingAdvisor?.name}"? This action cannot be undone and will remove their teacher account and course assignments.`}
+        confirmLabel="Delete permanently"
+      />
+
+      <EditTeacherModal
+        isOpen={Boolean(editingAdvisor)}
+        onClose={() => setEditingAdvisor(null)}
+        teacher={advisorAsTeacher(editingAdvisor)}
+        title="Edit advisor"
+        onUpdated={refreshAdvisors}
+      />
     </div>
   );
 }

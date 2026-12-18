@@ -26,7 +26,7 @@ export default function StoreCartButton() {
         id="nav-cart-btn"
         type="button"
         onClick={() => setIsOpen(true)}
-        className="relative grid h-11 w-11 place-items-center rounded-cn-sm text-cn-ink transition-colors duration-150 hover:bg-cn-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent"
+        className="relative grid h-11 w-11 place-items-center rounded-cn-sm text-cn-ink transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent"
         title="Open your shopping bag"
         aria-label={
           count > 0 ? `Open your shopping bag, ${count} item${count === 1 ? "" : "s"}` : "Open your shopping bag"
