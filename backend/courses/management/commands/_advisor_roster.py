@@ -1,15 +1,13 @@
 """Upserting the advisory council's accounts, and storing their portraits.
 
-Lifted out of `seeddata` so that **one** implementation serves both the full
-seed and `manage.py syncadvisors`, which is the same reason
-`advisor/availability_defaults.py` exists: the roster changes whenever the
-client corrects a name, confirms a category or sends a photograph, and a full
-reseed is a much larger thing to run for one table. Two copies of this would
-drift the first time one of them was edited.
+Kept as **one** implementation, which `manage.py syncadvisors` is the caller
+of, for the same reason `advisor/availability_defaults.py` exists: the roster
+changes whenever the client corrects a name, confirms a category or sends a
+photograph. Two copies of this would drift the first time one of them was
+edited.
 
-It lives here, beside `_advisor_defs` and `seeddata`, rather than in the
-`advisor` app, because it reads files the seed ships (`_assets/advisor_images`)
-— the same arrangement as the course thumbnails and the product photographs.
+It lives here, beside `_advisor_defs`, rather than in the `advisor` app,
+because it reads the portraits shipped alongside it (`_assets/advisor_images`).
 `advisor/council.py` is still the roster itself and still live app code, since
 the homepage's inquiry endpoint resolves slugs against it.
 
@@ -43,16 +41,15 @@ User = get_user_model()
 def store_portraits(on_missing=None):
     """Copy the shipped advisory-council portraits into MEDIA_ROOT.
 
-    Shaped exactly like `seeddata._store_course_images`, and shipped rather
-    than downloaded for the same reason: a seed on a server with no outbound
-    network still ends with a roster that has faces. An advisor whose file is
-    missing from the working tree seeds without an avatar and renders their
-    initials, which is what `AdvisorAvatar` is built to do — a missing
-    photograph is a blemish, never a reason to abort.
+    Shipped rather than downloaded, for the reason `_advisor_defs` gives: a
+    run on a server with no outbound network still ends with a roster that has
+    faces. An advisor whose file is missing from the working tree is stored
+    without an avatar and renders their initials, which is what `AdvisorAvatar`
+    is built to do — a missing photograph is a blemish, never a reason to
+    abort.
 
     `on_missing` is called with the list of absent file names rather than
-    printed here, so the caller owns its own output style (the seed writes a
-    styled warning; the standalone command writes its own).
+    printed here, so the caller owns its own output style.
 
     Returns {file name: stored media name}.
     """
@@ -99,19 +96,17 @@ def sync_council(images=None):
     * **Nothing on an existing account is overwritten except the two fields
       this command owns.** A name an admin corrected, an email they replaced
       with the real one, a password the advisor set and an `account_status`
-      they changed all survive, exactly as every other upsert in `seeddata`
-      preserves admin edits. The one exception is a name arriving with a
+      they changed all survive. The one exception is a name arriving with a
       rename — see `move_off_a_legacy_address`.
     * **`is_advisor` is only ever turned on.** An admin who un-flagged
       somebody meant it, and flipping it back would quietly return a person to
       a roster they had been taken off. The same goes for `account_status`: a
       suspended advisor stays suspended.
-    * **The portrait is written on a reseed as well as on create**, for the
-      reason `_assign_course_thumbnail` is — an environment seeded before a
-      photograph arrived would otherwise hold that advisor blank forever — but
-      only while the stored avatar is absent or one of ours
-      (`is_seeded_advisor_avatar`), so an upload through the portal is left
-      alone.
+    * **The portrait is written on a re-run as well as on create** — an
+      environment populated before a photograph arrived would otherwise hold
+      that advisor blank forever — but only while the stored avatar is absent
+      or one of ours (`is_seeded_advisor_avatar`), so an upload through the
+      portal is left alone.
 
     `images` is `store_portraits()`'s mapping, or None/{} when the caller is
     skipping assets — in which case accounts are upserted and no avatar is

@@ -1,15 +1,15 @@
 """Bring the advisory council's accounts into line with the roster.
 
-`seeddata` does this as part of a full seed, but the roster changes on its own
-schedule — the client corrects how a name is spelled, confirms a category, or
-sends a photograph that was outstanding — and a full reseed is a much larger
-thing to run for one table. This is that one step, and it calls the same
-functions `seeddata` does (`_advisor_roster`), so the two cannot drift. It is
-the shape `advisor/management/commands/openadvisorcalendars.py` already set.
+The roster changes on its own schedule — the client corrects how a name is
+spelled, confirms a category, or sends a photograph that was outstanding — and
+this is the one step that carries that through to the accounts. The rules
+themselves live in `_advisor_roster`, so a second caller could not drift from
+them. It is the shape `advisor/management/commands/openadvisorcalendars.py`
+already set.
 
-It lives beside `seeddata` rather than in the `advisor` app because it reads
-the portraits the seed ships (`_assets/advisor_images`); a management command
-is reachable as `manage.py syncadvisors` whichever app defines it.
+It lives in `courses` rather than in the `advisor` app because it reads the
+portraits shipped beside it (`_assets/advisor_images`); a management command is
+reachable as `manage.py syncadvisors` whichever app defines it.
 
 Safe to run as often as you like, and safe against real data. It creates the
 accounts that are missing, turns `is_advisor` back on only for somebody who
@@ -34,8 +34,7 @@ class Command(BaseCommand):
             "--skip-assets",
             action="store_true",
             help=(
-                "Upsert the accounts but store no portraits and change no avatar. "
-                "Matches seeddata's own flag."
+                "Upsert the accounts but store no portraits and change no avatar."
             ),
         )
 

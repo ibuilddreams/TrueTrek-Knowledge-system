@@ -4,26 +4,25 @@ Pure data assertions — no DB seeding, so these stay fast. They guard the shape
 the 6 October 2026 review asked for: every audience card leads somewhere, every
 pathway belongs to someone, and a pathway may serve several audiences.
 
-The mapping itself lives in `pathways/audience_defaults.py` (fresh `seeddata`
-runs) and is mirrored by migrations 0008/0009/0011 (databases that already have
-the rows) — change one and the other needs the same edit.
+The mapping itself lives in `pathways/audience_defaults.py` and is mirrored by
+migrations 0008/0009/0011 (databases that already have the rows) — change one
+and the other needs the same edit.
 
 Each list is also authored lead-first: its first slug is the card the pathway
 was written for, which is what `Pathway.primary_audience` holds and what the
 audience pages sort on. Migration 0015 carries that half for databases that
 already hold the rows.
 
-They also catch the easy mistake of adding a pathway to PATHWAY_DEFS and
-forgetting to file it under an audience, which would leave it unreachable from
-any audience page.
+The catalog itself is no longer defined in the repository, so the pathways
+these assertions range over are the ones the mapping names. A pathway created
+in the admin portal and never filed here reaches no audience page; that is a
+data question now rather than something a test can see.
 """
 
 from collections import Counter
 from importlib import import_module
 
 from django.test import SimpleTestCase
-
-from courses.management.commands.seeddata import PATHWAY_DEFS
 
 from ..audience_defaults import DEFAULT_PATHWAY_AUDIENCES, primary_audience_slug
 
@@ -56,10 +55,8 @@ KNOWN_AUDIENCE_SLUGS = {
 # for them, and the thinnest card leads to five pathways -- so this goes back to
 # the review's own number.
 #
-# The ceiling bites at the total number of pathways, so a card cannot list the
-# same pathway twice or drift past the catalogue, and
-# `test_every_seeded_pathway_has_an_audience` guards the reverse direction:
-# no pathway is orphaned.
+# The ceiling bites at the number of pathways the mapping names, so a card
+# cannot list the same pathway twice or drift past it.
 MIN_PATHWAYS_PER_CARD = 3
 
 
@@ -67,18 +64,6 @@ class AudienceDefaultsTests(SimpleTestCase):
     def test_every_slug_is_a_real_audience(self):
         used = {slug for slugs in DEFAULT_PATHWAY_AUDIENCES.values() for slug in slugs}
         self.assertEqual(used - KNOWN_AUDIENCE_SLUGS, set())
-
-    def test_every_seeded_pathway_has_an_audience(self):
-        seeded_names = {d["name"] for d in PATHWAY_DEFS}
-        self.assertEqual(
-            seeded_names - set(DEFAULT_PATHWAY_AUDIENCES),
-            set(),
-            "every pathway in PATHWAY_DEFS needs an audience, or it reaches no audience page",
-        )
-
-    def test_mapping_names_a_real_pathway(self):
-        seeded_names = {d["name"] for d in PATHWAY_DEFS}
-        self.assertEqual(set(DEFAULT_PATHWAY_AUDIENCES) - seeded_names, set())
 
     def test_every_audience_card_leads_to_a_balanced_set_of_pathways(self):
         counts = Counter(
@@ -94,9 +79,10 @@ class AudienceDefaultsTests(SimpleTestCase):
                 )
                 self.assertLessEqual(
                     counts[slug],
-                    len(PATHWAY_DEFS),
+                    len(DEFAULT_PATHWAY_AUDIENCES),
                     f"{slug} lists {counts[slug]} pathways but only "
-                    f"{len(PATHWAY_DEFS)} exist — a duplicate or a stale name",
+                    f"{len(DEFAULT_PATHWAY_AUDIENCES)} are mapped — a duplicate "
+                    f"or a stale name",
                 )
 
     def test_a_pathway_may_serve_several_audiences(self):

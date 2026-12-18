@@ -1,8 +1,7 @@
 # Advisor portraits
 
 The photographs behind the Cool Nerdz advisory council, shipped in the
-repository rather than downloaded — the same rule `../course_images/` follows,
-and for the same reason: a seed run on a server with no outbound network still
+repository rather than downloaded, so a run on a server with no outbound network still
 ends with a roster that has faces.
 
 One file per advisor, named after that advisor's slug in
