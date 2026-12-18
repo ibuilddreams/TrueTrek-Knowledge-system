@@ -22,6 +22,7 @@ export default function OnboardingScreenFrame({
   id,
   icon,
   title,
+  roleLabel,
   profileHref,
   messagesHref,
   children,
@@ -31,6 +32,7 @@ export default function OnboardingScreenFrame({
       <OnboardingTopBar
         icon={icon}
         title={title}
+        roleLabel={roleLabel}
         profileHref={profileHref}
         messagesHref={messagesHref}
       />

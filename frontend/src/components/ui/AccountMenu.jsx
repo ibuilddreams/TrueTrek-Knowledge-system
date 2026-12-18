@@ -31,9 +31,18 @@ function getFirstName(name) {
  * page had been scrolled far enough to tuck the header under the real navbar.
  * With no other navigation on those screens, that left an applicant with no
  * way to reach their profile, their messages or sign out.
+ *
+ * `roleLabel` overrides the line under the name, which otherwise prints the
+ * account's own role. The advisor application is why it exists: an advisor is
+ * a TEACHER account carrying `is_advisor` everywhere in this codebase, and
+ * the flag is granted only at approval — so somebody half-way through
+ * applying to the advisory council is told, on the one screen that is wholly
+ * about advising, that they are a teacher. The screen names what it is for
+ * rather than this reading a role that cannot answer the question yet.
  */
 export default function AccountMenu({
   label,
+  roleLabel: roleLabelOverride,
   onProfile,
   onMessages,
   variant = "light",
@@ -79,7 +88,8 @@ export default function AccountMenu({
   const accountEmail = backendProfile?.email || user?.email || "";
   const displayLabel =
     label || getFirstName(backendProfile?.full_name || user?.name);
-  const rawRoleLabel = !label ? backendProfile?.role || undefined : undefined;
+  const rawRoleLabel = roleLabelOverride
+    || (!label ? backendProfile?.role || undefined : undefined);
   const roleLabel =
     rawRoleLabel &&
     rawRoleLabel.trim().toLowerCase() !== displayLabel.trim().toLowerCase()

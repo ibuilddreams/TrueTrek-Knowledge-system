@@ -46,10 +46,16 @@ export const ONBOARDING_TOP_PROPERTY = "--cn-onboarding-top";
  * a half-finished applicant the whole portal frame — a sidebar, a top bar and
  * an unlocked dashboard tab — which reads as having escaped an application
  * they have not finished.
+ *
+ * `roleLabel` is what the account button prints under the name. A screen
+ * passes it when the account's own role does not describe what the applicant
+ * is doing here — the advisory council application is the case, since an
+ * advisor is a TEACHER account until approval grants `is_advisor`.
  */
 export default function OnboardingTopBar({
   icon: Icon,
   title,
+  roleLabel,
   profileHref,
   messagesHref,
 }) {
@@ -101,6 +107,7 @@ export default function OnboardingTopBar({
 
         <div className="relative z-40 flex flex-none items-center gap-3">
           <AccountMenu
+            roleLabel={roleLabel}
             onProfile={() => router.push(profileHref)}
             onMessages={() => router.push(messagesHref)}
             topBoundary={navbarOffset.px}
