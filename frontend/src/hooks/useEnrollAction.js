@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { ROUTES } from "@/constants/routes";
 import { BookOpen } from "lucide-react";
-import { formatCoursePrice } from "@/lib/store";
 import SignInModal from "@/components/features/auth/SignInModal";
 
 // "Enroll now", wherever it is offered: the store grid, the course page's
@@ -63,7 +62,6 @@ export function useEnrollAction() {
           icon: BookOpen,
           eyebrow: "Sign in to enroll",
           title: course.title,
-          trailing: formatCoursePrice(course.amount),
         }
       }
       onSignedIn={() => {

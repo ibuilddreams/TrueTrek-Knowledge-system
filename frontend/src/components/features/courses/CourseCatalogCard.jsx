@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { BookOpen, GraduationCap, Hash } from "lucide-react";
+import { BookOpen, GraduationCap, Hash, Lock } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { levelLabel, LEVEL_TONES } from "@/lib/courseLevel";
+import { usePathwayPricing } from "@/hooks/usePathwayPricing";
 import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
+import SignInModal from "@/components/features/auth/SignInModal";
 
 export default function CourseCatalogCard({
   course,
@@ -14,6 +17,8 @@ export default function CourseCatalogCard({
 }) {
   const href = `${ROUTES.COURSES}/${course.slug}`;
   const level = levelLabel(course.difficulty);
+  const { canSeePrice, isResolved } = usePathwayPricing();
+  const [isPriceSignInOpen, setIsPriceSignInOpen] = useState(false);
 
   return (
     <article
@@ -102,12 +107,25 @@ export default function CourseCatalogCard({
         {/* `mt-auto` keeps every card's footer on the same baseline however
             long the title and description above it run. */}
         <div className="mt-auto grid gap-3 border-t border-cn-rule pt-3">
-          <div className="flex items-baseline gap-1.5">
-            <b className="text-cn-xl leading-[1.55] font-extrabold tracking-[-0.03em] tabular-nums text-cn-ink">
-              {formatCoursePrice(course.amount)}
-            </b>
-            <small className="text-cn-sm text-cn-muted">one-time</small>
-          </div>
+          {!isResolved ? (
+            <span aria-hidden="true" className="h-7 w-28 rounded bg-cn-paper-2" />
+          ) : canSeePrice ? (
+            <div className="flex items-baseline gap-1.5">
+              <b className="text-cn-xl leading-[1.55] font-extrabold tracking-[-0.03em] tabular-nums text-cn-ink">
+                {formatCoursePrice(course.amount)}
+              </b>
+              <small className="text-cn-sm text-cn-muted">one-time</small>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsPriceSignInOpen(true)}
+              className="inline-flex w-fit items-center gap-2 rounded-cn-sm border border-dashed border-cn-accent-soft bg-cn-paper-3 px-3 py-2 text-cn-sm font-semibold text-cn-accent transition-colors duration-150 hover:bg-cn-paper-4"
+            >
+              <Lock aria-hidden="true" className="h-4 w-4" />
+              Sign in to view price
+            </button>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <Link
@@ -126,11 +144,22 @@ export default function CourseCatalogCard({
               onClick={() => onRequestEnroll?.(course)}
               className="inline-flex h-11 items-center justify-center rounded-cn-sm bg-cn-accent px-2.5 text-cn-sm font-semibold whitespace-nowrap text-white transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-accent-2"
             >
-              Enroll now
+              {isResolved && !canSeePrice ? "Sign in to enroll" : "Enroll now"}
             </button>
           </div>
         </div>
       </div>
+
+      <SignInModal
+        isOpen={isPriceSignInOpen}
+        onClose={() => setIsPriceSignInOpen(false)}
+        nextPath={href}
+        context={{
+          icon: BookOpen,
+          eyebrow: "Sign in to view pricing",
+          title: course.title,
+        }}
+      />
     </article>
   );
 }
