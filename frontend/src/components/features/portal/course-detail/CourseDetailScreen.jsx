@@ -347,8 +347,12 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
     enabled: Boolean(courseId),
   });
 
-  const { data: allAssignments = [] } = useStudentAssignments({ enabled: Boolean(courseId) });
-  const { data: allQuizzes = [] } = useStudentQuizzes({ enabled: Boolean(courseId) });
+  const { data: allAssignments = [], isSuccess: assignmentsLoaded } = useStudentAssignments({
+    enabled: Boolean(courseId),
+  });
+  const { data: allQuizzes = [], isSuccess: quizzesLoaded } = useStudentQuizzes({
+    enabled: Boolean(courseId),
+  });
 
   const course = data?.course || enrollment?.course || {};
   const detailEnrollment = data?.enrollment || enrollment || {};
@@ -395,6 +399,47 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
     () => courseQuizzes.filter((quiz) => !quiz.module),
     [courseQuizzes],
   );
+
+  // A `content` param naming an item this course does not hold is a stale deep link —
+  // a bookmark from a course that has since changed, or a hand-edited URL. The course
+  // overview is the honest answer; "Not found" over a course that is perfectly fine
+  // reads as a broken course. It is only ever judged against a list that has actually
+  // arrived: the course payload carries every module's lesson, quiz and assignment ids
+  // whether the module is locked or not, while a course-level item (one attached to no
+  // module) exists only in the separate assignment/quiz queries, so those are consulted
+  // only once they have succeeded or a slow request would bounce a legitimate deep link.
+  const isStaleContent = useMemo(() => {
+    if (!activeItem || !data) return false;
+    const inModules = (key) =>
+      modules.some((module) => (module[key] || []).some((row) => row.id === activeItem.id));
+    if (activeItem.type === "LESSON") return !inModules("lessons");
+    if (activeItem.type === "ASSIGNMENT") {
+      if (inModules("assignments")) return false;
+      return assignmentsLoaded && !courseAssignments.some((row) => row.id === activeItem.id);
+    }
+    if (activeItem.type === "QUIZ") {
+      if (inModules("quizzes")) return false;
+      return quizzesLoaded && !courseQuizzes.some((row) => row.id === activeItem.id);
+    }
+    return false;
+  }, [
+    activeItem,
+    data,
+    modules,
+    assignmentsLoaded,
+    courseAssignments,
+    quizzesLoaded,
+    courseQuizzes,
+  ]);
+
+  useEffect(() => {
+    if (!isStaleContent) return;
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("content");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isStaleContent]);
 
   // The first lesson, in module then lesson order, the student has not
   // finished — what "Continue" opens, and what tells Start from Continue.
@@ -471,7 +516,7 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
     );
   }
 
-  if (activeItem) {
+  if (activeItem && !isStaleContent) {
     return (
       <LessonViewScreen
         course={course}

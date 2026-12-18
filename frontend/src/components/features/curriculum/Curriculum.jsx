@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import { getPublicCourseFilters } from "@/services/coursesService";
 import { getPublicPathways } from "@/services/pathwaysService";
+import PricingEntryBanner from "@/components/features/pricing/PricingEntryBanner";
 import CurriculumTierLadder from "./CurriculumTierLadder";
 import CurriculumPathwayCards from "./CurriculumPathwayCards";
 import CurriculumClosingCta from "./CurriculumClosingCta";
@@ -83,6 +84,9 @@ export default function Curriculum() {
 
       <CurriculumTierLadder tiers={tiers} />
       <CurriculumPathwayCards pathways={pathways} />
+      {/* The pathway cards above withhold their price from guests, so the
+          range and the way to the full breakdown sit directly under them. */}
+      <PricingEntryBanner />
       <CurriculumClosingCta />
     </div>
   );
