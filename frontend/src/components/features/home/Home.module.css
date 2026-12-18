@@ -117,8 +117,12 @@
   }
 
   /* The design's active state: everything presses by a pixel, nothing
-     squashes. */
-  .home button:not(:disabled):not([id^="faq-trigger-"]):active {
+     squashes. Pathway explorer tabs are excluded — a transform on the
+     pressed tab next to the photo panel made the swap feel like a zoom. */
+  .home
+    button:not(:disabled):not([id^="faq-trigger-"]):not(
+      [id^="audit-profile-btn-"]
+    ):active {
     transform: translateY(1px);
   }
 }
