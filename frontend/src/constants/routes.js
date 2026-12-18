@@ -15,6 +15,10 @@ export const ROUTES = {
   INSTRUCTORS: "/instructors",
   ONBOARDING: "/onboarding",
   PATHWAYS: "/pathways",
+  // What a course, a pathway and a school licence cost, on one page. The
+  // navbar's "Pricing" link and the strips on /curriculum and the audience
+  // pages all point here.
+  PRICING: "/pricing",
   TIERS: "/tiers",
   // "Build your own pathway" — the student-only builder. A static segment, so
   // it takes precedence over /pathways/[slug] in the App Router.
@@ -52,6 +56,7 @@ export const ROUTE_KEYS = {
   STORE: "store",
   ONBOARDING: "onboarding",
   PATHWAYS: "pathways",
+  PRICING: "pricing",
   STUDENT_PORTAL: "studentportal",
   ADMIN_PORTAL: "adminportal",
   TEACHER_PORTAL: "teacherportal",
@@ -113,6 +118,7 @@ export function getSectionFromPathname(pathname) {
   if (pathname.startsWith(ROUTES.STORE)) return ROUTE_KEYS.STORE;
   if (pathname.startsWith(ROUTES.ONBOARDING)) return ROUTE_KEYS.ONBOARDING;
   if (pathname.startsWith(ROUTES.PATHWAYS)) return ROUTE_KEYS.PATHWAYS;
+  if (pathname.startsWith(ROUTES.PRICING)) return ROUTE_KEYS.PRICING;
   if (pathname.startsWith(ROUTES.FAQ)) return ROUTE_KEYS.FAQ;
   // Every audience page counts as "Who it's for" in the nav, not just the one
   // the link points at — the same rule the design applies to its `for-*`

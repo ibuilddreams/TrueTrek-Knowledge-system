@@ -48,6 +48,7 @@ export default function SiteShell({ children }) {
     ROUTES.PATHWAYS,
     ROUTES.TIERS,
     ROUTES.PARTNERSHIPS,
+    ROUTES.PRICING,
     ROUTES.LOGIN,
     ROUTES.SIGNUP,
     // Signup consent links open these; without cobalt they painted porcelain

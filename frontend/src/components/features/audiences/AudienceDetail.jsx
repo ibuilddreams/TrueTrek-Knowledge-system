@@ -16,6 +16,7 @@ import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import CobaltPathwayCard from "@/components/features/pathways/CobaltPathwayCard";
 import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
 import SignInToBuildModal from "@/components/features/pathways/SignInToBuildModal";
+import PricingEntryBanner from "@/components/features/pricing/PricingEntryBanner";
 import AudienceClosingCta from "./AudienceClosingCta";
 
 // One audience's page: who it is for, how much there is for them, and the
@@ -254,6 +255,10 @@ export default function AudienceDetail({ slug }) {
           )}
         </div>
       </section>
+
+      {/* The pathway cards above withhold their price from guests, so the
+          range and the way to the full breakdown sit directly under them. */}
+      <PricingEntryBanner />
 
       <AudienceClosingCta />
 

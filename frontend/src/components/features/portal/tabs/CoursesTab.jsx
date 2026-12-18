@@ -149,8 +149,14 @@ export default function CoursesTab() {
   const [filter, setFilter] = useState("all");
   const [format, setFormat] = useState("all");
 
+  // `content` is scoped to the course that is open, so both of these drop it. Opening a
+  // course from the library always lands on that course's overview, and leaving a course
+  // leaves whatever was open inside it. Carried across, the lesson id of the course just
+  // left is read by the next course's detail screen as a deep link into an item that
+  // course does not contain, which renders "Not found" over a perfectly good course.
   function openCourse(courseId) {
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("content");
     params.set("course", String(courseId));
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
   }
@@ -158,6 +164,7 @@ export default function CoursesTab() {
   function closeCourse() {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("course");
+    params.delete("content");
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
