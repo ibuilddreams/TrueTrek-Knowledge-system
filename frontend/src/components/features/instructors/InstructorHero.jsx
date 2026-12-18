@@ -3,6 +3,7 @@ import { BookOpen, Star, Users } from "lucide-react";
 import AdvisorAvatar from "@/components/ui/AdvisorAvatar";
 import { pluralize } from "@/lib/courseOutline";
 import { ROUTES } from "@/constants/routes";
+import InstructorRoleTag from "./InstructorRoleTag";
 import InstructorSocialLinks from "./InstructorSocialLinks";
 
 function Stat({ icon: Icon, children }) {
@@ -46,9 +47,12 @@ export default function InstructorHero({ instructor }) {
             <span>Instructor</span>
           </nav>
 
-          <h1 className="text-[clamp(2rem,2.4vw_+_1rem,3.25rem)] leading-[1.08] font-extrabold tracking-[-0.03em] text-balance text-cn-on-ink">
-            {instructor.name}
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[clamp(2rem,2.4vw_+_1rem,3.25rem)] leading-[1.08] font-extrabold tracking-[-0.03em] text-balance text-cn-on-ink">
+              {instructor.name}
+            </h1>
+            <InstructorRoleTag role={instructor.profile_role} tone="ink" />
+          </div>
 
           {instructor.headline && (
             <p className="max-w-[52ch] text-cn-lg leading-[1.55] text-cn-on-ink-2">

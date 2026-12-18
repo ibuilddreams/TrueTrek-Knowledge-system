@@ -11,6 +11,29 @@ UserModel = get_user_model()
 
 EMPTY_STATS = {"students": 0, "courses": 0, "reviews": 0, "rating": None}
 
+# Public profile tags visitors see on expert / instructor cards.
+PROFILE_ROLE_TEACHER = "Teacher"
+PROFILE_ROLE_EXPERT = "Expert"
+PROFILE_ROLE_BOTH = "Both"
+
+
+def instructor_profile_role(user) -> str:
+    """Teacher, Expert, or Both — for public expert / instructor profiles.
+
+    Teachers teach courses (`role=TEACHER`). Experts are advisors
+    (`is_advisor`). Someone who does both is tagged Both. An advisor who
+    does not teach courses is Expert alone.
+    """
+    teaches = getattr(user, "is_teacher", False) or (
+        getattr(user, "role", None) == UserModel.Roles.TEACHER
+    )
+    is_expert = bool(getattr(user, "is_advisor", False))
+    if teaches and is_expert:
+        return PROFILE_ROLE_BOTH
+    if is_expert:
+        return PROFILE_ROLE_EXPERT
+    return PROFILE_ROLE_TEACHER
+
 
 def public_instructor_filter():
     """The one rule for "this teacher has a public page": an active teacher who

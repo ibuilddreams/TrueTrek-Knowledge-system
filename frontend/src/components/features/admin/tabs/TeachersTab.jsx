@@ -420,6 +420,7 @@ export default function TeachersTab() {
           isLoading={status === "loading" || status === "idle"}
           error={status === "failed" ? error : null}
           onRetry={() => loadTeachers({ force: true })}
+          onRowClick={(teacher) => openDetail(teacher.id)}
           emptyLabel="No teachers found."
           sortConfig={sortConfig}
           onSortChange={toggleSort}

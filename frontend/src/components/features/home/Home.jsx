@@ -1078,10 +1078,9 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
             // Both columns share the row's height (`items-stretch`), so the
             // rail runs the full depth of the panel beside it rather than
             // stopping short of it — the design's `grid-auto-rows: 1fr`.
-            <div
-              data-cn-reveal
-              className="cn-reveal grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]"
-            >
+            // No `cn-reveal` here: a rise animation on this block made the
+            // first pathway click look like the photo zoomed then settled.
+            <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
               {/* The pathway rail. */}
               <div
                 id="audit-selector-group"
@@ -1133,14 +1132,17 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                     ? `audit-profile-btn-${selectedPathwayId}`
                     : undefined
                 }
-                className="grid h-full grid-cols-1 overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-2 md:grid-cols-2"
+                // Fixed height on md+ so switching pathways does not resize the
+                // photo column — `object-cover` re-cropping on a changing box
+                // reads as a zoom in/out. Body scrolls if the copy is longer.
+                className="grid h-full grid-cols-1 overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-2 md:h-[520px] md:grid-cols-2"
               >
-                {/* Fills the left column edge-to-edge — no gap under the
-                    photo when the copy column is taller. `object-cover`
-                    crops rather than scaling the subject up or down. */}
-                <figure className="relative m-0 min-h-[240px] overflow-hidden bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))] md:min-h-0 md:self-stretch">
+                {/* Fills the left column edge-to-edge. Height is locked with the
+                    panel above so the crop stays still when the tab changes. */}
+                <figure className="relative m-0 min-h-[240px] overflow-hidden bg-[linear-gradient(135deg,var(--color-cn-paper-3),var(--color-cn-paper-4)_60%,var(--color-cn-accent-soft))] md:min-h-0 md:h-full">
                   {pathwayImage(recommended.slug) && (
                     <img
+                      key={recommended.slug}
                       src={pathwayImage(recommended.slug)}
                       alt={recommended.name || ""}
                       className="absolute inset-0 h-full w-full object-cover"
@@ -1148,7 +1150,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                   )}
                 </figure>
 
-                <div className="flex flex-col gap-6 p-6 md:p-10">
+                <div className="flex flex-col gap-6 overflow-y-auto p-6 md:p-10">
                   <div className="text-[clamp(4rem,5vw+1rem,6rem)] leading-[0.9] font-extrabold tracking-[-0.05em] text-cn-ink tabular-nums">
                     {recommended.course_count ?? pathwayCourses.length}
                     <small className="mt-2 block text-cn-base font-semibold tracking-normal text-cn-ink-2">

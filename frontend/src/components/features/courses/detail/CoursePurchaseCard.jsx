@@ -1,13 +1,23 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Check, CheckCircle2, Play, Zap } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Lock,
+  Play,
+  Zap,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useCourseEnrollment } from "@/hooks/useCourseEnrollment";
 import { useEnrollAction } from "@/hooks/useEnrollAction";
 import { getPortalRouteForRole, ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { deliveryModeIcon, deliveryModeSummary } from "@/lib/courseDeliveryMode";
+import SignInModal from "@/components/features/auth/SignInModal";
 
 // The design's `.cdcard`/`.cdcb`, measured against it: a 50px full-width
 // control at 16px/600, not the 14px the shared cobalt button uses.
@@ -29,15 +39,27 @@ export default function CoursePurchaseCard({ course, hasContent = true }) {
   const { status, isAuthenticated, isStudent, role } = useAuth();
   const enrollmentQuery = useCourseEnrollment(course.id);
   const { enroll, enrollModal } = useEnrollAction();
+  // Price chip for guests opens the same sign-in prompt pathways use, worded
+  // for pricing rather than checkout.
+  const [isPriceSignInOpen, setIsPriceSignInOpen] = useState(false);
 
   const isAuthResolved = status !== "idle" && status !== "loading";
+  const canSeePrice = isAuthResolved && isAuthenticated;
   const isOwned = Boolean(enrollmentQuery.data);
+  const isGuest = isAuthResolved && !isAuthenticated;
 
   let action;
   if (!isAuthResolved || (isAuthenticated && isStudent && enrollmentQuery.isLoading)) {
     action = (
       <button type="button" disabled className={ACTION_PRIMARY}>
         Loading…
+      </button>
+    );
+  } else if (isGuest) {
+    action = (
+      <button type="button" onClick={() => enroll(course)} className={ACTION_PRIMARY}>
+        Sign in to enroll
+        <ArrowRight className="h-[18px] w-[18px]" strokeWidth={1.9} />
       </button>
     );
   } else if (isAuthenticated && !isStudent) {
@@ -101,12 +123,29 @@ export default function CoursePurchaseCard({ course, hasContent = true }) {
       </figure>
 
       <div className="grid gap-3 p-6">
-        <div className="flex items-baseline gap-1.5">
-          <b className="text-cn-3xl leading-[1.55] font-extrabold tracking-[-0.03em] tabular-nums text-cn-ink">
-            {formatCoursePrice(course.amount)}
-          </b>
-          <small className="text-cn-sm text-cn-muted">one-time</small>
-        </div>
+        <span className="text-cn-xs font-semibold tracking-[0.08em] text-cn-muted uppercase">
+          Course price
+        </span>
+
+        {!isAuthResolved ? (
+          <span aria-hidden="true" className="h-9 w-32 rounded bg-cn-paper-2" />
+        ) : canSeePrice ? (
+          <div className="flex items-baseline gap-1.5">
+            <b className="text-cn-3xl leading-[1.55] font-extrabold tracking-[-0.03em] tabular-nums text-cn-ink">
+              {formatCoursePrice(course.amount)}
+            </b>
+            <small className="text-cn-sm text-cn-muted">one-time</small>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsPriceSignInOpen(true)}
+            className="inline-flex w-fit items-center gap-2 rounded-cn-sm border border-dashed border-cn-accent-soft bg-cn-paper-3 px-3 py-2 text-cn-sm font-semibold text-cn-accent transition-colors duration-150 hover:bg-cn-paper-4"
+          >
+            <Lock aria-hidden="true" className="h-4 w-4" />
+            Sign in to view price
+          </button>
+        )}
 
         {isOwned && (
           <p className="flex items-center gap-2 text-cn-sm font-semibold text-cn-ink">
@@ -118,7 +157,9 @@ export default function CoursePurchaseCard({ course, hasContent = true }) {
         {action}
 
         <p className="m-0 text-center text-cn-xs text-cn-muted">
-          Enrollment and payment happen in your dashboard.
+          {isGuest
+            ? "Student accounts can enroll in this course."
+            : "Enrollment and payment happen in your dashboard."}
         </p>
 
         <div className="mt-2 grid gap-3 border-t border-cn-rule pt-4 text-cn-sm">
@@ -139,6 +180,19 @@ export default function CoursePurchaseCard({ course, hasContent = true }) {
       </div>
 
       {enrollModal}
+
+      <SignInModal
+        isOpen={isPriceSignInOpen}
+        onClose={() => setIsPriceSignInOpen(false)}
+        nextPath={
+          course?.slug ? `${ROUTES.COURSES}/${course.slug}` : ROUTES.CURRICULUM
+        }
+        context={{
+          icon: BookOpen,
+          eyebrow: "Sign in to view pricing",
+          title: course.title,
+        }}
+      />
     </div>
   );
 }
