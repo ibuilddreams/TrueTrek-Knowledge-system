@@ -415,6 +415,8 @@ export default function PathwaysStore() {
         tone="cobalt"
         isOpen={isCheckoutOpen}
         pathways={selectedPathways}
+        discountPercent={discountPercent}
+        total={selectedTotal}
         isSubmitting={checkoutMutation.isPending}
         onClose={() => setIsCheckoutOpen(false)}
         onConfirm={handleConfirmPayment}

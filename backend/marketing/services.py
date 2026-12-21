@@ -17,6 +17,7 @@ from common.mail import send_branded_mail
 from common.models import Status
 from memberships.catalog import plan_price
 from memberships.models import Membership
+from enrollments.models import Enrollment
 from pathways.models import Pathway, PathwayCourse, PathwayEnrollment
 from pathways.services import catalog_pathways
 from progress.models import CourseProgress, LearningActivity
@@ -43,7 +44,7 @@ from .models import (
     TrialLessonAccess,
 )
 
-MILESTONES = (25, 50, 80)
+MILESTONES = (20, 50, 80, 100)
 
 
 class MarketingError(Exception):
@@ -117,6 +118,13 @@ def apply_account_credit(user, amount):
 
 
 def pathway_completion_percent(student, pathway):
+    """Mean completion of the pathway courses this student can actually open.
+
+    Purchase enrolls published courses that have an instructor. A published
+    course with no instructor stays closed, so counting it as 0% would keep a
+    finished pathway below the 20/50/80/100 mail marks. The portal card uses the
+    same enrolled-course average.
+    """
     course_ids = list(
         PathwayCourse.objects.filter(
             pathway=pathway, course__status=Status.PUBLISHED
@@ -124,12 +132,26 @@ def pathway_completion_percent(student, pathway):
     )
     if not course_ids:
         return Decimal("0.00")
+    enrolled_ids = list(
+        Enrollment.objects.filter(
+            student=student,
+            course_id__in=course_ids,
+            status__in=(
+                Enrollment.EnrollmentStatus.ACTIVE,
+                Enrollment.EnrollmentStatus.COMPLETED,
+            ),
+        ).values_list("course_id", flat=True)
+    )
+    if not enrolled_ids:
+        return Decimal("0.00")
     percents = {
         row.course_id: row.completion_percentage
-        for row in CourseProgress.objects.filter(student=student, course_id__in=course_ids)
+        for row in CourseProgress.objects.filter(
+            student=student, course_id__in=enrolled_ids
+        )
     }
-    total = sum((percents.get(course_id) or Decimal("0")) for course_id in course_ids)
-    return (total / Decimal(len(course_ids))).quantize(Decimal("0.01"))
+    total = sum((percents.get(course_id) or Decimal("0")) for course_id in enrolled_ids)
+    return (total / Decimal(len(enrolled_ids))).quantize(Decimal("0.01"))
 
 
 def learner_role(user, pathway=None):
@@ -346,13 +368,14 @@ def issue_completion_voucher(user, pathway):
 
 
 def evaluate_pathway_progress(student, course):
-    """Send 25/50/80 emails and issue the 80% voucher for purchased pathways."""
+    """Send 20/50/80/100 emails and issue the 80% voucher for purchased pathways."""
     if student is None or not getattr(student, "is_student", False):
         return
     setting = settings_row()
     enrollments = PathwayEnrollment.objects.filter(
         user=student,
         status=PathwayEnrollment.EnrollmentStatus.ACTIVE,
+        source=PathwayEnrollment.AccessSource.PURCHASE,
         pathway__pathway_courses__course=course,
         pathway__is_custom=False,
     ).select_related("pathway")
@@ -371,11 +394,14 @@ def evaluate_pathway_progress(student, course):
             )
             if not created:
                 continue
-            body = (
-                f"You are {percent:.0f}% through {pathway.name}. "
-                "Keep going — the next pathway offer unlocks at "
-                f"{setting.completion_threshold:.0f}%."
-            )
+            if milestone >= 100:
+                body = f"You finished {pathway.name}."
+            else:
+                body = (
+                    f"You are {percent:.0f}% through {pathway.name}. "
+                    "Keep going — the next pathway offer unlocks at "
+                    f"{setting.completion_threshold:.0f}%."
+                )
             _send(
                 student,
                 subject=f"{pathway.name}: {milestone}% complete",
@@ -684,15 +710,64 @@ def marketing_snapshot(user):
     }
 
 
+def _send_lapsed_membership_mail(user, frontend):
+    _send(
+        user,
+        subject="Your Cool Nerds membership can be restarted",
+        heading="Come back when you are ready",
+        paragraphs=[
+            f"Hi {_student_name(user)},",
+            (
+                "Your membership has ended. You can pause instead of cancelling next time, "
+                "reactivate the same plan, switch All Access to Personal, "
+                "or check in with a single course. Pathway prices are unchanged."
+            ),
+        ],
+        action_url=f"{frontend}/pricing",
+        action_label="Reactivate or change plan",
+    )
+
+
+def _send_dormant_mail(user, frontend):
+    from .retention import next_live_session
+
+    upcoming = next_live_session()
+    live_line = (
+        f" Next live session: {upcoming.title}."
+        if upcoming
+        else " Join the next live session from War Room Live."
+    )
+    _send(
+        user,
+        subject="Pick up your Cool Nerds pathway",
+        heading="Your pathway is still here",
+        paragraphs=[
+            f"Hi {_student_name(user)},",
+            (
+                "It has been a while since your last lesson. Take the 10-minute refresher drill, "
+                "then join the next live session."
+                + live_line
+            ),
+        ],
+        action_url=f"{frontend}/pathways/refresher",
+        action_label="Open the refresher drill",
+    )
+
+
 def send_reactivation_notices():
+    """Day-60 notice, then the same website mail again at day 90 if still away."""
     setting = settings_row()
-    cutoff = timezone.now() - timedelta(days=setting.reactivation_after_days)
+    now = timezone.now()
+    first_days = setting.reactivation_after_days
+    second_days = max(90, first_days)
+    first_cutoff = now - timedelta(days=first_days)
+    second_cutoff = now - timedelta(days=second_days)
     frontend = settings.FRONTEND_URL.rstrip("/")
     dormant = 0
     lapsed = 0
 
     expired = Membership.objects.filter(
-        status=Membership.Status.EXPIRED, current_period_end__lte=cutoff
+        status=Membership.Status.EXPIRED, current_period_end__lte=first_cutoff
     ).select_related("user")
     for membership in expired:
         user = membership.user
@@ -701,26 +776,21 @@ def send_reactivation_notices():
         _, created = ReactivationNotice.objects.get_or_create(
             user=user,
             kind=ReactivationNotice.Kind.LAPSED_MEMBERSHIP,
-            defaults={"sent_at": timezone.now()},
+            defaults={"sent_at": now},
         )
-        if not created:
+        if created:
+            _send_lapsed_membership_mail(user, frontend)
+            lapsed += 1
+        if membership.current_period_end > second_cutoff:
             continue
-        _send(
-            user,
-            subject="Your Cool Nerds membership can be restarted",
-            heading="Come back when you are ready",
-            paragraphs=[
-                f"Hi {_student_name(user)},",
-                (
-                    "Your membership has ended. You can pause instead of cancelling next time, "
-                    "reactivate the same plan, switch All Access to Personal, "
-                    "or check in with a single course. Pathway prices are unchanged."
-                ),
-            ],
-            action_url=f"{frontend}/pricing",
-            action_label="Reactivate or change plan",
+        _, created_again = ReactivationNotice.objects.get_or_create(
+            user=user,
+            kind=ReactivationNotice.Kind.LAPSED_DAY_90,
+            defaults={"sent_at": now},
         )
-        lapsed += 1
+        if created_again:
+            _send_lapsed_membership_mail(user, frontend)
+            lapsed += 1
 
     buyers = (
         PathwayEnrollment.objects.filter(
@@ -742,39 +812,26 @@ def send_reactivation_notices():
             .values_list("created_at", flat=True)
             .first()
         )
-        if last is None or last > cutoff:
+        if last is None or last > first_cutoff:
             continue
         _, created = ReactivationNotice.objects.get_or_create(
             user=user,
             kind=ReactivationNotice.Kind.DORMANT,
-            defaults={"sent_at": timezone.now()},
+            defaults={"sent_at": now},
         )
-        if not created:
+        if created:
+            _send_dormant_mail(user, frontend)
+            dormant += 1
+        if last > second_cutoff:
             continue
-        from .retention import next_live_session
-
-        upcoming = next_live_session()
-        live_line = (
-            f" Next live session: {upcoming.title}."
-            if upcoming
-            else " Join the next live session from War Room Live."
+        _, created_again = ReactivationNotice.objects.get_or_create(
+            user=user,
+            kind=ReactivationNotice.Kind.DORMANT_DAY_90,
+            defaults={"sent_at": now},
         )
-        _send(
-            user,
-            subject="Pick up your Cool Nerds pathway",
-            heading="Your pathway is still here",
-            paragraphs=[
-                f"Hi {_student_name(user)},",
-                (
-                    "It has been a while since your last lesson. Take the 10-minute refresher drill, "
-                    "then join the next live session."
-                    + live_line
-                ),
-            ],
-            action_url=f"{frontend}/pathways/refresher",
-            action_label="Open the refresher drill",
-        )
-        dormant += 1
+        if created_again:
+            _send_dormant_mail(user, frontend)
+            dormant += 1
 
     return dormant, lapsed
 
