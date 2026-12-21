@@ -16,6 +16,18 @@ import { PORTAL_LOADING_LABEL } from "./portalConstants";
 // which screen the URL asked for. The page itself stays a server component
 // so it can `await params` the way every other route here does.
 //
+// **A signed-out visitor is sent to the login page**, which is what
+// `AdminPortalRoute` and `TeacherPortalRoute` have always done and what this
+// one was missing. Without it a guest fell straight through to
+// `StudentOnboardingGate`, whose status request is authenticated: it 401'd,
+// was retried three times with TanStack's backoff, and held the "Checking
+// your access..." spinner for the length of all four round trips before
+// failing open into a portal with no session behind it. That is the hang
+// somebody gets by tapping "Enter the portal" on the homepage while signed
+// out; the gate's fail-open rule is right for a check that could not be made,
+// but "nobody is signed in" is an answer, not a failed check, and it belongs
+// here rather than there.
+//
 // Somebody who signed themselves up completes an application here first;
 // somebody an admin created, invited or seeded — and anybody who came in
 // through Google sign-in — falls straight through to the portal. The gate asks
@@ -44,9 +56,15 @@ export default function StudentPortalRoute({ slug }) {
   const isUnknownSlug = !isValidPortalSlug(AUTH_ROLES.STUDENT, resolvedSlug);
 
   useEffect(() => {
-    if (isResolving || !isWrongRole) return;
-    router.replace(getPortalRouteForRole(role));
-  }, [isResolving, isWrongRole, role, router]);
+    if (isResolving) return;
+
+    if (!isAuthenticated) {
+      router.replace(ROUTES.LOGIN);
+      return;
+    }
+
+    if (isWrongRole) router.replace(getPortalRouteForRole(role));
+  }, [isResolving, isAuthenticated, isWrongRole, role, router]);
 
   // A slug nobody serves (a typo, a renamed screen) goes to the portal's
   // front page rather than rendering an empty frame.
@@ -55,6 +73,9 @@ export default function StudentPortalRoute({ slug }) {
   }, [isUnknownSlug, router]);
 
   if (isResolving) return <Loader tone="portal" label={PORTAL_LOADING_LABEL} />;
+  if (!isAuthenticated) {
+    return <Loader tone="portal" label="Redirecting to sign in..." />;
+  }
   if (isWrongRole) return <Loader tone="portal" label="Redirecting..." />;
 
   return (

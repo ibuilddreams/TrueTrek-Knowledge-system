@@ -14,7 +14,6 @@ import { getPublicCourses } from "@/services/coursesService";
 import { toastInfo } from "@/lib/toast";
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import CobaltPathwayCard from "@/components/features/pathways/CobaltPathwayCard";
-import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
 import SignInToBuildModal from "@/components/features/pathways/SignInToBuildModal";
 import PricingEntryBanner from "@/components/features/pricing/PricingEntryBanner";
 import AudienceClosingCta from "./AudienceClosingCta";
@@ -49,10 +48,6 @@ export default function AudienceDetail({ slug }) {
   const isEveryone = audienceSlug === "everyone";
   const { isAuthenticated, isStudent } = useAuth();
 
-  // The pathway whose withheld bundle price a guest tapped. Kept after the
-  // modal closes so its name doesn't vanish mid fade-out.
-  const [pricePrompt, setPricePrompt] = useState(null);
-  const [isSignInOpen, setIsSignInOpen] = useState(false);
   const [isBuildSignInOpen, setIsBuildSignInOpen] = useState(false);
 
   // Same gate as `BuildYourOwnPathwayBanner` on /pathways — guests get the
@@ -245,10 +240,6 @@ export default function AudienceDetail({ slug }) {
                   key={pathway.id}
                   pathway={pathway}
                   revealDelay={index % 3}
-                  onRequestSignIn={(selected) => {
-                    setPricePrompt(selected);
-                    setIsSignInOpen(true);
-                  }}
                 />
               ))}
             </div>
@@ -261,16 +252,6 @@ export default function AudienceDetail({ slug }) {
       <PricingEntryBanner />
 
       <AudienceClosingCta />
-
-      {/* `next` is this audience page, so signing in from here lands the
-          visitor back where they were. */}
-      <SignInToSelectModal
-        isOpen={isSignInOpen}
-        onClose={() => setIsSignInOpen(false)}
-        pathwayName={pricePrompt?.name}
-        nextPath={`${ROUTES.AUDIENCES}/${profile.slug}`}
-        intent="price"
-      />
 
       <SignInToBuildModal
         isOpen={isBuildSignInOpen}

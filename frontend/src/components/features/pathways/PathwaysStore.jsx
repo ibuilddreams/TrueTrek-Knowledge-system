@@ -52,9 +52,10 @@ export default function PathwaysStore() {
 
   const [page, setPage] = useState(1);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  // What a guest tried to do with a pathway — select it, or read its withheld
-  // price. Names the pathway in the prompt's copy and picks which of the two
-  // the prompt answers; kept after closing so neither changes mid fade-out.
+  // Which pathway a guest tried to select, and why — the only intent left is
+  // "select", since a withheld price now links to /pricing rather than
+  // opening this prompt. Names the pathway in the prompt's copy and is kept
+  // after closing so it doesn't change mid fade-out.
   const [signInPrompt, setSignInPrompt] = useState(null);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
   // Keyed by id so a selection made on one page survives paginating away
@@ -351,7 +352,6 @@ export default function PathwaysStore() {
                   isOwned={ownedPathwayIds.has(pathway.id)}
                   canSelect={canSelect}
                   onToggleSelect={toggleSelect}
-                  onRequestSignIn={(selected) => promptSignIn(selected, "price")}
                 />
               ))}
             </div>
