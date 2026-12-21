@@ -14,6 +14,7 @@ import PricingSchoolsPanel from "./PricingSchoolsPanel";
 export default function Pricing() {
   const pageRef = useRef(null);
   const [billingInterval, setBillingInterval] = useState(BILLING_INTERVALS.MONTHLY);
+  const [selectedPlanId, setSelectedPlanId] = useState(null);
 
   const pathwaysQuery = useQuery({
     queryKey: ["pricing-pathways"],
@@ -75,6 +76,8 @@ export default function Pricing() {
                 plan={plan}
                 interval={billingInterval}
                 revealDelay={index}
+                selected={selectedPlanId === plan.id}
+                onSelect={() => setSelectedPlanId(plan.id)}
               />
             ))}
           </div>

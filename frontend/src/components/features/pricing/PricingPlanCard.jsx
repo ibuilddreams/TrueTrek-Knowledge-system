@@ -13,16 +13,17 @@ import SignInModal from "@/components/features/auth/SignInModal";
 import { ROUTES } from "@/constants/routes";
 import MembershipCheckoutModal from "./MembershipCheckoutModal";
 
-function MembershipPlanAction({ plan, interval }) {
+function MembershipPlanAction({ plan, interval, selected }) {
   const purchase = useMembershipPurchase(plan, interval);
   const isLink = Boolean(purchase.href);
+  const actionClass = selected ? CN_BTN_PRIMARY : CN_BTN_SECONDARY;
 
   return (
     <>
       {isLink ? (
         <Link
           href={purchase.href}
-          className={`${plan.isFeatured ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full no-underline`}
+          className={`${actionClass} w-full no-underline`}
         >
           {purchase.label}
         </Link>
@@ -31,7 +32,7 @@ function MembershipPlanAction({ plan, interval }) {
           type="button"
           onClick={purchase.act}
           disabled={purchase.isDisabled}
-          className={`${plan.isFeatured ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full`}
+          className={`${actionClass} w-full`}
         >
           {purchase.label}
         </button>
@@ -101,6 +102,8 @@ export default function PricingPlanCard({
   plan,
   interval = BILLING_INTERVALS.MONTHLY,
   revealDelay = 0,
+  selected = false,
+  onSelect,
 }) {
   const isMembership = Boolean(plan.plan);
   const membershipPrice = isMembership ? planPrice(plan, interval) : null;
@@ -111,15 +114,24 @@ export default function PricingPlanCard({
       id={`pricing-plan-${plan.id}`}
       data-cn-reveal
       style={{ "--cn-d": revealDelay }}
-      className={`cn-reveal flex flex-col gap-4 rounded-cn-lg bg-white p-8 ${
-        plan.isFeatured
+      aria-pressed={selected}
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onSelect?.();
+      }}
+      className={`cn-reveal flex cursor-pointer flex-col gap-4 rounded-cn-lg bg-white p-8 transition-[border-color,box-shadow] duration-150 ${
+        selected
           ? "border-2 border-cn-accent shadow-cn-3"
-          : "border border-cn-rule shadow-cn-1"
+          : "border-2 border-cn-rule shadow-cn-1"
       }`}
     >
       <span
         className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-cn-xs font-semibold tracking-[0.08em] uppercase ${
-          plan.isFeatured
+          selected
             ? "bg-cn-accent text-white"
             : "bg-cn-paper-2 text-cn-ink-2"
         }`}
@@ -170,11 +182,11 @@ export default function PricingPlanCard({
 
       <div className="mt-auto grid gap-2 pt-2">
         {isMembership ? (
-          <MembershipPlanAction plan={plan} interval={interval} />
+          <MembershipPlanAction plan={plan} interval={interval} selected={selected} />
         ) : isLink ? (
           <Link
             href={plan.href}
-            className={`${plan.isFeatured ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full no-underline`}
+            className={`${selected ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full no-underline`}
           >
             {plan.actionLabel}
           </Link>
