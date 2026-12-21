@@ -94,6 +94,8 @@ function Field({ label, styles, ...inputProps }) {
 export default function PathwayCheckoutModal({
   isOpen,
   pathways = [],
+  discountPercent = 0,
+  total,
   isSubmitting = false,
   onClose,
   onConfirm,
@@ -114,6 +116,15 @@ export default function PathwayCheckoutModal({
   }, [isOpen]);
 
   const subtotal = pathways.reduce((sum, pathway) => sum + (Number(pathway.base_price) || 0), 0);
+  const appliedDiscount = Number(discountPercent) || 0;
+  // The cart bar already shows the discounted figure. Use that same total
+  // here so checkout cannot quote the sticker sum after a discount applied.
+  const payable =
+    total != null && total !== ""
+      ? Number(total)
+      : appliedDiscount > 0
+        ? subtotal * (1 - appliedDiscount / 100)
+        : subtotal;
 
   function updateField(field, transform) {
     return (event) => {
@@ -180,11 +191,17 @@ export default function PathwayCheckoutModal({
                     </span>
                   </div>
                 ))}
+                {appliedDiscount > 0 && (
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <span className={styles.lineLabel}>Discount</span>
+                    <span className={styles.linePrice}>-{appliedDiscount}%</span>
+                  </div>
+                )}
                 <div
                   className={`flex items-center justify-between pt-2 border-t text-xs font-bold ${styles.totalRule}`}
                 >
                   <span className={styles.totalLabel}>Total</span>
-                  <span className={styles.totalPrice}>{formatCoursePrice(subtotal)}</span>
+                  <span className={styles.totalPrice}>{formatCoursePrice(payable)}</span>
                 </div>
               </div>
 

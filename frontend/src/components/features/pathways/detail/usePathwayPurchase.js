@@ -131,5 +131,6 @@ export function usePathwayPurchase(pathway) {
     closeCheckout: () => setIsCheckoutOpen(false),
     confirmCheckout: () => checkoutMutation.mutate(),
     isSubmitting: checkoutMutation.isPending,
+    discountPercent: matchingVoucher ? Number(matchingVoucher.discount_percent) || 0 : 0,
   };
 }

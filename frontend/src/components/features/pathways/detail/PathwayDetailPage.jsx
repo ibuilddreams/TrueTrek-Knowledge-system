@@ -184,6 +184,7 @@ function PathwayDetailBody({ pathway }) {
         tone="cobalt"
         isOpen={purchase.isCheckoutOpen}
         pathways={[pathway]}
+        discountPercent={purchase.discountPercent}
         isSubmitting={purchase.isSubmitting}
         onClose={purchase.closeCheckout}
         onConfirm={purchase.confirmCheckout}
