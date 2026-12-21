@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
+import { pathwayImage } from "@/data/pathwayImages";
+import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
 import { usePathwayPurchase } from "@/components/features/pathways/detail/usePathwayPurchase";
 import PathwayCheckoutModal from "@/components/features/pathways/PathwayCheckoutModal";
 import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
@@ -33,38 +35,54 @@ export default function PricingPathwayRow({ pathway }) {
   const purchase = usePathwayPurchase(pathway);
 
   const courseCount = pathway.course_count ?? 0;
+  const image = pathwayImage(pathway.slug);
 
-  // One wrapping element per pathway, not a fragment: the list divides its
-  // children with a rule, and a dialog rendered as a sibling of the row would
-  // take a border of its own across the top of its full-screen overlay.
+  // One wrapping element per pathway, so the card and its dialogs stay
+  // together. The hover lift lives on the card, and the dialogs sit outside
+  // it: a transform on an ancestor would make that ancestor the containing
+  // block for the fixed checkout and sign-in overlays.
   return (
     <div>
-      <div className="grid items-center gap-4 px-6 py-5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-6">
+      <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-3 rounded-cn-lg border border-cn-rule bg-white p-4 shadow-cn-1 transition-[transform,border-color,box-shadow] duration-200 ease-cn-out hover:-translate-y-1 hover:border-cn-rule-strong hover:shadow-cn-3 sm:grid-cols-[4.5rem_minmax(0,1fr)_7.5rem_12.5rem] sm:gap-6 sm:px-5 sm:py-4">
+        <span className="row-span-2 h-[4.5rem] w-[4.5rem] overflow-hidden rounded-cn border border-cn-rule bg-linear-135 from-cn-paper-3 via-cn-paper-4 to-cn-accent-soft sm:row-span-1">
+          {image && (
+            <img
+              src={image}
+              alt=""
+              width={144}
+              height={144}
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+          )}
+        </span>
+
         <div className="min-w-0">
           <Link
             href={`${ROUTES.PATHWAYS}/${pathway.slug}`}
-            className="text-cn-base font-semibold text-cn-ink no-underline transition-colors duration-150 hover:text-cn-accent"
+            className="text-cn-lg font-semibold tracking-[-0.015em] text-cn-ink no-underline transition-colors duration-150 hover:text-cn-accent"
           >
             {pathway.name}
           </Link>
           <p className="mt-1 text-cn-sm text-cn-muted">
-            {courseCount} course{courseCount === 1 ? "" : "s"}, billed once
+            {courseCount} course{courseCount === 1 ? "" : "s"}
           </p>
         </div>
 
         {/* No session gate and no skeleton: the figure is catalog data that
             arrived with the row, so it does not wait on who is looking. */}
-        <div className="sm:text-right">
-          <span className="text-cn-xl font-extrabold tracking-[-0.02em] text-cn-ink tabular-nums">
+        <div className="col-start-2 flex items-baseline gap-1.5 sm:col-start-auto sm:justify-end">
+          <span className="text-cn-2xl font-extrabold tracking-[-0.03em] text-cn-ink tabular-nums">
             {formatCoursePrice(pathway.base_price)}
           </span>
+          <span className="text-cn-sm font-medium text-cn-muted">once</span>
         </div>
 
-        <div className="sm:justify-self-end">
+        <div className="col-span-2 sm:col-span-1">
           {purchase.href ? (
             <Link
               href={purchase.href}
-              className="inline-flex h-11 w-full items-center justify-center rounded-cn-sm border border-cn-rule-strong bg-white px-5 text-cn-sm font-semibold text-cn-ink no-underline shadow-cn-1 transition-[border-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:border-cn-ink sm:w-auto"
+              className={`${CN_BTN_SECONDARY} w-full no-underline`}
             >
               {purchase.label}
             </Link>
@@ -73,7 +91,7 @@ export default function PricingPathwayRow({ pathway }) {
               type="button"
               onClick={purchase.act}
               disabled={purchase.isDisabled}
-              className="inline-flex h-11 w-full items-center justify-center rounded-cn-sm bg-cn-accent px-5 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out enabled:hover:-translate-y-px enabled:hover:bg-cn-accent-2 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+              className={`${CN_BTN_PRIMARY} w-full`}
             >
               {purchase.label}
             </button>

@@ -37,7 +37,7 @@ export default function PricingPathwayTable({ pathways = [], isLoading = false }
           // top of the window — a thousand-odd pixels down the page, where
           // nobody sees it. (The same rule that keeps a Modal out of a Modal in
           // the teacher application review.)
-          <div className="divide-y divide-cn-rule overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-1">
+          <div className="grid gap-3">
             {pathways.map((pathway) => (
               <PricingPathwayRow key={pathway.id} pathway={pathway} />
             ))}
