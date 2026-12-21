@@ -587,7 +587,16 @@ class PathwayCheckoutView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        result = checkout_pathways(request.user, serializer.validated_data["pathway_ids"])
+        from marketing.services import MarketingError
+
+        try:
+            result = checkout_pathways(
+                request.user,
+                serializer.validated_data["pathway_ids"],
+                voucher_code=serializer.validated_data.get("voucher_code") or None,
+            )
+        except MarketingError as exc:
+            return error_response(message=str(exc), status_code=400)
         enrolled_count = len(result["enrolled_pathways"])
         already_count = len(result["already_enrolled_pathways"])
         failed_count = len(result["failed_pathways"])

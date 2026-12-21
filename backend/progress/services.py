@@ -101,6 +101,9 @@ def _recompute_course_progress(student, course):
             "completed_at": completed_at,
         },
     )
+    from marketing.services import evaluate_course_progress
+
+    evaluate_course_progress(student, course)
 
 
 def mark_lesson_complete(student, lesson):

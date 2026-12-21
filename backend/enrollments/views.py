@@ -362,7 +362,11 @@ class CoursePurchaseView(generics.GenericAPIView):
                 status_code=400,
             )
 
-        result = purchase_courses(request.user, course_ids)
+        result = purchase_courses(
+            request.user,
+            course_ids,
+            referral_code=request.data.get("referral_code") or None,
+        )
 
         # Nothing bought and nothing already owned means every id failed —
         # that is the student's whole request refused, not a partial success.

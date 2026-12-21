@@ -29,6 +29,7 @@ import PortalCard, {
   PortalStat,
 } from "../shell/PortalCard";
 import MyPathwaysSummary from "../MyPathwaysSummary";
+import MarketingOffersCard from "../MarketingOffersCard";
 import { portalHref } from "../shell/portalNav";
 
 // The student's front page, laid out as the design draws it: a cobalt hero
@@ -487,6 +488,8 @@ export default function StudentDashboard({ onNavigate }) {
           )}
         </PortalCard>
       </div>
+
+      <MarketingOffersCard />
     </div>
   );
 }

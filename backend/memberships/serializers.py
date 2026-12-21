@@ -7,6 +7,7 @@ from .models import Membership
 class MembershipCheckoutSerializer(serializers.Serializer):
     plan = serializers.ChoiceField(choices=Membership.Plan.choices)
     interval = serializers.ChoiceField(choices=Membership.Interval.choices)
+    sponsor_code = serializers.CharField(required=False, allow_blank=True)
 
 
 class MembershipSerializer(serializers.ModelSerializer):
@@ -26,6 +27,7 @@ class MembershipSerializer(serializers.ModelSerializer):
             "started_at",
             "current_period_end",
             "cancelled_at",
+            "paused_at",
             "is_current",
             "pathway_ids",
         ]

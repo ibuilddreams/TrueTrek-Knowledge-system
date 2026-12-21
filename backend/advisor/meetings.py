@@ -310,6 +310,9 @@ def request_meeting(*, student, advisor, topic, details="", scheduled_at):
                 scheduled_at=scheduled_at,
                 duration_minutes=SLOT_MINUTES,
             )
+            from marketing.retention import consume_mentor_addon
+
+            consume_mentor_addon(student)
     except IntegrityError:
         # Two students submitted the same slot at the same moment. The
         # database constraint is what actually decides; this is the loser

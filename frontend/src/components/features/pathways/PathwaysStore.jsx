@@ -18,7 +18,8 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useAuth } from "@/hooks/useAuth";
 import { ROUTES, getPortalRouteForRole } from "@/constants/routes";
-import { checkoutPathways, getMyPathways, getPublicPathways } from "@/services/pathwaysService";
+import { checkoutPathways, getBundleRules, getMyPathways, getPublicPathways } from "@/services/pathwaysService";
+import { getActiveSprint, getMyMarketing, savePathwayCart } from "@/services/marketingService";
 import { buildAuthUrl } from "@/lib/authRedirect";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatCoursePrice } from "@/lib/store";
@@ -93,10 +94,40 @@ export default function PathwaysStore() {
 
   const selectedPathways = useMemo(() => Array.from(selectedMap.values()), [selectedMap]);
   const selectedIds = useMemo(() => new Set(selectedMap.keys()), [selectedMap]);
-  const selectedTotal = useMemo(
+  const selectedSubtotal = useMemo(
     () => selectedPathways.reduce((sum, pathway) => sum + (Number(pathway.base_price) || 0), 0),
     [selectedPathways],
   );
+  const { data: bundleRules = [] } = useQuery({
+    queryKey: ["bundle-rules"],
+    queryFn: async () => (await getBundleRules())?.data || [],
+    enabled: isAuthenticated && selectedPathways.length >= 2,
+  });
+  const { data: marketing } = useQuery({
+    queryKey: ["my-marketing"],
+    queryFn: async () => (await getMyMarketing())?.data || null,
+    enabled: isAuthenticated && isStudent,
+  });
+  const matchingVoucher = (marketing?.vouchers || []).find(
+    (voucher) =>
+      selectedPathways.length === 1 && voucher.target_pathway_id === selectedPathways[0]?.id,
+  );
+  const bundleRule = bundleRules.find((rule) => rule.pathway_count === selectedPathways.length);
+  const discountPercent = matchingVoucher
+    ? Number(matchingVoucher.discount_percent)
+    : Number(bundleRule?.discount_percent) || 0;
+  const selectedTotal = discountPercent
+    ? selectedSubtotal * (1 - discountPercent / 100)
+    : selectedSubtotal;
+  const { data: activeSprint } = useQuery({
+    queryKey: ["active-sprint"],
+    queryFn: async () => (await getActiveSprint())?.data || null,
+  });
+
+  useEffect(() => {
+    if (!isAuthenticated || !isStudent) return;
+    savePathwayCart(Array.from(selectedIds)).catch(() => {});
+  }, [isAuthenticated, isStudent, selectedIds]);
 
   function toggleSelect(pathway) {
     // Guests get a prompt rather than an abrupt redirect; signing in from it
@@ -128,7 +159,8 @@ export default function PathwaysStore() {
   }
 
   const checkoutMutation = useMutation({
-    mutationFn: () => checkoutPathways(Array.from(selectedIds)),
+    mutationFn: () =>
+      checkoutPathways(Array.from(selectedIds), matchingVoucher?.code),
     onSuccess: (response) => {
       const result = response?.data || {
         enrolled_pathways: [],
@@ -159,6 +191,7 @@ export default function PathwaysStore() {
 
       setIsCheckoutOpen(false);
       setSelectedMap(new Map());
+      queryClient.invalidateQueries({ queryKey: ["my-marketing"] });
       queryClient.invalidateQueries({ queryKey: ["public-pathways"] });
       queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
       queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
@@ -205,7 +238,11 @@ export default function PathwaysStore() {
         as="h2"
         layout="split"
         title="Choose your pathway."
-        lead="Each pathway bundles several courses into a single purchase and auto-enrolls you in every course it contains."
+        lead={
+          activeSprint
+            ? `${activeSprint.name} is open. Pathway prices stay the same, and a purchase during the sprint includes the 30-day ${String(activeSprint.bundle || "").replaceAll("_", " ").toLowerCase()}.`
+            : "Each pathway bundles several courses into a single purchase and auto-enrolls you in every course it contains."
+        }
       />
 
       <div className="cn-container pt-12 md:pt-16">
@@ -349,6 +386,7 @@ export default function PathwaysStore() {
                 </p>
                 <p className="text-sm font-semibold text-white">
                   {formatCoursePrice(selectedTotal)}
+                  {discountPercent > 0 ? ` · ${discountPercent}% off` : ""}
                 </p>
               </div>
               <button
@@ -380,7 +418,6 @@ export default function PathwaysStore() {
         isSubmitting={checkoutMutation.isPending}
         onClose={() => setIsCheckoutOpen(false)}
         onConfirm={handleConfirmPayment}
-        tone="cobalt"
       />
     </div>
   );

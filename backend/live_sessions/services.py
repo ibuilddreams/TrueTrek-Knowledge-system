@@ -499,6 +499,10 @@ def issue_join_credentials(*, session, user, now=None):
     """
     now = now or timezone.now()
     host = _assert_room_open(session, user, now)
+    if not host and getattr(user, "role", None) == "STUDENT":
+        from marketing.retention import consume_mentor_addon
+
+        consume_mentor_addon(user)
 
     app_id, app_certificate = _agora_credentials()
     expire_seconds = _token_lifetime(session, now)

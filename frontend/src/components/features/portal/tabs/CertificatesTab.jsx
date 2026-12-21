@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { AlertCircle, Award, RefreshCw } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import { useStudentCertificates } from "@/hooks/student/useStudentCertificates";
+import { getMyMarketing } from "@/services/marketingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatDate } from "@/lib/adminFormatters";
 import Loader from "@/components/ui/Loader";
@@ -35,6 +37,11 @@ export default function CertificatesTab({ studentName }) {
     error,
     refetch,
   } = useStudentCertificates();
+  const { data: marketing } = useQuery({
+    queryKey: ["my-marketing"],
+    queryFn: async () => (await getMyMarketing())?.data || null,
+  });
+  const credentials = marketing?.credentials || [];
 
   if (isLoading) {
     return (
@@ -70,6 +77,47 @@ export default function CertificatesTab({ studentName }) {
         title="Certificates"
         subtitle="Issued automatically when you finish every lesson, assignment and quiz in a course."
       />
+
+      {credentials.length > 0 && (
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {credentials.map((credential) => {
+            const certificate = {
+              id: credential.code,
+              course: {
+                title: credential.pathway,
+                code: credential.code,
+                pathway: "Pathway credential",
+                level: `${Number(credential.completion_percent).toFixed(0)}%`,
+              },
+              instructor: "",
+              completed_at: credential.issued_at,
+            };
+            return (
+              <PortalCard key={credential.code} className="flex flex-col gap-3 p-5">
+                <div aria-hidden="true" className="overflow-hidden rounded-cn-p-sm border border-cn-p-line">
+                  <CertificateSheet certificate={certificate} studentName={studentName} />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <b className="block truncate text-sm font-semibold text-cn-p-ink">{credential.pathway}</b>
+                    <span className="text-xs text-cn-p-muted">Credential {credential.code}</span>
+                  </div>
+                  <PortalButton variant="sec" size="sm" onClick={() => setOpenCertificate(certificate)}>
+                    Print
+                  </PortalButton>
+                </div>
+                <button
+                  type="button"
+                  className="self-start text-xs font-semibold text-cn-p-accent"
+                  onClick={() => navigator.clipboard?.writeText(credential.code)}
+                >
+                  Share credential code
+                </button>
+              </PortalCard>
+            );
+          })}
+        </div>
+      )}
 
       {certificates.length === 0 ? (
         <PortalCard>

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from decimal import Decimal
 
 from django.db import transaction
 from django.utils import timezone
@@ -40,17 +41,6 @@ def pathways_for_plan(plan):
         tier__status=Status.PUBLISHED,
     ).values_list("pathway_id", flat=True)
     return qs.filter(id__in=pathway_ids)
-
-
-def get_current_membership(user):
-    if user is None or not getattr(user, "is_authenticated", False):
-        return None
-    membership = Membership.objects.filter(user=user).first()
-    if membership is None:
-        return None
-    sync_membership_access(user, membership)
-    membership.refresh_from_db()
-    return membership if membership.is_current else None
 
 
 def _grant_plan_access(user, plan):
@@ -120,18 +110,40 @@ def sync_membership_access(user, membership=None):
         _revoke_membership_access(user)
         return membership
 
-    if membership.status in {Membership.Status.ACTIVE, Membership.Status.CANCELLED}:
+    if membership.status in {
+        Membership.Status.ACTIVE,
+        Membership.Status.PAUSED,
+        Membership.Status.CANCELLED,
+    }:
         _grant_plan_access(user, membership.plan)
     return membership
 
 
-def checkout_membership(user, plan, interval):
+def checkout_membership(user, plan, interval, sponsor_code=None):
     if plan not in PLAN_CATALOG:
         raise MembershipCheckoutError("That membership plan is not available.")
     if interval not in Membership.Interval.values:
         raise MembershipCheckoutError("Choose monthly or yearly billing.")
 
+    from marketing.services import (
+        MarketingError,
+        apply_account_credit,
+        note_paid_conversion,
+        record_sponsor_redemption,
+        sponsor_code_for_checkout,
+        sponsor_price,
+    )
+
     price = plan_price(plan, interval)
+    sponsor = None
+    if sponsor_code:
+        try:
+            sponsor = sponsor_code_for_checkout(user, plan, interval, sponsor_code)
+        except MarketingError as exc:
+            raise MembershipCheckoutError(str(exc)) from exc
+        price = sponsor_price(sponsor, plan, interval)
+    credit_used = apply_account_credit(user, price)
+    price = (price - credit_used).quantize(Decimal("0.01"))
     now = timezone.now()
 
     with transaction.atomic():
@@ -178,6 +190,36 @@ def checkout_membership(user, plan, interval):
         _revoke_membership_access(user)
         _grant_plan_access(user, plan)
 
+    record_sponsor_redemption(user, sponsor, price)
+    note_paid_conversion(user, "MEMBERSHIP")
+    from marketing.retention import enroll_active_sprint, start_activation
+
+    enroll_active_sprint(user)
+    start_activation(user, None)
+    return membership
+
+
+def pause_membership(user):
+    membership = Membership.objects.filter(user=user).first()
+    if membership is None or not membership.is_current:
+        raise MembershipCheckoutError("There is no active membership to pause.")
+    if membership.status == Membership.Status.PAUSED:
+        return membership
+    membership.status = Membership.Status.PAUSED
+    membership.paused_at = timezone.now()
+    membership.save(update_fields=["status", "paused_at", "updated_at"])
+    return membership
+
+
+def resume_membership(user):
+    membership = Membership.objects.filter(user=user).first()
+    if membership is None or membership.status != Membership.Status.PAUSED:
+        raise MembershipCheckoutError("There is no paused membership to resume.")
+    if membership.current_period_end <= timezone.now():
+        raise MembershipCheckoutError("That membership period has ended. Reactivate it from pricing.")
+    membership.status = Membership.Status.ACTIVE
+    membership.paused_at = None
+    membership.save(update_fields=["status", "paused_at", "updated_at"])
     return membership
 
 

@@ -13,6 +13,7 @@ import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES } from "@/constants/routes";
 import { getPublicCourseBySlug } from "@/services/coursesService";
 import { purchaseCourses } from "@/services/enrollmentsService";
+import { getMyMarketing } from "@/services/marketingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
@@ -178,6 +179,12 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   const buySlug = searchParams.get("buy");
   const [isBuying, setIsBuying] = useState(false);
 
+  const marketingQuery = useQuery({
+    queryKey: ["my-marketing"],
+    queryFn: async () => (await getMyMarketing())?.data || null,
+    enabled: Boolean(buySlug),
+  });
+
   const buyCourseQuery = useQuery({
     queryKey: ["public-course-detail", buySlug],
     queryFn: async () => (await getPublicCourseBySlug(buySlug)).data,
@@ -192,10 +199,10 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   }, [pathname, router, searchParams]);
 
   const confirmPurchase = useCallback(
-    async (course) => {
+    async (course, referralCode) => {
       setIsBuying(true);
       try {
-        const response = await purchaseCourses(course.id);
+        const response = await purchaseCourses(course.id, referralCode);
         const result = response?.data || {};
         if (result.already_enrolled?.length) {
           toastSuccess(`You already have ${course.title}. It's in My courses.`);
@@ -322,6 +329,8 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
         isSubmitting={isBuying}
         onClose={closeBuyModal}
         onConfirm={confirmPurchase}
+        referralPassAvailable={Boolean(marketingQuery.data?.referral_pass_available)}
+        referralPassAmount={marketingQuery.data?.referral_pass_amount || "20"}
       />
     </PortalShell>
   );

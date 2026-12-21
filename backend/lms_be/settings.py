@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     'daily_drill',
     'pathways',
     'memberships',
+    'marketing',
     'onboarding',
     'tiers',
     'reports',
@@ -105,6 +106,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'marketing.middleware.DailyMarketingFollowupMiddleware',
 ]
 
 ROOT_URLCONF = 'lms_be.urls'
@@ -427,10 +429,12 @@ AI_COURSE_PROMPT_PROVIDER = os.getenv('AI_COURSE_PROMPT_PROVIDER', 'nvidia').str
 NVIDIA_API_KEY = os.getenv('NVIDIA_API_KEY', '').strip()
 # Nemotron 3.5 Super VL — generative chat model. Not the systemone
 # decision-8b endpoint (that API only answers yes/no safety questions).
-# Bolt answers full course JSON in ~1 minute. Super VL often read-times-out on
-# the same prompt from this network, so it is the fallback rather than primary.
+# Bolt currently times out even on tiny JSON from this network. Super VL can
+# answer a full course, but a 6-module plan has also sat until the 240s read
+# timeout. Lightning finished that same plan, so it is the primary; Super VL
+# stays as the backup. Local .env may override these.
 AI_COURSE_NVIDIA_MODEL = os.getenv(
-    'AI_COURSE_NVIDIA_MODEL', 'nvidia/nemotron-3.5-bolt-e4b'
+    'AI_COURSE_NVIDIA_MODEL', 'nvidia/nemotron-3.5-lightning-30b-a3b'
 ).strip()
 AI_COURSE_NVIDIA_FALLBACK_MODEL = os.getenv(
     'AI_COURSE_NVIDIA_FALLBACK_MODEL', 'nvidia/nemotron-3.5-super-vl-120b-a12b'

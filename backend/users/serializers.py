@@ -228,10 +228,20 @@ class SignupSerializer(serializers.ModelSerializer):
         required=False,
         default=UserModel.Roles.STUDENT,
     )
+    referral_code = serializers.CharField(required=False, allow_blank=True, write_only=True)
 
     class Meta:
         model = UserModel
-        fields = ["id", "username", "first_name", "last_name", "email", "password", "role"]
+        fields = [
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "password",
+            "role",
+            "referral_code",
+        ]
 
     def validate_email(self, value):
         email = UserModel.objects.normalize_email(value)
@@ -251,6 +261,16 @@ class SignupSerializer(serializers.ModelSerializer):
     def validate_last_name(self, value):
         return validate_person_name(value, field_label="Last name")
 
+    def validate_referral_code(self, value):
+        code = (value or "").strip().upper()
+        if not code:
+            return ""
+        from marketing.models import ReferralCode
+
+        if not ReferralCode.objects.filter(code=code).exists():
+            raise ValidationError("That referral code is not valid.")
+        return code
+
     def create(self, validated_data):
         # Imported here rather than at module scope: both onboarding apps read
         # the user model, and importing them while `users` is still being
@@ -265,6 +285,7 @@ class SignupSerializer(serializers.ModelSerializer):
 
         password = validated_data.pop("password")
         applying_as = validated_data.pop("role", UserModel.Roles.STUDENT)
+        referral_code = validated_data.pop("referral_code", "")
         # An advisor applicant is a TEACHER-role account; what makes them an
         # advisor is the application created below and the `is_advisor` flag an
         # admin grants by approving it. See the class docstring.
@@ -275,6 +296,15 @@ class SignupSerializer(serializers.ModelSerializer):
             role=role,
             **validated_data,
         )
+        if referral_code and user.role == UserModel.Roles.STUDENT:
+            from marketing.services import MarketingError, attach_referral
+
+            try:
+                attach_referral(user, referral_code)
+            except MarketingError:
+                # The account is already created. A bad code is rejected in
+                # validate_referral_code; this only covers a race.
+                pass
 
         # The confirmation link, sent to every account made through this form
         # — a student, a teacher and an advisor applicant alike. Everything

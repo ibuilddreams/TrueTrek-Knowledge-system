@@ -206,6 +206,11 @@ export default function PathwayCheckoutModal({
                   autoComplete="off"
                   styles={styles}
                 />
+                {pathways.length >= 2 && pathways.length <= 5 && (
+                  <p className={`text-xs ${styles.note}`}>
+                    This cart keeps the pathway sticker prices and includes a Founding Advisor Review or a live Q&A seat.
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-3.5">
                   <Field
                     label="Expiry date"

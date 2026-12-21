@@ -114,8 +114,11 @@ export async function deleteBundleRule(id) {
   return backendClient.delete(`/pathways/bundle-rules/${id}/`);
 }
 
-export async function checkoutPathways(pathwayIds) {
-  return backendClient.post("/pathways/checkout/", { pathway_ids: pathwayIds });
+export async function checkoutPathways(pathwayIds, voucherCode) {
+  return backendClient.post("/pathways/checkout/", {
+    pathway_ids: pathwayIds,
+    ...(voucherCode ? { voucher_code: voucherCode } : {}),
+  });
 }
 
 export async function getMyPathways() {

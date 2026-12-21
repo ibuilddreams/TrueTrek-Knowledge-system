@@ -108,7 +108,7 @@ export async function loginWithCredentials({ email, password, remember = true })
  * `emailVerificationSent` and `emailVerificationRequired` — which is what
  * the signup screen's toast is written from.
  */
-export async function signup({ username, firstName, lastName, email, password, role }) {
+export async function signup({ username, firstName, lastName, email, password, role, referralCode }) {
   const response = await backendClient.post("/auth/signup/", {
     username,
     first_name: firstName,
@@ -116,6 +116,7 @@ export async function signup({ username, firstName, lastName, email, password, r
     email,
     password,
     ...(role ? { role } : {}),
+    ...(referralCode ? { referral_code: referralCode } : {}),
   });
 
   const data = response?.data;

@@ -25,6 +25,7 @@ class Membership(BaseModel):
 
     class Status(models.TextChoices):
         ACTIVE = "ACTIVE", "Active"
+        PAUSED = "PAUSED", "Paused"
         CANCELLED = "CANCELLED", "Cancelled"
         EXPIRED = "EXPIRED", "Expired"
 
@@ -42,6 +43,7 @@ class Membership(BaseModel):
     started_at = models.DateTimeField(default=timezone.now)
     current_period_end = models.DateTimeField()
     cancelled_at = models.DateTimeField(null=True, blank=True)
+    paused_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-started_at"]
@@ -52,6 +54,6 @@ class Membership(BaseModel):
     @property
     def is_current(self):
         return (
-            self.status in {self.Status.ACTIVE, self.Status.CANCELLED}
+            self.status in {self.Status.ACTIVE, self.Status.PAUSED, self.Status.CANCELLED}
             and self.current_period_end > timezone.now()
         )

@@ -162,7 +162,8 @@ class MembershipCheckoutTests(APITestCase):
 
         response = self.client.get(reverse("membership-me"))
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertIsNone(response.data["data"])
+        self.assertEqual(response.data["data"]["status"], "EXPIRED")
+        self.assertFalse(response.data["data"]["is_current"])
         self.assertFalse(
             PathwayEnrollment.objects.filter(
                 user=self.student, status=PathwayEnrollment.EnrollmentStatus.ACTIVE

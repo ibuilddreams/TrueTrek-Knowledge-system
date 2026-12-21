@@ -73,6 +73,7 @@ export default function MembershipCheckoutModal({
     expiry: "",
     cvv: "",
   });
+  const [sponsorCode, setSponsorCode] = useState("");
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -92,12 +93,13 @@ export default function MembershipCheckoutModal({
 
   function handleClose() {
     setForm({ cardholderName: "", cardNumber: "", expiry: "", cvv: "" });
+    setSponsorCode("");
     onClose();
   }
 
   function handleSubmit(event) {
     event.preventDefault();
-    onConfirm();
+    onConfirm(sponsorCode.trim());
   }
 
   const periodLabel = interval === "YEARLY" ? "year" : "month";
@@ -151,6 +153,13 @@ export default function MembershipCheckoutModal({
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-3.5">
+                  <Field
+                    label="Sponsor or co-pay code"
+                    placeholder="Optional"
+                    value={sponsorCode}
+                    onChange={(event) => setSponsorCode(event.target.value)}
+                    autoComplete="off"
+                  />
                   <Field
                     label="Cardholder name"
                     placeholder="Jane Doe"

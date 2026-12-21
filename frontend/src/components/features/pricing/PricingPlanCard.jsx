@@ -58,6 +58,26 @@ function MembershipPlanAction({ plan, interval }) {
         onConfirm={purchase.confirmCheckout}
       />
 
+      {purchase.canPause && (
+        <button
+          type="button"
+          onClick={purchase.pause}
+          disabled={purchase.isPausing}
+          className="text-center text-cn-xs font-semibold text-cn-muted underline-offset-2 hover:text-cn-ink hover:underline disabled:opacity-60"
+        >
+          {purchase.isPausing ? "Pausing…" : "Pause membership"}
+        </button>
+      )}
+      {purchase.canResume && (
+        <button
+          type="button"
+          onClick={purchase.resume}
+          disabled={purchase.isResuming}
+          className="text-center text-cn-xs font-semibold text-cn-muted underline-offset-2 hover:text-cn-ink hover:underline disabled:opacity-60"
+        >
+          {purchase.isResuming ? "Resuming…" : "Resume membership"}
+        </button>
+      )}
       {purchase.canCancel && (
         <button
           type="button"
@@ -67,6 +87,11 @@ function MembershipPlanAction({ plan, interval }) {
         >
           {purchase.isCancelling ? "Cancelling…" : "Cancel membership"}
         </button>
+      )}
+      {purchase.membership?.is_current && purchase.membership?.plan === "ALL_ACCESS" && (
+        <p className="text-center text-cn-xs text-cn-muted">
+          You can switch to Personal instead of leaving.
+        </p>
       )}
     </>
   );

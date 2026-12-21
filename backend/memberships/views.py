@@ -7,11 +7,13 @@ from users.permissions import IsStudent
 
 from .catalog import serialize_catalog
 from .serializers import MembershipCheckoutSerializer, MembershipSerializer
+from .models import Membership
 from .services import (
     MembershipCheckoutError,
     cancel_membership,
     checkout_membership,
-    get_current_membership,
+    pause_membership,
+    resume_membership,
 )
 
 
@@ -28,7 +30,12 @@ class MyMembershipView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        membership = get_current_membership(request.user)
+        membership = Membership.objects.filter(user=request.user).first()
+        if membership is not None:
+            from .services import sync_membership_access
+
+            sync_membership_access(request.user, membership)
+            membership.refresh_from_db()
         data = MembershipSerializer(membership).data if membership else None
         return success_response(data, message="Membership fetched successfully")
 
@@ -44,12 +51,41 @@ class MembershipCheckoutView(APIView):
                 request.user,
                 serializer.validated_data["plan"],
                 serializer.validated_data["interval"],
+                sponsor_code=serializer.validated_data.get("sponsor_code") or None,
             )
         except MembershipCheckoutError as exc:
             return error_response(message=str(exc), status_code=400)
         return success_response(
             MembershipSerializer(membership).data,
             message="Payment successful — your membership is ready.",
+        )
+
+
+class MembershipPauseView(APIView):
+    permission_classes = [IsStudent]
+
+    def post(self, request):
+        try:
+            membership = pause_membership(request.user)
+        except MembershipCheckoutError as exc:
+            return error_response(message=str(exc), status_code=400)
+        return success_response(
+            MembershipSerializer(membership).data,
+            message="Membership paused. Access stays until you resume or the period ends.",
+        )
+
+
+class MembershipResumeView(APIView):
+    permission_classes = [IsStudent]
+
+    def post(self, request):
+        try:
+            membership = resume_membership(request.user)
+        except MembershipCheckoutError as exc:
+            return error_response(message=str(exc), status_code=400)
+        return success_response(
+            MembershipSerializer(membership).data,
+            message="Membership resumed.",
         )
 
 

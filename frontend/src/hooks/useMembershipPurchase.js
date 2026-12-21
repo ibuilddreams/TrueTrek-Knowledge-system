@@ -13,6 +13,8 @@ import {
   cancelMembership,
   checkoutMembership,
   getMyMembership,
+  pauseMembership,
+  resumeMembership,
 } from "@/services/membershipsService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -60,7 +62,8 @@ export function useMembershipPurchase(plan, interval = BILLING_INTERVALS.MONTHLY
     !approval.isApproved;
 
   const checkoutMutation = useMutation({
-    mutationFn: () => checkoutMembership({ plan: plan.plan, interval }),
+    mutationFn: (sponsorCode) =>
+      checkoutMembership({ plan: plan.plan, interval, sponsorCode }),
     onSuccess: () => {
       toastSuccess("Payment successful — your membership is ready.");
       setIsCheckoutOpen(false);
@@ -71,6 +74,27 @@ export function useMembershipPurchase(plan, interval = BILLING_INTERVALS.MONTHLY
     },
     onError: (error) =>
       toastError(getApiErrorMessage(error, "Checkout failed. Please try again.")),
+  });
+
+  const pauseMutation = useMutation({
+    mutationFn: pauseMembership,
+    onSuccess: () => {
+      toastSuccess("Membership paused. Access stays until you resume or the period ends.");
+      queryClient.invalidateQueries({ queryKey: ["my-membership"] });
+    },
+    onError: (error) =>
+      toastError(getApiErrorMessage(error, "Could not pause membership.")),
+  });
+
+  const resumeMutation = useMutation({
+    mutationFn: resumeMembership,
+    onSuccess: () => {
+      toastSuccess("Membership resumed.");
+      queryClient.invalidateQueries({ queryKey: ["my-membership"] });
+      queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
+    },
+    onError: (error) =>
+      toastError(getApiErrorMessage(error, "Could not resume membership.")),
   });
 
   const cancelMutation = useMutation({
@@ -116,7 +140,10 @@ export function useMembershipPurchase(plan, interval = BILLING_INTERVALS.MONTHLY
     owned: "Start learning",
     guest: "Sign in to subscribe",
     switch: `Switch to ${plan.name}`,
-    buy: plan.actionLabel,
+    buy:
+      membership && !membership.is_current
+        ? `Reactivate ${plan.name}`
+        : plan.actionLabel,
     "complete-application": "Complete your application",
     "awaiting-approval": "Application in review",
     "application-rejected": "Open your portal",
@@ -152,12 +179,21 @@ export function useMembershipPurchase(plan, interval = BILLING_INTERVALS.MONTHLY
     closeSignIn: () => setIsSignInOpen(false),
     isCheckoutOpen,
     closeCheckout: () => setIsCheckoutOpen(false),
-    confirmCheckout: () => checkoutMutation.mutate(),
+    confirmCheckout: (sponsorCode) => checkoutMutation.mutate(sponsorCode),
     isSubmitting: checkoutMutation.isPending,
     membership,
     canCancel:
-      mode === "owned" && membership?.status === "ACTIVE" && !membership?.cancelled_at,
+      mode === "owned" &&
+      (membership?.status === "ACTIVE" || membership?.status === "PAUSED") &&
+      !membership?.cancelled_at,
     cancel: () => cancelMutation.mutate(),
     isCancelling: cancelMutation.isPending,
+    canPause: mode === "owned" && membership?.status === "ACTIVE",
+    pause: () => pauseMutation.mutate(),
+    isPausing: pauseMutation.isPending,
+    canResume:
+      mode === "owned" && membership?.status === "PAUSED" && membership?.is_current,
+    resume: () => resumeMutation.mutate(),
+    isResuming: resumeMutation.isPending,
   };
 }

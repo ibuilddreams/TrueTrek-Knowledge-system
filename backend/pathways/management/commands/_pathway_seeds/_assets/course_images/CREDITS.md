@@ -88,9 +88,51 @@ next run picks them up with no code change.
 | `ai-digital-skills-3.jpg` | Coding Programming | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/coding-programming-SCC00WCQ3I) |
 | `ai-digital-skills-4.jpg` | Woman Working | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/woman-working-HIOJW30YKD) |
 
+## Academic
+
+Carries The High School & Secondary School Preparatory Pathway and The College
+Preparatory Pathway. These four are the files the retired `seeddata` command
+shipped for the Academic category, recovered from history rather than
+re-sourced.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `academic-1.jpg` | Books Reading | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/books-reading-CN63QSUO8C) |
+| `academic-2.jpg` | Library Books | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/library-books-4TDHSPIMJ6) |
+| `academic-3.jpg` | Books Library | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/books-library-GTWPBBTRRN) |
+| `academic-4.jpg` | Education Graduation | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/education-graduation-XAL3MIM3OC) |
+
+## Coaches & Mentors
+
+Carries The Coaches' Talent Development & Long-Term Athlete Growth Pathway, and
+is the pool the catalog's existing Coaching courses already use. These four are
+the files the retired `seeddata` command shipped, recovered from history.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `coaches-mentors-1.jpg` | Basketball Game | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/basketball-game-P8OPJNWLK8) |
+| `coaches-mentors-2.jpg` | Hobbies Sports | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/hobbies-sports-HBNGBU52V1) |
+| `coaches-mentors-3.jpg` | Football Soccer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/football-soccer-MJ7XGR7K4C) |
+| `coaches-mentors-4.jpg` | Colorrun Rainbowrun | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/colorrun-rainbowrun-02A196D1B8) |
+
+## Gaming
+
+Carries The Gaming, Game Design & Interactive Media Pathway. The catalog had no
+gaming photograph pool. These four are the same four CC0 photographs as the
+retired `scholars-founders-*` pool (also reused for AI & Digital Skills),
+copied under this category's own names — the same compromise AI Fluency already
+made, because that is the only shipped pool whose subject is screens and code.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `gaming-1.jpg` | Laptop Apple | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/laptop-apple-BUFBDV2NQW) |
+| `gaming-2.jpg` | Writing Drawing | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/writing-drawing-Y2P39NGLLO) |
+| `gaming-3.jpg` | Coding Programming | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/coding-programming-SCC00WCQ3I) |
+| `gaming-4.jpg` | Woman Working | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/woman-working-HIOJW30YKD) |
+
 ## Pathway card photographs
 
-Two of the files above are **also** a pathway's own card photograph, cropped to
+Some of the files above are **also** a pathway's own card photograph, cropped to
 the 3:2 the other cards use and converted to WebP under
 `frontend/public/images/design/` (keyed by slug in
 `frontend/src/data/pathwayImages.js`). One photograph serving both the card and
@@ -103,3 +145,7 @@ one thing is the point.
 | `professional-1.jpg` | `path-post-sport-career.webp` |
 | `ai-digital-skills-3.jpg` | `path-ai-fluency.webp` |
 | `athletic-1.jpg` | `path-recruiting-nil.webp` |
+| `gaming-3.jpg` | `path-gaming.webp` |
+| `academic-1.jpg` | `path-high-school-prep.webp` |
+| `academic-4.jpg` | `path-college-prep.webp` |
+| `coaches-mentors-1.jpg` | `path-developing-talent.webp` |

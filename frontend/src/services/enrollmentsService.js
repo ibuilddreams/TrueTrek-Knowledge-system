@@ -4,9 +4,12 @@ import { downloadBlob } from "@/lib/bulkImport";
 // Prototype checkout: the modal simulates the payment, then this enrolls the
 // student. Replaces the cart's checkout — a purchase now names its courses
 // instead of draining a stored basket.
-export async function purchaseCourses(courseIds) {
+export async function purchaseCourses(courseIds, referralCode) {
   const ids = Array.isArray(courseIds) ? courseIds : [courseIds];
-  return backendClient.post("/enrollments/purchase/", { course_ids: ids });
+  return backendClient.post("/enrollments/purchase/", {
+    course_ids: ids,
+    ...(referralCode ? { referral_code: referralCode } : {}),
+  });
 }
 
 export async function getEnrollments({ pageSize = 100 } = {}) {

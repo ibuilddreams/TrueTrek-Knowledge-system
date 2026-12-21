@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -289,6 +289,12 @@ export default function SignupForm() {
   // One per field rather than one for both — see `PasswordField`.
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [referralCode, setReferralCode] = useState("");
+
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("ref");
+    if (code) setReferralCode(code.trim().toUpperCase());
+  }, []);
 
   if (shouldBlock && !isSubmitting) {
     return (
@@ -377,6 +383,7 @@ export default function SignupForm() {
           email: form.email.trim(),
           password: form.password,
           role: form.role,
+          referralCode: referralCode || undefined,
         });
 
       // The welcome, and then the one thing still waiting in their inbox.
