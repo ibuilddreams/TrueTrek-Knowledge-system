@@ -587,7 +587,16 @@ class PathwayCheckoutView(generics.GenericAPIView):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        result = checkout_pathways(request.user, serializer.validated_data["pathway_ids"])
+        from marketing.services import MarketingError
+
+        try:
+            result = checkout_pathways(
+                request.user,
+                serializer.validated_data["pathway_ids"],
+                voucher_code=serializer.validated_data.get("voucher_code") or None,
+            )
+        except MarketingError as exc:
+            return error_response(message=str(exc), status_code=400)
         enrolled_count = len(result["enrolled_pathways"])
         already_count = len(result["already_enrolled_pathways"])
         failed_count = len(result["failed_pathways"])
@@ -611,6 +620,12 @@ class MyPathwaysView(generics.ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
+        from memberships.services import sync_membership_access
+
+        # A live membership opens its pathways as enrollments. Syncing here
+        # means the portal's "my pathways" list is current even if the
+        # student never opened /memberships/me/.
+        sync_membership_access(self.request.user)
         return PathwayEnrollment.objects.filter(
             user=self.request.user, status=PathwayEnrollment.EnrollmentStatus.ACTIVE
         ).select_related("pathway")

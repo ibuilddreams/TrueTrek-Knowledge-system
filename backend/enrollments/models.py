@@ -28,6 +28,10 @@ class Enrollment(BaseModel):
     status = models.CharField(
         max_length=20, choices=EnrollmentStatus.choices, default=EnrollmentStatus.ACTIVE
     )
+    # True when this row exists only because a membership opened the course.
+    # A later outright purchase (or pathway buy) clears the flag so expiry of
+    # the membership does not take away something the student paid to keep.
+    granted_by_membership = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ("student", "course")

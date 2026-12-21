@@ -1,0 +1,417 @@
+"""The Coaches' Talent Development & Long-Term Athlete Growth Pathway.
+
+The client's "Cool nerdz 50-Course Coaches' Talent Development & Long-Term Athlete Growth Curriculum" master sheet, transcribed
+verbatim: five Tiers with their Focus Area column, and fifty courses with
+their Course Code, Course Title, Target Audience and Core Competencies
+columns.
+
+See `__init__.py` for what every key means and what the validator enforces.
+"""
+
+SEED = {
+    "key": 'developing_talent',
+    "name": "The Coaches' Talent Development & Long-Term Athlete Growth Pathway",
+    "slug": 'the-coaches-talent-development-long-term-athlete-growth-pathway',
+    "summary": 'Comprehensive 5-Tier Coaching Curriculum • Talent ID, Skill Acquisition, Longevity, Leadership & Next-Level Transitions',
+    "description": (
+        'Tier 1: Talent Identification & Athlete Assessment: Evaluation, Potential vs. Current Ability & Baseline Data. Tier 2: Individual Development Plans & Skill Acquisition: Practice Design, Motor Learning & Role-Specific Growth. Tier 3: Physical Longevity, Load & Resilience: Age-Appropriate Conditioning, Recovery & Injury Prevention. Tier 4: Position Mastery, Leadership & Culture: Developing Role Players, Captains & Accountability. Tier 5: Next-Level Pathways & Holistic Transitions: Academic Readiness, Advancing Athletes & Life Beyond Sport.'
+    ),
+    # In line with the catalog's other fifty-course bundles.
+    "base_price": 499,
+    # The client's pathway list left Target Customer Type blank. The sheet itself is the coaches' curriculum, and its Target Audience column is coaches and athletic directors. Coaches is the catalog card for that.
+    "audience_slugs": [
+        'coaches',
+    ],
+    # The existing Coaching pathway hangs off Critical Thinking alone. This sheet is a coaching curriculum, so it uses the same rung.
+    "ladder_tier_names": ['Critical Thinking'],
+    # The catalog already files The Coaching Pathway under Coaches & Mentors. The photographs are the ones the retired seeddata command shipped.
+    "category": 'Coaches & Mentors',
+    # The catalog's own segment, as every other pathway seed carries.
+    "grade_segment": 'Grades 9–12',
+    "price_seed": 51057,
+    "card_image": 'path-developing-talent.webp',
+    "tiers": [
+        {
+            "name": 'Tier 1: Talent Identification & Athlete Assessment',
+            "focus_area": 'Evaluation, Potential vs. Current Ability & Baseline Data',
+            "difficulty": 'BEGINNER',
+        },
+        {
+            "name": 'Tier 2: Individual Development Plans & Skill Acquisition',
+            "focus_area": 'Practice Design, Motor Learning & Role-Specific Growth',
+            "difficulty": 'INTERMEDIATE',
+        },
+        {
+            "name": 'Tier 3: Physical Longevity, Load & Resilience',
+            "focus_area": 'Age-Appropriate Conditioning, Recovery & Injury Prevention',
+            "difficulty": 'INTERMEDIATE',
+        },
+        {
+            "name": 'Tier 4: Position Mastery, Leadership & Culture',
+            "focus_area": 'Developing Role Players, Captains & Accountability',
+            "difficulty": 'ADVANCED',
+        },
+        {
+            "name": 'Tier 5: Next-Level Pathways & Holistic Transitions',
+            "focus_area": 'Academic Readiness, Advancing Athletes & Life Beyond Sport',
+            "difficulty": 'ADVANCED',
+        },
+    ],
+    "courses": [
+        # Tier 1: Talent Identification & Athlete Assessment
+        {
+            "code": 'DEV-101',
+            "name": 'Talent Development 101: Building vs. Just Recruiting',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Program philosophy, internal talent pipeline design, developmental ROI',
+        },
+        {
+            "code": 'DEV-102',
+            "name": 'Separating Current Performance from Long-Term Upside',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Ceiling vs. floor projection, physical & skill growth indicators',
+        },
+        {
+            "code": 'DEV-103',
+            "name": 'Relative Age Effect & Late-Bloomer Identification',
+            "tier": 1,
+            "audience": 'Youth / HS Coaches',
+            "core": 'Biological vs. chronological age assessment, equitable selection',
+        },
+        {
+            "code": 'DEV-104',
+            "name": 'Designing Objective Tryout & Evaluation Rubrics',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Weighted scoring matrices, multi-rater calibration, rubric design',
+        },
+        {
+            "code": 'DEV-105',
+            "name": 'Baseline Testing: Speed, Agility, Mobility & Sport IQ',
+            "tier": 1,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Standardized combine protocols, movement screens, cognitive testing',
+        },
+        {
+            "code": 'DEV-106',
+            "name": 'Evaluating Intangibles: Coachability, Grit & Composure',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Behavioral observation, adversity response, practice habits',
+        },
+        {
+            "code": 'DEV-107',
+            "name": 'Avoiding Scouting Biases, Highlight-Tape Traps & Halo Effects',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Cognitive bias mitigation, full-game film evaluation, blind grading',
+        },
+        {
+            "code": 'DEV-108',
+            "name": 'Position Flexibility & Multi-Sport Athlete Advantages',
+            "tier": 1,
+            "audience": 'Youth / HS Coaches',
+            "core": 'Cross-sport motor transfer, positional versatility, anti-specialization',
+        },
+        {
+            "code": 'DEV-109',
+            "name": 'Building Individual Athlete Baseline Profiles',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Athlete data dashboards, strengths/gaps mapping, longitudinal tracking',
+        },
+        {
+            "code": 'DEV-110',
+            "name": 'Communicating Fair, Honest Tryout & Roster Feedback',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Constructive cut conversations, actionable next-step roadmaps',
+        },
+        # Tier 2: Individual Development Plans & Skill Acquisition
+        {
+            "code": 'DEV-201',
+            "name": 'Creating Individual Development Plans (IDPs) That Stick',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'SMART athletic goals, 90-day skill sprints, athlete ownership',
+        },
+        {
+            "code": 'DEV-202',
+            "name": 'Motor Learning 101: Blocked vs. Random & Game-Like Practice',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Contextual interference, skill retention, game-transferable drills',
+        },
+        {
+            "code": 'DEV-203',
+            "name": 'Designing High-Rep, High-Engagement Practice Plans',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Small-sided games, time-on-task optimization, active station design',
+        },
+        {
+            "code": 'DEV-204',
+            "name": 'Constraints-Led Coaching: Teaching Through Guided Play',
+            "tier": 2,
+            "audience": 'Youth / HS Coaches',
+            "core": 'Task/environment/individual constraints, implicit skill learning',
+        },
+        {
+            "code": 'DEV-205',
+            "name": 'Developing Sport IQ, Read-and-React & Decision Speed',
+            "tier": 2,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Visual scanning, anticipation cues, live-read decision drills',
+        },
+        {
+            "code": 'DEV-206',
+            "name": 'Film Study for Growth: Teaching Athletes to Self-Diagnose',
+            "tier": 2,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Clip curation, guided questioning, self-correction habits',
+        },
+        {
+            "code": 'DEV-207',
+            "name": 'Micro-Coaching: Closing Technical Gaps in 10 Minutes a Day',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Pre/post-practice pods, isolated biomechanical fixes, daily reps',
+        },
+        {
+            "code": 'DEV-208',
+            "name": 'Mastering Coach Feedback: When to Cue, Praise or Stay Quiet',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'External vs. internal cues, feedback timing, autonomy support',
+        },
+        {
+            "code": 'DEV-209',
+            "name": 'Tracking Progress: Measurable KPIs & Monthly Check-Ins',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Leading/lagging skill metrics, 1-on-1 review cadences',
+        },
+        {
+            "code": 'DEV-210',
+            "name": 'Adjusting IDPs Mid-Season Without Overwhelming Athletes',
+            "tier": 2,
+            "audience": 'HS / Elite Coaches',
+            "core": 'In-season prioritization, cognitive load management, micro-pivots',
+        },
+        # Tier 3: Physical Longevity, Load & Resilience
+        {
+            "code": 'DEV-301',
+            "name": 'Long-Term Athlete Development (LTAD): Stage-by-Stage Progression',
+            "tier": 3,
+            "audience": 'Youth / HS Coaches',
+            "core": 'LTAD frameworks, peak height velocity windows, trainability stages',
+        },
+        {
+            "code": 'DEV-302',
+            "name": 'Managing Growth Spurts, Overuse Risks & Multi-Team Schedules',
+            "tier": 3,
+            "audience": 'Youth / HS Coaches',
+            "core": 'Growth-plate protection, club/school workload coordination',
+        },
+        {
+            "code": 'DEV-303',
+            "name": 'Load Management 101: Volume, Intensity & Recovery Windows',
+            "tier": 3,
+            "audience": 'HS / Elite Coaches',
+            "core": 'RPE tracking, acute-to-chronic workload ratios, tapering',
+        },
+        {
+            "code": 'DEV-304',
+            "name": 'Movement Literacy, Mobility & Injury-Prevention Warm-Ups',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Dynamic warm-up design, landing mechanics, joint stability',
+        },
+        {
+            "code": 'DEV-305',
+            "name": 'Sleep, Nutrition & Hydration Basics Coaches Must Reinforce',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Recovery habits, fueling timing, hydration check protocols',
+        },
+        {
+            "code": 'DEV-306',
+            "name": 'Recognizing Burnout, Overtraining & Mental Fatigue Early',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Red-flag monitoring, wellness check-ins, proactive deloads',
+        },
+        {
+            "code": 'DEV-307',
+            "name": 'Coaching Through Injury Rehab & Safe Return-to-Play',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Keeping injured athletes engaged, graduated return protocols',
+        },
+        {
+            "code": 'DEV-308',
+            "name": 'Building Competitive Grit & Next-Play Mental Resilience',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Reset routines, stress inoculation, growth-mindset framing',
+        },
+        {
+            "code": 'DEV-309',
+            "name": 'Collaborating with Trainers, PTs & Medical Staff',
+            "tier": 3,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Interdisciplinary communication, clearance workflows, injury logs',
+        },
+        {
+            "code": 'DEV-310',
+            "name": 'Protecting Joy in the Game While Raising Standards',
+            "tier": 3,
+            "audience": 'Youth / HS Coaches',
+            "core": 'Intrinsic motivation, competitive fun, sustainable love of sport',
+        },
+        # Tier 4: Position Mastery, Leadership & Culture
+        {
+            "code": 'DEV-401',
+            "name": 'Developing Every Roster Spot: Starters, Role Players & Reserves',
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Bench engagement, role-specific mastery, total-roster readiness',
+        },
+        {
+            "code": 'DEV-402',
+            "name": 'Role Clarity Conversations That Prevent Transfer & Quit Risk',
+            "tier": 4,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Transparent playing-time talks, value-beyond-minutes alignment',
+        },
+        {
+            "code": 'DEV-403',
+            "name": 'Building a Player-Led Culture & Leadership Councils',
+            "tier": 4,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Captain selection, peer accountability, shared team standards',
+        },
+        {
+            "code": 'DEV-404',
+            "name": 'Teaching Accountability, Punctuality & Effort Standards',
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Non-negotiable habits, consistent consequences, culture modeling',
+        },
+        {
+            "code": 'DEV-405',
+            "name": 'Coaching Different Personalities & Communication Styles',
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Adaptive messaging, introverted vs. vocal athletes, trust building',
+        },
+        {
+            "code": 'DEV-406',
+            "name": 'Turning Mistakes Into Teaching Moments Under Pressure',
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Sideline composure, constructive correction, error-tolerant learning',
+        },
+        {
+            "code": 'DEV-407',
+            "name": 'Navigating Parent Expectations Around Playing Time & Growth',
+            "tier": 4,
+            "audience": 'Youth / HS Coaches',
+            "core": '24-hour rule, boundary setting, development-focused parent meetings',
+        },
+        {
+            "code": 'DEV-408',
+            "name": 'Mentoring Underclassmen & Creating Peer-Teaching Pairs',
+            "tier": 4,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Veteran-rookie pairings, positional mentorship, culture continuity',
+        },
+        {
+            "code": 'DEV-409',
+            "name": 'Managing Ego, Comparison & NIL/Social Media Distractions',
+            "tier": 4,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Digital footprint literacy, team-first focus, external noise filtering',
+        },
+        {
+            "code": 'DEV-410',
+            "name": "Designing Your Team's Annual Development Calendar",
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Off-season/pre-season/in-season periodization, culture touchpoints',
+        },
+        # Tier 5: Next-Level Pathways & Holistic Transitions
+        {
+            "code": 'DEV-501',
+            "name": 'Preparing Athletes for the Next Level (HS, College & Pro Jumps)',
+            "tier": 5,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Speed-of-play adaptation, independence, physical/mental readiness',
+        },
+        {
+            "code": 'DEV-502',
+            "name": 'Building Honest Recruiting & Exposure Plans with Families',
+            "tier": 5,
+            "audience": 'HS / Elite Coaches',
+            "core": 'Realistic level matching, showcase ROI, outreach communication',
+        },
+        {
+            "code": 'DEV-503',
+            "name": 'Balancing Athletics, Academics & Core Eligibility',
+            "tier": 5,
+            "audience": 'Youth / HS Coaches',
+            "core": 'NCAA/NAIA eligibility tracking, study hall systems, grade checks',
+        },
+        {
+            "code": 'DEV-504',
+            "name": 'Developing Assistant Coaches & Staff into Talent Builders',
+            "tier": 5,
+            "audience": 'Athletic Directors / Elite',
+            "core": 'Staff mentorship, delegated ownership, coaching-the-coaches',
+        },
+        {
+            "code": 'DEV-505',
+            "name": 'Creating a Program-Wide Development Pipeline (Youth to Varsity)',
+            "tier": 5,
+            "audience": 'Athletic Directors',
+            "core": 'Vertical alignment, shared terminology, feeder-program clinics',
+        },
+        {
+            "code": 'DEV-506',
+            "name": 'Teaching Transferable Life Skills: Time, Finance & Self-Advocacy',
+            "tier": 5,
+            "audience": 'All',
+            "core": 'Life-after-sport prep, executive functioning, financial literacy',
+        },
+        {
+            "code": 'DEV-507',
+            "name": "Supporting Athletes Who Don't Go Pro or Choose to Step Away",
+            "tier": 5,
+            "audience": 'All',
+            "core": 'Identity transition support, alumni engagement, mental health care',
+        },
+        {
+            "code": 'DEV-508',
+            "name": 'Using AI & Video Tools to Personalize Athlete Growth Plans',
+            "tier": 5,
+            "audience": 'All',
+            "core": 'AI-assisted film tagging, automated IDP summaries, tech integration',
+        },
+        {
+            "code": 'DEV-509',
+            "name": 'Measuring Coaching Success Beyond Wins & Losses',
+            "tier": 5,
+            "audience": 'Athletic Directors / All',
+            "core": 'Retention rates, athlete growth metrics, alumni feedback loops',
+        },
+        {
+            "code": 'DEV-510',
+            "name": 'Designing Your Multi-Year Program Talent Development Blueprint',
+            "tier": 5,
+            "audience": 'All',
+            "core": '3-to-5 year strategic plan, stakeholder buy-in, annual audits',
+        },
+    ],
+}

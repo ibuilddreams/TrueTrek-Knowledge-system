@@ -100,7 +100,11 @@ from django.utils.text import slugify
 
 from . import (
     ai_fluency,
+    college_prep,
+    developing_talent,
     financial_literacy,
+    gaming,
+    high_school_prep,
     post_sport_career,
     recruiting_nil_agent,
 )
@@ -114,6 +118,10 @@ PATHWAY_SEEDS = [
     post_sport_career.SEED,
     ai_fluency.SEED,
     recruiting_nil_agent.SEED,
+    gaming.SEED,
+    high_school_prep.SEED,
+    college_prep.SEED,
+    developing_talent.SEED,
 ]
 
 # A seed is rejected unless it carries exactly these keys, so a typo is a

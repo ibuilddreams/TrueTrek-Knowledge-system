@@ -5,6 +5,16 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Edit3, Layers, Percent, Plus, Route, Trash2 } from "lucide-react";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { deleteBundleRule, deletePathway, getAdminPathways, getBundleRules } from "@/services/pathwaysService";
+import {
+  createSeasonalSprint,
+  createSponsorCode,
+  getImpactSnapshot,
+  getReferrerCredit,
+  getSeasonalSprints,
+  getSponsorCodes,
+  saveReferrerCredit,
+  sendAllAccessInvites,
+} from "@/services/marketingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatAmount, formatDate } from "@/lib/adminFormatters";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -38,6 +48,84 @@ export default function PathwaysTab() {
       const response = await getAdminPathways({ pageSize: 100 });
       return response?.data?.results || [];
     },
+  });
+
+  const [sponsorForm, setSponsorForm] = useState({
+    code: "",
+    seat: "",
+    plan: "ALL_ACCESS",
+    interval: "MONTHLY",
+    discount_percent: "",
+    max_redemptions: "1",
+  });
+  const [referrerCredit, setReferrerCredit] = useState("");
+  const [sprintForm, setSprintForm] = useState({
+    name: "",
+    season: "SIGNING",
+    bundle: "ACCOUNTABILITY",
+    starts_at: "",
+  });
+  const sponsorCodesQuery = useQuery({
+    queryKey: ["sponsor-codes"],
+    queryFn: async () => (await getSponsorCodes())?.data || [],
+  });
+  const sprintsQuery = useQuery({
+    queryKey: ["seasonal-sprints"],
+    queryFn: async () => (await getSeasonalSprints())?.data || [],
+  });
+  const referrerQuery = useQuery({
+    queryKey: ["referrer-credit"],
+    queryFn: async () => (await getReferrerCredit())?.data || null,
+  });
+  const referrerMutation = useMutation({
+    mutationFn: () => saveReferrerCredit(referrerCredit),
+    onSuccess: () => {
+      toastSuccess("Referrer credit saved.");
+      queryClient.invalidateQueries({ queryKey: ["referrer-credit"] });
+    },
+    onError: (mutationError) =>
+      toastError(getApiErrorMessage(mutationError, "Could not save the referrer credit.")),
+  });
+  const impactQuery = useQuery({
+    queryKey: ["marketing-impact"],
+    queryFn: async () => (await getImpactSnapshot())?.data || null,
+  });
+  const createSprintMutation = useMutation({
+    mutationFn: () =>
+      createSeasonalSprint({
+        ...sprintForm,
+        starts_at: new Date(sprintForm.starts_at).toISOString(),
+      }),
+    onSuccess: () => {
+      toastSuccess("Seasonal sprint opened at the same sticker price.");
+      setSprintForm((prev) => ({ ...prev, name: "", starts_at: "" }));
+      queryClient.invalidateQueries({ queryKey: ["seasonal-sprints"] });
+    },
+    onError: (mutationError) =>
+      toastError(getApiErrorMessage(mutationError, "Could not open the sprint.")),
+  });
+  const inviteMutation = useMutation({
+    mutationFn: sendAllAccessInvites,
+    onSuccess: (response) =>
+      toastSuccess(`All Access invites sent: ${response?.data?.sent ?? 0}`),
+    onError: (mutationError) =>
+      toastError(getApiErrorMessage(mutationError, "Could not send All Access invites.")),
+  });
+  const createSponsorMutation = useMutation({
+    mutationFn: () =>
+      createSponsorCode({
+        ...sponsorForm,
+        code: sponsorForm.code.trim().toUpperCase(),
+        discount_percent: sponsorForm.discount_percent,
+        max_redemptions: Number(sponsorForm.max_redemptions) || 1,
+      }),
+    onSuccess: () => {
+      toastSuccess("Sponsor code created.");
+      setSponsorForm((prev) => ({ ...prev, code: "", discount_percent: "" }));
+      queryClient.invalidateQueries({ queryKey: ["sponsor-codes"] });
+    },
+    onError: (mutationError) =>
+      toastError(getApiErrorMessage(mutationError, "Could not create sponsor code.")),
   });
 
   const bundleRulesQuery = useQuery({
@@ -365,6 +453,179 @@ export default function PathwaysTab() {
           onRetry={bundleRulesQuery.refetch}
           emptyLabel="No bundle pricing rules yet."
         />
+      </div>
+
+      <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p overflow-hidden p-4">
+        <h3 className="text-sm font-bold text-cn-p-ink">Sponsor and co-pay codes</h3>
+        <p className="mt-1 text-xs text-cn-p-ink-2">
+          Gold opens Personal (Tiers 1–4). Legacy opens All Access. Parents and athletes can still upgrade to All Access. The issuer sets the subsidy. Pathway prices stay unchanged.
+        </p>
+        <form
+          className="mt-3 grid gap-2 sm:grid-cols-5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            createSponsorMutation.mutate();
+          }}
+        >
+          <input
+            value={sponsorForm.code}
+            onChange={(event) => setSponsorForm((prev) => ({ ...prev, code: event.target.value }))}
+            placeholder="Code"
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          />
+          <select
+            value={sponsorForm.seat}
+            onChange={(event) => {
+              const seat = event.target.value;
+              setSponsorForm((prev) => ({
+                ...prev,
+                seat,
+                plan: seat === "GOLD" ? "PERSONAL" : seat === "LEGACY" ? "ALL_ACCESS" : prev.plan,
+              }));
+            }}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          >
+            <option value="">Seat</option>
+            <option value="GOLD">Gold</option>
+            <option value="LEGACY">Legacy</option>
+          </select>
+          <select
+            value={sponsorForm.plan}
+            onChange={(event) => setSponsorForm((prev) => ({ ...prev, plan: event.target.value }))}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          >
+            <option value="PERSONAL">Personal</option>
+            <option value="ALL_ACCESS">All Access</option>
+          </select>
+          <select
+            value={sponsorForm.interval}
+            onChange={(event) => setSponsorForm((prev) => ({ ...prev, interval: event.target.value }))}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          >
+            <option value="MONTHLY">Monthly</option>
+            <option value="YEARLY">Yearly</option>
+          </select>
+          <input
+            value={sponsorForm.discount_percent}
+            onChange={(event) =>
+              setSponsorForm((prev) => ({ ...prev, discount_percent: event.target.value }))
+            }
+            placeholder="Discount %"
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          />
+          <button
+            type="submit"
+            disabled={createSponsorMutation.isPending}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs font-semibold"
+          >
+            Add code
+          </button>
+        </form>
+        <ul className="mt-3 space-y-1 text-xs text-cn-p-ink-2">
+          {(sponsorCodesQuery.data || []).map((row) => (
+            <li key={row.id}>
+              {row.code} · {row.seat || row.plan} · {row.discount_percent}% · {row.redemption_count}/{row.max_redemptions}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p overflow-hidden p-4">
+        <h3 className="text-sm font-bold text-cn-p-ink">Seasonal cohort sprint</h3>
+        <p className="mt-1 text-xs text-cn-p-ink-2">
+          Same sticker price. A 30-day window bundles live accountability, office hours, or a resume and portfolio audit.
+        </p>
+        <form
+          className="mt-3 grid gap-2 sm:grid-cols-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            createSprintMutation.mutate();
+          }}
+        >
+          <input
+            value={sprintForm.name}
+            onChange={(event) => setSprintForm((prev) => ({ ...prev, name: event.target.value }))}
+            placeholder="Sprint name"
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          />
+          <select
+            value={sprintForm.season}
+            onChange={(event) => setSprintForm((prev) => ({ ...prev, season: event.target.value }))}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          >
+            <option value="SIGNING">Signing period</option>
+            <option value="OFFSEASON">Offseason</option>
+            <option value="Q1">Q1 reset</option>
+          </select>
+          <select
+            value={sprintForm.bundle}
+            onChange={(event) => setSprintForm((prev) => ({ ...prev, bundle: event.target.value }))}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          >
+            <option value="ACCOUNTABILITY">Live accountability</option>
+            <option value="OFFICE_HOURS">Office hours</option>
+            <option value="PORTFOLIO">Resume or portfolio audit</option>
+          </select>
+          <input
+            type="datetime-local"
+            value={sprintForm.starts_at}
+            onChange={(event) => setSprintForm((prev) => ({ ...prev, starts_at: event.target.value }))}
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          />
+          <button type="submit" className="rounded-lg border border-cn-p-line px-3 py-2 text-xs font-semibold">
+            Open 30-day sprint
+          </button>
+        </form>
+        <ul className="mt-3 space-y-1 text-xs text-cn-p-ink-2">
+          {(sprintsQuery.data || []).map((row) => (
+            <li key={row.id}>
+              {row.name} · {row.season} · {row.bundle}
+              {row.live_session_id ? " · live session scheduled" : ""}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p overflow-hidden p-4">
+        <h3 className="text-sm font-bold text-cn-p-ink">Referrer account credit</h3>
+        <p className="mt-1 text-xs text-cn-p-ink-2">
+          The friend still gets the $20 course pass. Set the referrer credit here. Checkout leaves credit unposted while this is empty.
+        </p>
+        <form
+          className="mt-3 flex flex-wrap gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            referrerMutation.mutate();
+          }}
+        >
+          <input
+            value={referrerCredit || referrerQuery.data?.referrer_credit_amount || ""}
+            onChange={(event) => setReferrerCredit(event.target.value)}
+            placeholder="Credit amount"
+            className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
+          />
+          <button type="submit" className="rounded-lg border border-cn-p-line px-3 py-2 text-xs font-semibold">
+            Save referrer credit
+          </button>
+        </form>
+      </div>
+
+      <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p overflow-hidden p-4">
+        <h3 className="text-sm font-bold text-cn-p-ink">School and academy impact</h3>
+        {impactQuery.data && (
+          <p className="mt-2 text-xs text-cn-p-ink-2">
+            Average completion {impactQuery.data.average_completion}%. Readiness badges{" "}
+            {impactQuery.data.course_readiness_badges}. Pathway credentials {impactQuery.data.pathway_credentials}.
+            Graduating seniors {impactQuery.data.graduating_seniors}.
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={() => inviteMutation.mutate()}
+          className="mt-3 rounded-lg border border-cn-p-line px-3 py-2 text-xs font-semibold"
+        >
+          Invite graduating seniors and families to All Access
+        </button>
       </div>
 
       <PathwayFormModal

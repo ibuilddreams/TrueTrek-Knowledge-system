@@ -106,6 +106,11 @@ def create_order(*, user, data):
 
     resolved = [_resolve_line(line, products_by_id, variants_by_id) for line in lines]
     subtotal = sum((line["line_total"] for line in resolved), Decimal("0.00"))
+    payable = subtotal + DEFAULT_SHIPPING_AMOUNT
+    if user is not None and user.is_authenticated:
+        from marketing.services import apply_account_credit
+
+        payable = (payable - apply_account_credit(user, payable)).quantize(Decimal("0.01"))
 
     order = ProductOrder.objects.create(
         customer=user if (user is not None and user.is_authenticated) else None,
@@ -121,7 +126,7 @@ def create_order(*, user, data):
         notes=(data.get("notes") or "").strip(),
         subtotal=subtotal,
         shipping_amount=DEFAULT_SHIPPING_AMOUNT,
-        total=subtotal + DEFAULT_SHIPPING_AMOUNT,
+        total=payable,
         status=ProductOrder.OrderStatus.PENDING,
     )
 

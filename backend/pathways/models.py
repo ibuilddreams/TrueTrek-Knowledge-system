@@ -240,12 +240,22 @@ class PathwayEnrollment(BaseModel):
         ACTIVE = "ACTIVE", "Active"
         CANCELLED = "CANCELLED", "Cancelled"
 
+    class AccessSource(models.TextChoices):
+        PURCHASE = "PURCHASE", "Purchase"
+        MEMBERSHIP = "MEMBERSHIP", "Membership"
+
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pathway_enrollments"
     )
     pathway = models.ForeignKey(Pathway, on_delete=models.CASCADE, related_name="enrollments")
     status = models.CharField(
         max_length=20, choices=EnrollmentStatus.choices, default=EnrollmentStatus.ACTIVE
+    )
+    # Membership opens pathways for the current period only. A later outright
+    # purchase flips this to PURCHASE so expiry of the membership does not
+    # cancel a bundle the student paid to keep.
+    source = models.CharField(
+        max_length=20, choices=AccessSource.choices, default=AccessSource.PURCHASE
     )
     price_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     enrolled_at = models.DateTimeField(auto_now_add=True)

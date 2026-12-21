@@ -1,18 +1,12 @@
 // The three ways to pay, in one place, for the pricing page to render.
 //
-// This is marketing copy rather than anything the backend knows about — the
-// same rule `schoolLicensing.js` follows, and for the same reason: there is no
-// plan model server-side, so editing this file is how the offer changes.
+// Membership prices are also published by `/memberships/plans/`; this file is
+// the page's copy of that offer so the cards can render before the catalog
+// request returns. Keep the two in step when a figure changes.
 //
-// **Only the one-time plan is live.** A pathway (and a single course) is a
-// one-time purchase that enrolls the buyer for good — `pathways.checkout_pathways`
-// and `enrollments.purchase_courses` are the whole of what this product sells
-// today. The two memberships below are the published plan and have no
-// subscription model, no recurring billing and nothing gating a course behind
-// them, so they carry `isAvailable: false` and the page renders their action
-// as a disabled "Coming soon" rather than a button that takes a payment it
-// cannot honour. When subscriptions are built, flip the flag and give the plan
-// an `href`; nothing else on the page has to change.
+// Personal is the limited membership (Tiers 1–4). All Access is the higher
+// plan and opens every published pathway. Yearly is ten months' price until
+// the client names the live annual figures.
 
 import { ROUTES } from "@/constants/routes";
 
@@ -26,6 +20,11 @@ import { ROUTES } from "@/constants/routes";
  */
 export const PATHWAY_PRICE_RANGE = "$199–$549";
 export const SINGLE_COURSE_FROM = "about $20";
+
+export const BILLING_INTERVALS = {
+  MONTHLY: "MONTHLY",
+  YEARLY: "YEARLY",
+};
 
 export const PRICING_PLANS = [
   {
@@ -48,43 +47,47 @@ export const PRICING_PLANS = [
   },
   {
     id: "personal",
+    plan: "PERSONAL",
     kind: "Membership",
     name: "Personal Plan",
     summary: "Included pathways while you stay subscribed.",
-    price: "$59",
-    priceSuffix: "/ month",
-    priceNote: "Annual option available",
+    monthlyPrice: 59,
+    yearlyPrice: 590,
     features: [
       "Pathways in Tiers 1–4",
+      "Every course in those pathways, ready to learn",
       "Live classes for enrolled courses",
       "Cancel anytime — access to period end",
     ],
     actionLabel: "Start Personal",
-    href: null,
-    isAvailable: false,
+    isAvailable: true,
     isFeatured: true,
   },
   {
     id: "all-access",
+    plan: "ALL_ACCESS",
     kind: "Membership",
     name: "All Access",
     summary: "The full Cool Nerdz pathway catalog.",
-    price: "$119",
-    priceSuffix: "/ month",
-    priceNote: "Annual option available",
+    monthlyPrice: 119,
+    yearlyPrice: 1190,
     features: [
       "All published pathways and tiers",
+      "Every course in the catalog, ready to learn",
       "Advisor access while subscribed",
       "Cancel anytime — access to period end",
     ],
     actionLabel: "Start All Access",
-    href: null,
-    isAvailable: false,
+    isAvailable: true,
     isFeatured: false,
   },
 ];
 
-/** What a card says in place of its action while a plan is not yet sellable. */
-export const UNAVAILABLE_LABEL = "Coming soon";
-export const UNAVAILABLE_NOTE =
-  "Memberships aren't live yet. Buy a pathway outright and keep it for life.";
+export function planPrice(plan, interval) {
+  if (!plan?.monthlyPrice) return null;
+  return interval === BILLING_INTERVALS.YEARLY ? plan.yearlyPrice : plan.monthlyPrice;
+}
+
+export function planPriceSuffix(interval) {
+  return interval === BILLING_INTERVALS.YEARLY ? "/ year" : "/ month";
+}

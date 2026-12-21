@@ -804,6 +804,17 @@ class JoiningTheProgrammeTests(ApiTestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    def test_an_unapproved_applicant_cannot_check_out_a_membership(self):
+        self.as_user(self.applicant)
+
+        response = self.client.post(
+            "/api/memberships/checkout/",
+            {"plan": "PERSONAL", "interval": "MONTHLY"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
     def test_a_student_who_never_applied_is_unaffected(self):
         """Every student an admin created, invited or seeded."""
         self.as_user(make_student(email="enrolled@example.com"))

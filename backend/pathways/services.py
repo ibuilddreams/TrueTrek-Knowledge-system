@@ -112,11 +112,15 @@ def compute_bundle_total(pathways):
     return total.quantize(Decimal("0.01")), discount_percent
 
 
-def _enroll_user_in_pathway_courses(user, pathway):
+def _enroll_user_in_pathway_courses(user, pathway, *, from_membership=False):
     """Grants real course Enrollments for every published course in the pathway.
 
     Idempotent — safe to call for an already-purchased pathway (e.g. a course was
     attached after purchase) since it only creates enrollments that don't exist yet.
+
+    `from_membership` marks new (or reactivated) rows so a later expiry can
+    close them without touching courses the student bought outright. A
+    purchase of the same pathway clears that flag.
     """
     courses = [
         pc.course
@@ -126,7 +130,17 @@ def _enroll_user_in_pathway_courses(user, pathway):
 
     courses_without_instructor = []
     for course in courses:
-        if Enrollment.objects.filter(student=user, course=course).exists():
+        existing = Enrollment.objects.filter(student=user, course=course).first()
+        if existing is not None:
+            updates = []
+            if existing.status != Enrollment.EnrollmentStatus.ACTIVE:
+                existing.status = Enrollment.EnrollmentStatus.ACTIVE
+                updates.append("status")
+            if not from_membership and existing.granted_by_membership:
+                existing.granted_by_membership = False
+                updates.append("granted_by_membership")
+            if updates:
+                existing.save(update_fields=updates + ["updated_at"])
             continue
 
         teacher = assign_teacher_for_course(course)
@@ -135,7 +149,12 @@ def _enroll_user_in_pathway_courses(user, pathway):
             continue
 
         try:
-            Enrollment.objects.create(student=user, course=course, teacher=teacher)
+            Enrollment.objects.create(
+                student=user,
+                course=course,
+                teacher=teacher,
+                granted_by_membership=from_membership,
+            )
         except IntegrityError:
             # Lost a race to a duplicate enrollment created in the same instant.
             continue
@@ -143,7 +162,7 @@ def _enroll_user_in_pathway_courses(user, pathway):
     return courses_without_instructor
 
 
-def checkout_pathways(user, pathway_ids):
+def checkout_pathways(user, pathway_ids, voucher_code=None):
     """Dummy-payment checkout for one or more pathways (the bundle counterpart
     of enrollments.services.purchase_courses).
 
@@ -171,18 +190,124 @@ def checkout_pathways(user, pathway_ids):
                 {"pathway_id": pathway_id, "reason": "This pathway is not available for purchase."}
             )
 
-    if pathways:
-        total, discount_percent = compute_bundle_total(pathways)
+    voucher = None
+    upgrade_offer = None
+    discount_percent = Decimal("0")
+    from marketing.retention import (
+        after_pathway_checkout,
+        apply_upgrade_credit,
+        mark_upgrade_redeemed,
+    )
+    from marketing.services import (
+        apply_account_credit,
+        mark_voucher_redeemed,
+        note_paid_conversion,
+        upgrade_credit_for_checkout,
+        voucher_discount_for_checkout,
+    )
 
-    for pathway in pathways:
-        discounted_price = (pathway.base_price * (1 - discount_percent / Decimal("100"))).quantize(
-            Decimal("0.01")
+    def _is_active_purchase(pathway):
+        existing = PathwayEnrollment.objects.filter(user=user, pathway=pathway).first()
+        return (
+            existing is not None
+            and existing.status == PathwayEnrollment.EnrollmentStatus.ACTIVE
+            and existing.source == PathwayEnrollment.AccessSource.PURCHASE
         )
+
+    purchasable = [pathway for pathway in pathways if not _is_active_purchase(pathway)]
+    if purchasable:
+        _, discount_percent = compute_bundle_total(purchasable)
+        voucher = voucher_discount_for_checkout(user, purchasable, voucher_code)
+        if voucher is not None:
+            # The voucher replaces the single-pathway price. Sticker price on
+            # the pathway row itself is unchanged.
+            discount_percent = voucher.discount_percent
+        else:
+            upgrade_offer = upgrade_credit_for_checkout(user, purchasable)
+    elif voucher_code:
+        voucher_discount_for_checkout(user, pathways, voucher_code)
+
+    priced = []
+    for pathway in pathways:
+        if pathway in purchasable:
+            discounted_price = (
+                pathway.base_price * (1 - discount_percent / Decimal("100"))
+            ).quantize(Decimal("0.01"))
+        else:
+            discounted_price = pathway.base_price
+        priced.append((pathway, discounted_price))
+
+    if upgrade_offer is not None and purchasable:
+        adjusted = []
+        for pathway, price in priced:
+            if pathway in purchasable:
+                price, _credit = apply_upgrade_credit(upgrade_offer, price)
+            adjusted.append((pathway, price))
+        priced = adjusted
+
+    if purchasable:
+        payable = sum(
+            (price for pathway, price in priced if pathway in purchasable),
+            Decimal("0.00"),
+        )
+        credit_used = apply_account_credit(user, payable)
+        if credit_used and payable:
+            remaining_due = payable - credit_used
+            scale = remaining_due / payable
+            adjusted = []
+            charged = Decimal("0.00")
+            purchasable_prices = [
+                (pathway, price) for pathway, price in priced if pathway in purchasable
+            ]
+            for index, (pathway, price) in enumerate(priced):
+                if pathway not in purchasable:
+                    adjusted.append((pathway, price))
+                    continue
+                if index == len(priced) - 1 or pathway == purchasable_prices[-1][0]:
+                    new_price = (remaining_due - charged).quantize(Decimal("0.01"))
+                else:
+                    new_price = (price * scale).quantize(Decimal("0.01"))
+                    charged += new_price
+                adjusted.append((pathway, new_price))
+            priced = adjusted
+
+    for pathway, discounted_price in priced:
 
         existing = PathwayEnrollment.objects.filter(user=user, pathway=pathway).first()
         if existing is not None:
-            _enroll_user_in_pathway_courses(user, pathway)
-            already_enrolled_pathways.append({"pathway_id": pathway.id, "pathway_name": pathway.name})
+            already_purchased = (
+                existing.status == PathwayEnrollment.EnrollmentStatus.ACTIVE
+                and existing.source == PathwayEnrollment.AccessSource.PURCHASE
+            )
+            if already_purchased:
+                _enroll_user_in_pathway_courses(user, pathway)
+                already_enrolled_pathways.append(
+                    {"pathway_id": pathway.id, "pathway_name": pathway.name}
+                )
+                continue
+
+            # Membership access is period-bound. Buying the same pathway
+            # outright keeps it after the plan ends, which is what
+            # PathwayEnrollment.source documents.
+            with transaction.atomic():
+                existing.status = PathwayEnrollment.EnrollmentStatus.ACTIVE
+                existing.source = PathwayEnrollment.AccessSource.PURCHASE
+                existing.price_paid = discounted_price
+                existing.save(
+                    update_fields=["status", "source", "price_paid", "updated_at"]
+                )
+                courses_without_instructor = _enroll_user_in_pathway_courses(
+                    user, pathway
+                )
+            enrolled_pathways.append(
+                {
+                    "pathway_id": pathway.id,
+                    "pathway_name": pathway.name,
+                    "pathway_enrollment_id": existing.id,
+                    "price_paid": str(discounted_price),
+                    "courses_without_instructor": courses_without_instructor,
+                }
+            )
             continue
 
         # A custom pathway's price is the sum of its courses, snapshotted when
@@ -227,6 +352,14 @@ def checkout_pathways(user, pathway_ids):
                 "courses_without_instructor": courses_without_instructor,
             }
         )
+
+    if enrolled_pathways:
+        if voucher is not None:
+            mark_voucher_redeemed(voucher)
+        if upgrade_offer is not None:
+            mark_upgrade_redeemed(upgrade_offer)
+        note_paid_conversion(user, "PATHWAY")
+        after_pathway_checkout(user, enrolled_pathways)
 
     return {
         "enrolled_pathways": enrolled_pathways,

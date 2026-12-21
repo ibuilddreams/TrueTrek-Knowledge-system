@@ -2,18 +2,109 @@
 
 import Link from "next/link";
 import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
-import { UNAVAILABLE_LABEL, UNAVAILABLE_NOTE } from "@/data/pricingPlans";
+import { formatCoursePrice } from "@/lib/store";
+import {
+  BILLING_INTERVALS,
+  planPrice,
+  planPriceSuffix,
+} from "@/data/pricingPlans";
+import { useMembershipPurchase } from "@/hooks/useMembershipPurchase";
+import SignInModal from "@/components/features/auth/SignInModal";
+import { ROUTES } from "@/constants/routes";
+import MembershipCheckoutModal from "./MembershipCheckoutModal";
 
-// One plan on the pricing page: the kind of payment it is, what it opens, the
-// headline figure, what it includes and its one action.
-//
-// A plan that is not sellable yet renders its action as a disabled control
-// reading "Coming soon" with the reason under it, rather than a button that
-// would take a payment nothing behind it can honour. That is decided by the
-// plan's own `isAvailable`, so the card never has to know which plans those
-// are.
-export default function PricingPlanCard({ plan, revealDelay = 0 }) {
-  const isLink = plan.isAvailable && plan.href;
+function MembershipPlanAction({ plan, interval }) {
+  const purchase = useMembershipPurchase(plan, interval);
+  const isLink = Boolean(purchase.href);
+
+  return (
+    <>
+      {isLink ? (
+        <Link
+          href={purchase.href}
+          className={`${plan.isFeatured ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full no-underline`}
+        >
+          {purchase.label}
+        </Link>
+      ) : (
+        <button
+          type="button"
+          onClick={purchase.act}
+          disabled={purchase.isDisabled}
+          className={`${plan.isFeatured ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full`}
+        >
+          {purchase.label}
+        </button>
+      )}
+
+      <SignInModal
+        isOpen={purchase.isSignInOpen}
+        onClose={purchase.closeSignIn}
+        onSignedIn={purchase.closeSignIn}
+        nextPath={ROUTES.PRICING}
+        context={{
+          eyebrow: "Sign in to subscribe",
+          title: plan.name,
+        }}
+      />
+
+      <MembershipCheckoutModal
+        isOpen={purchase.isCheckoutOpen}
+        plan={plan}
+        interval={interval}
+        price={purchase.price}
+        isSubmitting={purchase.isSubmitting}
+        onClose={purchase.closeCheckout}
+        onConfirm={purchase.confirmCheckout}
+      />
+
+      {purchase.canPause && (
+        <button
+          type="button"
+          onClick={purchase.pause}
+          disabled={purchase.isPausing}
+          className="text-center text-cn-xs font-semibold text-cn-muted underline-offset-2 hover:text-cn-ink hover:underline disabled:opacity-60"
+        >
+          {purchase.isPausing ? "Pausing…" : "Pause membership"}
+        </button>
+      )}
+      {purchase.canResume && (
+        <button
+          type="button"
+          onClick={purchase.resume}
+          disabled={purchase.isResuming}
+          className="text-center text-cn-xs font-semibold text-cn-muted underline-offset-2 hover:text-cn-ink hover:underline disabled:opacity-60"
+        >
+          {purchase.isResuming ? "Resuming…" : "Resume membership"}
+        </button>
+      )}
+      {purchase.canCancel && (
+        <button
+          type="button"
+          onClick={purchase.cancel}
+          disabled={purchase.isCancelling}
+          className="text-center text-cn-xs font-semibold text-cn-muted underline-offset-2 hover:text-cn-ink hover:underline disabled:opacity-60"
+        >
+          {purchase.isCancelling ? "Cancelling…" : "Cancel membership"}
+        </button>
+      )}
+      {purchase.membership?.is_current && purchase.membership?.plan === "ALL_ACCESS" && (
+        <p className="text-center text-cn-xs text-cn-muted">
+          You can switch to Personal instead of leaving.
+        </p>
+      )}
+    </>
+  );
+}
+
+export default function PricingPlanCard({
+  plan,
+  interval = BILLING_INTERVALS.MONTHLY,
+  revealDelay = 0,
+}) {
+  const isMembership = Boolean(plan.plan);
+  const membershipPrice = isMembership ? planPrice(plan, interval) : null;
+  const isLink = plan.isAvailable && plan.href && !isMembership;
 
   return (
     <article
@@ -46,14 +137,22 @@ export default function PricingPlanCard({ plan, revealDelay = 0 }) {
       <div>
         <p className="flex flex-wrap items-baseline gap-2">
           <span className="text-cn-3xl font-extrabold tracking-[-0.03em] text-cn-ink tabular-nums">
-            {plan.price}
+            {isMembership ? formatCoursePrice(membershipPrice) : plan.price}
           </span>
           <span className="text-cn-sm font-medium text-cn-muted">
-            {plan.priceSuffix}
+            {isMembership ? planPriceSuffix(interval) : plan.priceSuffix}
           </span>
         </p>
-        {plan.priceNote && (
-          <p className="mt-1 text-cn-sm text-cn-muted">{plan.priceNote}</p>
+        {isMembership ? (
+          <p className="mt-1 text-cn-sm text-cn-muted">
+            {interval === BILLING_INTERVALS.YEARLY
+              ? "Two months free compared with paying monthly"
+              : `Or ${formatCoursePrice(plan.yearlyPrice)} a year`}
+          </p>
+        ) : (
+          plan.priceNote && (
+            <p className="mt-1 text-cn-sm text-cn-muted">{plan.priceNote}</p>
+          )
         )}
       </div>
 
@@ -69,37 +168,17 @@ export default function PricingPlanCard({ plan, revealDelay = 0 }) {
         ))}
       </ul>
 
-      {/* `mt-auto` holds every card's action on one line however long the
-          list above it runs. */}
       <div className="mt-auto grid gap-2 pt-2">
-        {isLink ? (
+        {isMembership ? (
+          <MembershipPlanAction plan={plan} interval={interval} />
+        ) : isLink ? (
           <Link
             href={plan.href}
             className={`${plan.isFeatured ? CN_BTN_PRIMARY : CN_BTN_SECONDARY} w-full no-underline`}
           >
             {plan.actionLabel}
           </Link>
-        ) : (
-          <>
-            {/* Neutral rather than a faded copy of the live action: a greyed
-                primary still reads as a button somebody should press, and the
-                point of this state is that there is nothing to press yet. */}
-            <button
-              type="button"
-              disabled
-              aria-describedby={`pricing-plan-${plan.id}-note`}
-              className="inline-flex h-[50px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-cn-sm border border-cn-rule bg-cn-paper-2 px-6 text-sm font-semibold text-cn-muted"
-            >
-              {UNAVAILABLE_LABEL}
-            </button>
-            <p
-              id={`pricing-plan-${plan.id}-note`}
-              className="m-0 text-center text-cn-xs text-cn-muted"
-            >
-              {UNAVAILABLE_NOTE}
-            </p>
-          </>
-        )}
+        ) : null}
       </div>
     </article>
   );

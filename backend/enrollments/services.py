@@ -562,7 +562,7 @@ def _certificate_instructor_names(student, course_ids):
     return names
 
 
-def purchase_courses(student, course_ids):
+def purchase_courses(student, course_ids, referral_code=None):
     """Buys one or more courses outright and enrolls the student in each.
 
     This is the whole purchase path. It replaces the cart's checkout, which
@@ -581,6 +581,23 @@ def purchase_courses(student, course_ids):
     """
     courses = list(Course.objects.filter(id__in=course_ids))
     found_ids = {course.id for course in courses}
+
+    from marketing.services import MarketingError, redeem_referral_pass, referral_pass_for_purchase
+
+    try:
+        referral_pass = referral_pass_for_purchase(student, courses, referral_code)
+    except MarketingError as exc:
+        return {
+            "enrolled": [],
+            "already_enrolled": [],
+            "failed": [
+                {
+                    "course_id": courses[0].id if courses else None,
+                    "course_title": courses[0].title if courses else "",
+                    "reason": str(exc),
+                }
+            ],
+        }
 
     enrolled = []
     already_enrolled = []
@@ -605,7 +622,20 @@ def purchase_courses(student, course_ids):
             )
             continue
 
-        if Enrollment.objects.filter(student=student, course=course).exists():
+        existing = Enrollment.objects.filter(student=student, course=course).first()
+        if existing is not None:
+            # Membership may already have opened this course. Buying it keeps
+            # the enrollment and clears the membership flag so expiry cannot
+            # revoke a course the student paid for.
+            updates = []
+            if existing.status != Enrollment.EnrollmentStatus.ACTIVE:
+                existing.status = Enrollment.EnrollmentStatus.ACTIVE
+                updates.append("status")
+            if existing.granted_by_membership:
+                existing.granted_by_membership = False
+                updates.append("granted_by_membership")
+            if updates:
+                existing.save(update_fields=updates + ["updated_at"])
             already_enrolled.append(
                 {"course_id": course.id, "course_title": course.title}
             )
@@ -643,9 +673,23 @@ def purchase_courses(student, course_ids):
                 "teacher": {"id": teacher.id, "name": teacher.name},
             }
         )
+        if referral_pass is not None and course.amount <= referral_pass_amount():
+            redeem_referral_pass(referral_pass, course)
+            referral_pass = None
+
+    if enrolled:
+        from marketing.retention import after_course_checkout
+
+        after_course_checkout(student, enrolled)
 
     return {
         "enrolled": enrolled,
         "already_enrolled": already_enrolled,
         "failed": failed,
     }
+
+
+def referral_pass_amount():
+    from marketing.services import settings_row
+
+    return settings_row().referral_course_pass_amount

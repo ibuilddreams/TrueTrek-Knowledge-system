@@ -21,11 +21,17 @@ export default function BuyCourseModal({
   isSubmitting = false,
   onClose,
   onConfirm,
+  referralPassAvailable = false,
+  referralPassAmount = "20",
 }) {
   const [method, setMethod] = useState(PAYMENT_METHODS[0]);
+  const [referralCode, setReferralCode] = useState("");
 
   useEffect(() => {
-    if (isOpen) setMethod(PAYMENT_METHODS[0]);
+    if (isOpen) {
+      setMethod(PAYMENT_METHODS[0]);
+      setReferralCode("");
+    }
   }, [isOpen]);
 
   // Escape closes it, unless a purchase is already in flight — cancelling
@@ -39,7 +45,10 @@ export default function BuyCourseModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, isSubmitting, onClose]);
 
-  const price = formatCoursePrice(course?.amount);
+  const passCoversCourse =
+    Number(course?.amount) <= Number(referralPassAmount) &&
+    (referralPassAvailable || Boolean(referralCode.trim()));
+  const price = formatCoursePrice(passCoversCourse ? 0 : course?.amount);
 
   return (
     <AnimatePresence>
@@ -100,6 +109,23 @@ export default function BuyCourseModal({
 
               <div className="grid gap-1">
                 <label
+                  htmlFor="buy-course-referral"
+                  className="text-cn-sm font-semibold text-cn-ink"
+                >
+                  Referral code
+                </label>
+                <input
+                  id="buy-course-referral"
+                  value={referralCode}
+                  onChange={(event) => setReferralCode(event.target.value)}
+                  placeholder={`Optional — $${Number(referralPassAmount).toFixed(0)} course pass`}
+                  disabled={isSubmitting}
+                  className="h-[50px] w-full rounded-cn-sm border border-cn-muted bg-white px-4 text-cn-ink"
+                />
+              </div>
+
+              <div className="grid gap-1">
+                <label
                   htmlFor="buy-course-method"
                   className="text-cn-sm font-semibold text-cn-ink"
                 >
@@ -142,7 +168,7 @@ export default function BuyCourseModal({
               </button>
               <button
                 type="button"
-                onClick={() => onConfirm(course)}
+                onClick={() => onConfirm(course, referralCode.trim())}
                 disabled={isSubmitting}
                 className="inline-flex h-11 items-center justify-center rounded-cn-sm bg-cn-accent px-5 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out enabled:hover:-translate-y-px enabled:hover:bg-cn-accent-2 disabled:opacity-70"
               >

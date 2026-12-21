@@ -42,6 +42,7 @@ from .providers.base import (
     ProviderQuotaError,
     ProviderTransportError,
 )
+from .providers.nvidia import plan_has_modules
 from .validators import PlanValidationError, validate_and_repair
 from .writer import write_course_tree
 
@@ -590,6 +591,21 @@ def _gemini_failure_message(exc, models_tried):
             f"works. ({exc})"
         )
 
+    detail = str(exc)
+    if any(
+        marker in detail
+        for marker in (
+            "non-JSON",
+            "no modules",
+            "empty message",
+            "could not be used",
+        )
+    ):
+        return (
+            f"The AI provider answered for {models}, but the course plan was incomplete "
+            f"or unreadable. Try generating the course again. ({exc})"
+        )
+
     return (
         f"The AI provider rejected the request to {models}. This usually means the "
         f"server's API credentials or model name need attention rather than anything "
@@ -868,6 +884,23 @@ def _model_from_job(job_body):
     return ""
 
 
+def _heartbeat_during_provider_call(job_id, stop_event):
+    """Refresh heartbeat_at while a prompt-API call is blocked on the network."""
+    while not stop_event.wait(30):
+        try:
+            AICourseGeneration.objects.filter(
+                pk=job_id, status=GenerationStatus.RUNNING
+            ).update(heartbeat_at=timezone.now())
+        except Exception:  # noqa: BLE001
+            logger.exception("Heartbeat failed for AI generation job %s", job_id)
+        finally:
+            connection.close()
+
+
+def _nvidia_plan_has_modules(raw_text):
+    return plan_has_modules(raw_text)
+
+
 def _call_prompt_model(job, model, prompt, step_label):
     """Runs one prompt-API model through the transport-retry budget.
 
@@ -881,19 +914,55 @@ def _call_prompt_model(job, model, prompt, step_label):
     # Nemotron full-course JSON often needs longer than chat-sized AI_REQUEST_TIMEOUT.
     if _course_prompt_provider_name() == "nvidia":
         call_timeout = int(getattr(settings, "AI_COURSE_NVIDIA_TIMEOUT", 240) or 240)
+        responds = getattr(provider, "model_responds", None)
+        if callable(responds) and not responds(timeout=20):
+            logger.warning("Job %s: %s did not answer a health check.", job.id, model)
+            return None, ProviderTransportError(
+                f"{model} did not answer a health check."
+            )
     else:
         call_timeout = settings.AI_REQUEST_TIMEOUT
 
     for attempt in range(1, MAX_TRANSPORT_ATTEMPTS + 1):
         try:
             # Heartbeat before each blocking call so a long Nemotron wait is not
-            # mistaken for a dead worker by reap_stale_jobs.
+            # mistaken for a dead worker by reap_stale_jobs. The call itself can
+            # outlast the stale threshold, so keep the heartbeat moving until it returns.
             _touch(job, step=step_label if attempt == 1 else f"{step_label} (retry {attempt - 1})")
-            return provider.generate_course(
-                prompt, RESPONSE_SCHEMA, call_timeout
-            ), None
+            stop_heartbeat = threading.Event()
+            heartbeat = threading.Thread(
+                target=_heartbeat_during_provider_call,
+                args=(job.id, stop_heartbeat),
+                daemon=True,
+            )
+            heartbeat.start()
+            try:
+                result = provider.generate_course(
+                    prompt, RESPONSE_SCHEMA, call_timeout
+                )
+            finally:
+                stop_heartbeat.set()
+                heartbeat.join(timeout=2)
+            if _course_prompt_provider_name() == "nvidia" and not _nvidia_plan_has_modules(
+                result.text
+            ):
+                logger.warning(
+                    "Job %s: %s returned JSON with no modules.", job.id, model
+                )
+                return None, ProviderError(
+                    f"{model} returned a course plan with no modules."
+                )
+            return result, None
         except ProviderQuotaError as exc:
             logger.warning("Job %s: %s is out of quota (%s).", job.id, model, exc)
+            return None, exc
+        except ProviderError as exc:
+            # A malformed or incomplete reply from one Nemotron model is worth
+            # handing to the backup. Auth/config failures still surface if the
+            # backup fails the same way. Gemini keeps the previous fail-fast path.
+            if _course_prompt_provider_name() != "nvidia":
+                raise
+            logger.warning("Job %s: %s returned an unusable reply (%s).", job.id, model, exc)
             return None, exc
         except ProviderTransportError as exc:
             last_transport_error = exc

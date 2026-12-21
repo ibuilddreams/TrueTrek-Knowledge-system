@@ -22,11 +22,15 @@ class IsEnrolledStudentOrAdmin(BasePermission):
         if user.is_teacher:
             return is_course_instructor(user, obj.module.course)
 
-        return Enrollment.objects.filter(
+        if Enrollment.objects.filter(
             student=user,
             course=obj.module.course,
             status=Enrollment.EnrollmentStatus.ACTIVE,
-        ).exists()
+        ).exists():
+            return True
+        from marketing.models import TrialLessonAccess
+
+        return TrialLessonAccess.objects.filter(user=user, lesson_id=obj.id).exists()
 
 
 class IsCourseInstructorOrAdmin(BasePermission):

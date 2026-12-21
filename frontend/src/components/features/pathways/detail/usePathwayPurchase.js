@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { getPortalRouteForRole, ROUTES } from "@/constants/routes";
 import { checkoutPathways, getMyPathways } from "@/services/pathwaysService";
+import { getMyMarketing } from "@/services/marketingService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
 
@@ -33,9 +34,17 @@ export function usePathwayPurchase(pathway) {
   const isOwned = (myPathwaysQuery.data || []).some(
     (enrollment) => enrollment.pathway?.id === pathway.id,
   );
+  const marketingQuery = useQuery({
+    queryKey: ["my-marketing"],
+    queryFn: async () => (await getMyMarketing())?.data || null,
+    enabled: isAuthenticated && isStudent && Boolean(pathway?.id),
+  });
+  const matchingVoucher = (marketingQuery.data?.vouchers || []).find(
+    (voucher) => voucher.target_pathway_id === pathway?.id,
+  );
 
   const checkoutMutation = useMutation({
-    mutationFn: () => checkoutPathways([pathway.id]),
+    mutationFn: () => checkoutPathways([pathway.id], matchingVoucher?.code),
     onSuccess: (response) => {
       const result = response?.data || {};
       if ((result.enrolled_pathways || []).length > 0) {
@@ -51,6 +60,7 @@ export function usePathwayPurchase(pathway) {
       queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
       queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
       queryClient.invalidateQueries({ queryKey: ["studentDashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["my-marketing"] });
     },
     onError: (error) =>
       toastError(getApiErrorMessage(error, "Checkout failed. Please try again.")),

@@ -1087,7 +1087,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 role="tablist"
                 aria-label="Pathways"
                 aria-orientation="vertical"
-                className="grid h-full auto-rows-fr gap-1"
+                className="grid h-full min-w-0 auto-rows-fr gap-1"
               >
                 {topPathways.map((pathway) => {
                   const isActive = selectedPathwayId === pathway.id;
@@ -1100,7 +1100,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       aria-selected={isActive}
                       tabIndex={isActive ? 0 : -1}
                       onClick={() => setSelectedPathwayId(pathway.id)}
-                      className={`flex h-full min-h-[52px] items-center justify-between gap-4 rounded-cn-sm border px-4 py-3 text-left transition-[background-color,color] duration-150 ease-cn-out ${
+                      className={`flex h-full min-h-[52px] w-full min-w-0 items-center justify-between gap-4 rounded-cn-sm border px-4 py-3 text-left transition-[background-color,color] duration-150 ease-cn-out ${
                         isActive
                           ? "border-cn-rule bg-white font-semibold text-cn-ink shadow-cn-1"
                           : "border-transparent bg-transparent font-medium text-cn-ink-2 hover:bg-white hover:text-cn-ink"
@@ -1135,7 +1135,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                 // Fixed height on md+ so switching pathways does not resize the
                 // photo column — `object-cover` re-cropping on a changing box
                 // reads as a zoom in/out. Body scrolls if the copy is longer.
-                className="grid h-full grid-cols-1 overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-2 md:h-[520px] md:grid-cols-2"
+                className="grid h-full min-w-0 grid-cols-1 overflow-hidden rounded-cn-lg border border-cn-rule bg-white shadow-cn-2 md:h-[520px] md:grid-cols-2"
               >
                 {/* Fills the left column edge-to-edge. Height is locked with the
                     panel above so the crop stays still when the tab changes. */}

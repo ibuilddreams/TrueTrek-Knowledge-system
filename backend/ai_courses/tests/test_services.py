@@ -965,3 +965,151 @@ class GeminiFallbackTests(TestCase):
         self.assertTrue(
             any("Cool Nerdz AI course service was unavailable" in w for w in (job.warnings or []))
         )
+
+
+@override_settings(
+    AI_COURSE_GEMINI_FALLBACK=True,
+    AI_COURSE_PREFER_GEMINI=True,
+    AI_COURSE_PROMPT_PROVIDER="nvidia",
+    NVIDIA_API_KEY="test-nvidia-key",
+    AI_COURSE_NVIDIA_MODEL="nvidia/primary-model",
+    AI_COURSE_NVIDIA_FALLBACK_MODEL="nvidia/backup-model",
+)
+class NvidiaPromptFallbackTests(TestCase):
+    """Create-with-AI on Nemotron: a dead or incomplete primary still writes a course."""
+
+    def setUp(self):
+        self.admin = _admin("nvidia-admin@example.com")
+        self.category = Category.objects.create(name="Nvidia Cat")
+        self.teacher = _teacher("nvidia-teacher@example.com")
+
+    def _create_job(self):
+        validated_data = {
+            "title": "Nvidia Fallback Course",
+            "description": "",
+            "category": self.category,
+            "difficulty": Course.Difficulty.BEGINNER,
+            "instructors": [self.teacher],
+            "amount": Decimal("0"),
+            "target_audience": "",
+            "objectives": [],
+            "tier": None,
+            "modules_count": 1,
+            "lessons_per_module": 1,
+            "include_quizzes": False,
+            "questions_per_quiz": 3,
+            "include_assignments": False,
+            "weeks_between_modules": 2,
+            "additional_instructions": "",
+        }
+        return AICourseGeneration.objects.create(
+            requested_by=self.admin,
+            status=GenerationStatus.PENDING,
+            input_payload=services._serialize_input(validated_data),
+        )
+
+    def _plan_result(self):
+        plan = {
+            "summary": "s",
+            "objectives": ["Learn the topic"],
+            "learning_outcomes": ["Use the topic in practice"],
+            "modules": [
+                {
+                    "title": "M1",
+                    "description": "",
+                    "items": [
+                        {
+                            "kind": "lesson",
+                            "title": "L1",
+                            "body": "lesson body",
+                            "estimated_minutes": 10,
+                        }
+                    ],
+                }
+            ],
+        }
+
+        class Result:
+            text = json.dumps(plan)
+            input_tokens = 10
+            output_tokens = 20
+
+        return Result()
+
+    def test_summary_only_primary_falls_back_and_writes_a_course(self):
+        job = self._create_job()
+        backup = self._plan_result()
+
+        class Primary:
+            def model_responds(self, timeout=20):
+                return True
+
+            def generate_course(self, prompt, response_schema, timeout, files=None):
+                class Result:
+                    text = '{"summary": "only a summary"}'
+                    input_tokens = 4
+                    output_tokens = 8
+
+                return Result()
+
+        class Backup:
+            def model_responds(self, timeout=20):
+                return True
+
+            def generate_course(self, prompt, response_schema, timeout, files=None):
+                return backup
+
+        def fake_provider(model=None):
+            if model == "nvidia/backup-model":
+                return Backup()
+            return Primary()
+
+        with patch("ai_courses.services.get_course_prompt_provider", side_effect=fake_provider):
+            services._run_generation(job.id)
+
+        job.refresh_from_db()
+        self.assertIn(job.status, (GenerationStatus.SUCCEEDED, GenerationStatus.PARTIAL))
+        self.assertEqual(job.model_name, "nvidia/backup-model")
+        self.assertIsNotNone(job.course)
+        self.assertTrue(
+            any("backup model nvidia/backup-model" in w for w in (job.warnings or []))
+        )
+
+    def test_unresponsive_primary_is_skipped_for_the_backup(self):
+        job = self._create_job()
+        backup = self._plan_result()
+
+        class Primary:
+            def model_responds(self, timeout=20):
+                return False
+
+            def generate_course(self, prompt, response_schema, timeout, files=None):
+                raise AssertionError("dead primary should not receive the course prompt")
+
+        class Backup:
+            def model_responds(self, timeout=20):
+                return True
+
+            def generate_course(self, prompt, response_schema, timeout, files=None):
+                return backup
+
+        def fake_provider(model=None):
+            if model == "nvidia/backup-model":
+                return Backup()
+            return Primary()
+
+        with patch("ai_courses.services.get_course_prompt_provider", side_effect=fake_provider):
+            services._run_generation(job.id)
+
+        job.refresh_from_db()
+        self.assertIn(job.status, (GenerationStatus.SUCCEEDED, GenerationStatus.PARTIAL))
+        self.assertEqual(job.model_name, "nvidia/backup-model")
+        self.assertIsNotNone(job.course)
+
+    def test_incomplete_plan_message_does_not_blame_credentials(self):
+        message = services._gemini_failure_message(
+            ProviderError("nvidia/backup-model returned a course plan with no modules."),
+            ["nvidia/primary-model", "nvidia/backup-model"],
+        )
+        self.assertIn("incomplete or unreadable", message)
+        self.assertNotIn("credentials", message)

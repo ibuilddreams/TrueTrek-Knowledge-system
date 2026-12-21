@@ -590,6 +590,7 @@ class PathwayCheckoutRequestSerializer(serializers.Serializer):
     pathway_ids = serializers.ListField(
         child=serializers.IntegerField(), allow_empty=False, min_length=1
     )
+    voucher_code = serializers.CharField(required=False, allow_blank=True)
 
     def validate_pathway_ids(self, value):
         if len(value) != len(set(value)):

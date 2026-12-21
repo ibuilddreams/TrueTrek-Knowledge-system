@@ -1,0 +1,418 @@
+"""The College Preparatory Pathway.
+
+The client's "Cool nerdz 50-Course College Preparatory Pathway Curriculum" master sheet, transcribed
+verbatim: five Tiers with their Focus Area column, and fifty courses with
+their Course Code, Course Title, Target Audience and Core Competencies
+columns.
+
+See `__init__.py` for what every key means and what the validator enforces.
+"""
+
+SEED = {
+    "key": 'college_prep',
+    "name": 'The College Preparatory Pathway',
+    "slug": 'the-college-preparatory-pathway',
+    "summary": 'Comprehensive 5-Tier Roadmap for Academic Rigor, Financial Aid, Campus Independence, Athletics/NIL & Career Launch',
+    "description": (
+        'Tier 1: Academic Transition & College Rigor: Syllabi, Credit Systems, Research & Self-Advocacy. Tier 2: Financial Aid, Tuition & Campus Money: FAFSA, Cost of Attendance, Budgeting & Aid Compliance. Tier 3: Dorm Life, Independence & Campus Safety: Roommates, Daily Systems, Health & Personal Security. Tier 4: Athletics, NIL & Campus Involvement: Eligibility, Time Balance, Clubs & Brand Guardrails. Tier 5: Parent-Graduate Boundaries & Career Launch: Communication Cadence, Major Selection & Post-Grad ROI.'
+    ),
+    # In line with the catalog's other fifty-course bundles.
+    "base_price": 499,
+    # Lead first, from the client's pathway list: Students, then Athletes. Students map to the Cool Nerdz card.
+    "audience_slugs": [
+        'cool-nerds',
+        'student-athletes',
+    ],
+    # The Scholar's Foundation names academic excellence; The Career Launchpad names college admissions and early career placement.
+    "ladder_tier_names": ["The Scholar's Foundation", 'The Career Launchpad'],
+    # The catalog already has an Academic category, shared with the High School preparatory pathway. Two pathways in one category share a photograph pool, which is the rule CREDITS.md already states.
+    "category": 'Academic',
+    # The catalog's own segment, as every other pathway seed carries.
+    "grade_segment": 'Grades 9–12',
+    "price_seed": 51056,
+    "card_image": 'path-college-prep.webp',
+    "tiers": [
+        {
+            "name": 'Tier 1: Academic Transition & College Rigor',
+            "focus_area": 'Syllabi, Credit Systems, Research & Self-Advocacy',
+            "difficulty": 'BEGINNER',
+        },
+        {
+            "name": 'Tier 2: Financial Aid, Tuition & Campus Money',
+            "focus_area": 'FAFSA, Cost of Attendance, Budgeting & Aid Compliance',
+            "difficulty": 'INTERMEDIATE',
+        },
+        {
+            "name": 'Tier 3: Dorm Life, Independence & Campus Safety',
+            "focus_area": 'Roommates, Daily Systems, Health & Personal Security',
+            "difficulty": 'INTERMEDIATE',
+        },
+        {
+            "name": 'Tier 4: Athletics, NIL & Campus Involvement',
+            "focus_area": 'Eligibility, Time Balance, Clubs & Brand Guardrails',
+            "difficulty": 'ADVANCED',
+        },
+        {
+            "name": 'Tier 5: Parent-Graduate Boundaries & Career Launch',
+            "focus_area": 'Communication Cadence, Major Selection & Post-Grad ROI',
+            "difficulty": 'ADVANCED',
+        },
+    ],
+    "courses": [
+        # Tier 1: Academic Transition & College Rigor
+        {
+            "code": 'COL-101',
+            "name": 'College 101: Credits, Semesters, GPA & Academic Standing',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Credit hour math, GPA calculation, academic standing thresholds',
+        },
+        {
+            "code": 'COL-102',
+            "name": 'Decoding Syllabi: Grading Weights, Deadlines & Policies',
+            "tier": 1,
+            "audience": 'Students',
+            "core": 'Weighted grading analysis, calendar mapping, attendance policies',
+        },
+        {
+            "code": 'COL-103',
+            "name": 'College Note-Taking, Lecture Capture & Synthesis',
+            "tier": 1,
+            "audience": 'Students',
+            "core": 'Active listening, Cornell/outline synthesis, spaced-repetition review',
+        },
+        {
+            "code": 'COL-104',
+            "name": 'Academic Writing, Citations & Research Databases',
+            "tier": 1,
+            "audience": 'Students',
+            "core": 'Peer-reviewed sourcing, APA/MLA citations, thesis structuring',
+        },
+        {
+            "code": 'COL-105',
+            "name": 'STEM, Labs & Quantitative Problem-Solving Habits',
+            "tier": 1,
+            "audience": 'Students',
+            "core": 'Lab prep protocols, error analysis, daily quantitative drills',
+        },
+        {
+            "code": 'COL-106',
+            "name": 'Faculty Office Hours, Advising & Mentorship Outreach',
+            "tier": 1,
+            "audience": 'Students',
+            "core": 'Professional email etiquette, advising prep, faculty rapport',
+        },
+        {
+            "code": 'COL-107',
+            "name": 'Group Projects, Peer Accountability & Academic Integrity',
+            "tier": 1,
+            "audience": 'Students',
+            "core": 'Role delegation, milestone tracking, plagiarism prevention',
+        },
+        {
+            "code": 'COL-108',
+            "name": 'Ethical AI Study Workflows (Without Violating Honor Codes)',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Honor code compliance, AI tutoring prompts, source verification',
+        },
+        {
+            "code": 'COL-109',
+            "name": 'Recovering from First-Midterm Slumps & Academic Probation',
+            "tier": 1,
+            "audience": 'All',
+            "core": 'Grade recovery math, tutoring utilization, probation appeals',
+        },
+        {
+            "code": 'COL-110',
+            "name": 'Parent Guide: Supporting Academics Without Hovering',
+            "tier": 1,
+            "audience": 'Parents',
+            "core": 'Autonomy coaching, constructive check-ins, resource signposting',
+        },
+        # Tier 2: Financial Aid, Tuition & Campus Money
+        {
+            "code": 'COL-201',
+            "name": 'Cost of Attendance 101: Tuition, Fees, Room & Board',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Direct vs. indirect costs, net price calculation, fee auditing',
+        },
+        {
+            "code": 'COL-202',
+            "name": 'FAFSA, CSS Profile, Verification & Award Letters',
+            "tier": 2,
+            "audience": 'Parents / All',
+            "core": 'Aid filing timelines, verification docs, offer letter comparison',
+        },
+        {
+            "code": 'COL-203',
+            "name": 'Subsidized vs. Unsubsidized Loans, Interest & Repayment',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Interest accrual math, grace periods, repayment plan literacy',
+        },
+        {
+            "code": 'COL-204',
+            "name": 'Protecting Merit Aid, Grants & Satisfactory Academic Progress',
+            "tier": 2,
+            "audience": 'Students',
+            "core": 'SAP GPA/completion rules, renewal criteria, appeal petitions',
+        },
+        {
+            "code": 'COL-205',
+            "name": 'Campus Banking, Student Cards & Avoiding Fee Traps',
+            "tier": 2,
+            "audience": 'Students',
+            "core": 'Overdraft avoidance, campus ID linking, fee-free checking',
+        },
+        {
+            "code": 'COL-206',
+            "name": 'Semester Budgeting: Meal Plans, Books & Discretionary Cash',
+            "tier": 2,
+            "audience": 'Students',
+            "core": 'Zero-based semester budget, textbook rentals, meal swipe pacing',
+        },
+        {
+            "code": 'COL-207',
+            "name": 'Work-Study, Campus Jobs & Paid Internships Balance',
+            "tier": 2,
+            "audience": 'Students',
+            "core": 'FWS award limits, 10-15 hr/wk caps, payroll tax basics',
+        },
+        {
+            "code": 'COL-208',
+            "name": 'Taxes, 1098-T Forms & Dependency Rules for Families',
+            "tier": 2,
+            "audience": 'Parents',
+            "core": '1098-T reconciliation, AOTC eligibility, dependency status',
+        },
+        {
+            "code": 'COL-209',
+            "name": 'Family Financial Agreements: Who Pays for What?',
+            "tier": 2,
+            "audience": 'All',
+            "core": 'Expense split charters, GPA/budget expectations, emergency rules',
+        },
+        {
+            "code": 'COL-210',
+            "name": 'Avoiding Credit Card Traps & Building Starter Credit',
+            "tier": 2,
+            "audience": 'Students',
+            "core": 'Credit utilization <10%, autopay setup, predatory offer defense',
+        },
+        # Tier 3: Dorm Life, Independence & Campus Safety
+        {
+            "code": 'COL-301',
+            "name": 'Dorm Life 101: Packing Smart & Shared-Space Etiquette',
+            "tier": 3,
+            "audience": 'Students',
+            "core": 'Essential packing lists, shared storage systems, hall courtesy',
+        },
+        {
+            "code": 'COL-302',
+            "name": 'Roommate Agreements: Noise, Guests, Cleaning & Conflict',
+            "tier": 3,
+            "audience": 'Students',
+            "core": 'Written roommate charters, boundary negotiation, RA mediation',
+        },
+        {
+            "code": 'COL-303',
+            "name": 'Dining Hall Nutrition, Late-Night Eating & Budget Snacks',
+            "tier": 3,
+            "audience": 'Students',
+            "core": 'Balanced plate building, dorm-friendly staples, hydration habits',
+        },
+        {
+            "code": 'COL-304',
+            "name": 'Laundry, Hygiene, Illness & Reset Routines',
+            "tier": 3,
+            "audience": 'Students',
+            "core": 'Weekly laundry cadence, sick-day protocols, Sunday room resets',
+        },
+        {
+            "code": 'COL-305',
+            "name": 'Campus Health Centers, Counseling, Title IX & Accommodations',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Clinic triage, mental health intake, ADA/Title IX reporting',
+        },
+        {
+            "code": 'COL-306',
+            "name": 'FERPA, Medical Releases & Emergency Contacts Explained',
+            "tier": 3,
+            "audience": 'Parents / All',
+            "core": 'FERPA waivers, HIPAA/POA forms, campus alert enrollment',
+        },
+        {
+            "code": 'COL-307',
+            "name": 'Campus Safety, Night Walks, Rideshares & Party Smarts',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'Blue-light escorts, buddy systems, rideshare verification',
+        },
+        {
+            "code": 'COL-308',
+            "name": 'Homesickness, Imposter Syndrome & Building Community',
+            "tier": 3,
+            "audience": 'Students',
+            "core": 'Belonging strategies, cognitive reframing, peer group joining',
+        },
+        {
+            "code": 'COL-309',
+            "name": 'Off-Campus Housing: Leases, Guarantors & Utilities',
+            "tier": 3,
+            "audience": 'Students / Parents',
+            "core": "Lease clause review, sublet rules, utility/renter's insurance",
+        },
+        {
+            "code": 'COL-310',
+            "name": 'Building Your Personal Campus Emergency & Wellness Kit',
+            "tier": 3,
+            "audience": 'All',
+            "core": 'First-aid essentials, OTC meds, backup power & doc copies',
+        },
+        # Tier 4: Athletics, NIL & Campus Involvement
+        {
+            "code": 'COL-401',
+            "name": 'NCAA/NAIA Eligibility, Compliance & Transfer Rules Basics',
+            "tier": 4,
+            "audience": 'Student-Athletes',
+            "core": 'Progress-toward-degree rules, amateurism, transfer portal windows',
+        },
+        {
+            "code": 'COL-402',
+            "name": 'Training, Travel, Class & Recovery Time-Blocking',
+            "tier": 4,
+            "audience": 'Student-Athletes',
+            "core": 'Road-trip study blocks, sleep hygiene, missed-class notices',
+        },
+        {
+            "code": 'COL-403',
+            "name": 'Communicating with Coaches, Trainers & Academic Advisors',
+            "tier": 4,
+            "audience": 'Student-Athletes',
+            "core": 'Proactive injury updates, academic check-ins, conflict resolution',
+        },
+        {
+            "code": 'COL-404',
+            "name": 'Campus NIL 101: School Policies, Disclosures & Taxes',
+            "tier": 4,
+            "audience": 'Student-Athletes',
+            "core": 'NIL disclosure portals, 1099 tax reserves, contract red flags',
+        },
+        {
+            "code": 'COL-405',
+            "name": 'Clubs, Greek Life, Student Gov & Service Leadership',
+            "tier": 4,
+            "audience": 'Students',
+            "core": 'Selective commitment, leadership roles, hazing prevention',
+        },
+        {
+            "code": 'COL-406',
+            "name": 'Handling Bench Time, Injury Rehab & Identity Shifts',
+            "tier": 4,
+            "audience": 'Student-Athletes',
+            "core": 'Mental resilience, rehab discipline, multi-dimensional identity',
+        },
+        {
+            "code": 'COL-407',
+            "name": 'Networking with Alumni, Faculty & Career Centers Early',
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Warm alumni outreach, career center prep, mentor cultivation',
+        },
+        {
+            "code": 'COL-408',
+            "name": 'Summer Research, Fellowships & Sports Internships',
+            "tier": 4,
+            "audience": 'Students',
+            "core": 'REU/fellowship applications, sports ops roles, faculty pitches',
+        },
+        {
+            "code": 'COL-409',
+            "name": 'Parent Guide: Boundaries with Coaches & Programs',
+            "tier": 4,
+            "audience": 'Parents',
+            "core": 'Sideline etiquette, athlete-led advocacy, compliance respect',
+        },
+        {
+            "code": 'COL-410',
+            "name": 'Protecting Your Reputation in Campus Social Media',
+            "tier": 4,
+            "audience": 'All',
+            "core": 'Digital footprint audits, privacy settings, brand-safe posting',
+        },
+        # Tier 5: Parent-Graduate Boundaries & Career Launch
+        {
+            "code": 'COL-501',
+            "name": 'Redefining the Parent-Graduate Relationship',
+            "tier": 5,
+            "audience": 'All',
+            "core": 'Adult-to-adult communication, mutual respect, shared expectations',
+        },
+        {
+            "code": 'COL-502',
+            "name": 'Parent Guide: Letting Go, Grief & New Check-In Rhythms',
+            "tier": 5,
+            "audience": 'Parents',
+            "core": 'Empty-nest transition, scheduled check-ins, emotional regulation',
+        },
+        {
+            "code": 'COL-503',
+            "name": 'Choosing & Pivoting Majors Without Wasting Credits',
+            "tier": 5,
+            "audience": 'Students',
+            "core": 'Degree audit mapping, gen-ed alignment, timely major pivots',
+        },
+        {
+            "code": 'COL-504',
+            "name": 'Building a Resume, LinkedIn & Portfolio Year One',
+            "tier": 5,
+            "audience": 'Students',
+            "core": 'ATS-ready resumes, LinkedIn optimization, project portfolios',
+        },
+        {
+            "code": 'COL-505',
+            "name": 'Informational Interviews & Career Fair Execution',
+            "tier": 5,
+            "audience": 'Students',
+            "core": '20-minute coffee chats, elevator pitches, post-fair follow-up',
+        },
+        {
+            "code": 'COL-506',
+            "name": 'Landing & Excelling in Summer Internships',
+            "tier": 5,
+            "audience": 'Students',
+            "core": 'Recruiting timelines, STAR interviewing, return-offer habits',
+        },
+        {
+            "code": 'COL-507',
+            "name": 'Digital Hygiene, Password Security & Scams on Campus',
+            "tier": 5,
+            "audience": 'All',
+            "core": 'Password managers, 2FA, phishing & job-scam detection',
+        },
+        {
+            "code": 'COL-508',
+            "name": 'Semester Reset Reviews: Grades, Spend & Wellbeing',
+            "tier": 5,
+            "audience": 'All',
+            "core": 'Post-term retro, budget vs. actuals, burnout checkups',
+        },
+        {
+            "code": 'COL-509',
+            "name": 'Planning for Grad School, Certifications or Direct Entry',
+            "tier": 5,
+            "audience": 'Students',
+            "core": 'ROI comparison, exam/app timelines, industry credentialing',
+        },
+        {
+            "code": 'COL-510',
+            "name": 'Designing Your 4-Year College ROI & Launch Blueprint',
+            "tier": 5,
+            "audience": 'All',
+            "core": 'Debt-to-starting-salary targets, 4-year milestone roadmap',
+        },
+    ],
+}
