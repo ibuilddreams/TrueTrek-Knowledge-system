@@ -78,6 +78,30 @@ def visible_pathway_filter(user):
     return Q(is_custom=False)
 
 
+def readable_status_filter(user):
+    """Q for "a pathway this viewer may *open*", by status.
+
+    Published, or one they have bought. The second half matters because a
+    pathway can leave the catalog while somebody is still using it — an admin
+    archiving a bundle to take it off sale, or `seed_pathways` archiving one
+    its `adopt` block has emptied. `MyPathwaysView` lists a purchase whatever
+    the pathway's status is, so without this the card is listed and then 404s
+    when it is opened.
+
+    It cannot leak anything: an ARCHIVED or DRAFT pathway is only reachable by
+    somebody holding an ACTIVE `PathwayEnrollment` for that exact row. Listing
+    is untouched — `PublicPathwayListView` still shows published pathways only,
+    so a retired bundle stays out of the catalog and off every audience page.
+    """
+    published = Q(status=Status.PUBLISHED)
+    if user is None or not user.is_authenticated:
+        return published
+    return published | Q(
+        enrollments__user=user,
+        enrollments__status=PathwayEnrollment.EnrollmentStatus.ACTIVE,
+    )
+
+
 def compute_bundle_total(pathways):
     """Sums base_price across pathways and applies the matching PathwayBundleRule
     discount (by pathway count), if one exists. Returns (total, discount_percent)."""
