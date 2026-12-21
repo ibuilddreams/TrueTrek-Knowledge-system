@@ -103,11 +103,12 @@
 }
 
 /* Guest state: the bundle price is withheld until sign-in. Positioned so it
-   sits above the card's stretched link — clicking it opens the sign-in prompt
-   instead of navigating to the pathway. */
+   sits above the card's stretched link — clicking it opens the pricing page
+   instead of the pathway. */
 .lockedPrice {
   position: relative;
   z-index: 2;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

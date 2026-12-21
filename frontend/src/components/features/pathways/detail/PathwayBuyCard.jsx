@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Check, Lock } from "lucide-react";
+import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { pathwayImage } from "@/data/pathwayImages";
 
@@ -47,14 +48,15 @@ export default function PathwayBuyCard({ pathway, purchase }) {
             {formatCoursePrice(pathway.base_price)}
           </span>
         ) : (
-          <button
-            type="button"
-            onClick={purchase.requestPrice}
-            className="inline-flex w-fit items-center gap-2 rounded-cn-sm border border-dashed border-cn-accent-soft bg-cn-paper-3 px-3 py-2 text-cn-sm font-semibold text-cn-accent transition-colors duration-150 hover:bg-cn-paper-4"
+          // The withheld figure takes a guest to the pricing page, where every
+          // bundle's price is published, rather than to a sign-in prompt.
+          <Link
+            href={ROUTES.PRICING}
+            className="inline-flex w-fit items-center gap-2 rounded-cn-sm border border-dashed border-cn-accent-soft bg-cn-paper-3 px-3 py-2 text-cn-sm font-semibold text-cn-accent no-underline transition-colors duration-150 hover:bg-cn-paper-4"
           >
             <Lock aria-hidden="true" className="h-4 w-4" />
             Sign in to view price
-          </button>
+          </Link>
         )}
 
         <p className="text-cn-sm text-cn-ink-2">

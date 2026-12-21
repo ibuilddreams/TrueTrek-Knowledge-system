@@ -40,7 +40,8 @@ import {
 } from "@/data/advisoryCouncil";
 import { AUDIENCE_PROFILES } from "@/data/audiences";
 import { INDEX_FAQ_ITEMS } from "@/constants/faq";
-import { ROUTES } from "@/constants/routes";
+import { ROUTES, getPortalRouteForRole } from "@/constants/routes";
+import { useAuth } from "@/hooks/useAuth";
 import {
   requestAdvisorAdvice,
   sendAdvisorInquiry,
@@ -56,7 +57,7 @@ import {
 import { formatCoursePrice } from "@/lib/store";
 import { toPathwayParagraphs } from "@/lib/pathwayDescription";
 import { usePathwayPricing } from "@/hooks/usePathwayPricing";
-import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
+import SignInModal from "@/components/features/auth/SignInModal";
 import SectionHeading from "@/components/ui/SectionHeading";
 import PathwayMarquee from "./PathwayMarquee";
 import { pathwayImage, shortPathwayName } from "@/data/pathwayImages";
@@ -291,7 +292,45 @@ export default function Home() {
 
   const router = useRouter();
   const onExploreTiers = () => router.push(ROUTES.CURRICULUM);
-  const onNavigateToPortal = () => router.push(ROUTES.STUDENT_PORTAL);
+
+  // "Enter the portal" — the hero's second button, pressed by signed-in
+  // students, teachers, admins and guests alike, so it has to answer all four.
+  //
+  // It used to push `/studentportal` whatever the session was. A guest was
+  // therefore sent to a portal they cannot be in, where the gate's
+  // authenticated status request 401'd and retried behind a "Checking your
+  // access..." spinner for ten seconds or more before failing open into an
+  // empty portal — and a teacher or admin was sent to a portal that is not
+  // theirs and bounced back out of it.
+  //
+  // So: a signed-in visitor goes to their *own* portal, and a guest is offered
+  // the sign-in dialog on the spot (`SignInModal`, the same one the store's
+  // "Enroll now" opens) rather than being sent
+  // to /login and losing the page they were reading. Signing in there lands on
+  // `/dashboard`, which is the role dispatcher — the account's role is on the
+  // server's answer rather than in this closure, so nothing here has to guess
+  // which portal it just became.
+  const { isAuthenticated, role, status: authStatus } = useAuth();
+  const isAuthResolving = authStatus === "idle" || authStatus === "loading";
+  const [isPortalSignInOpen, setIsPortalSignInOpen] = useState(false);
+
+  const onNavigateToPortal = () => {
+    // Still checking the cookie: `/dashboard` waits for the same answer and
+    // then sends them to their portal or to the login page, so a press in
+    // that window is never swallowed.
+    if (isAuthResolving) {
+      router.push(ROUTES.DASHBOARD);
+      return;
+    }
+    if (!isAuthenticated) {
+      setIsPortalSignInOpen(true);
+      return;
+    }
+    const portalRoute = getPortalRouteForRole(role);
+    // A signed-in account whose role we cannot map (there should be none)
+    // goes through the dispatcher rather than back to this page.
+    router.push(portalRoute === ROUTES.HOME ? ROUTES.DASHBOARD : portalRoute);
+  };
   const onExplorePathways = () => router.push(ROUTES.CURRICULUM);
   // New/unauthenticated visitors are guided into the onboarding wizard
   // (signup -> questionnaire -> pathway recommendation -> payment) rather
@@ -302,9 +341,8 @@ export default function Home() {
   const [activeFaqIndex, setActiveFaqIndex] = useState(null);
 
   // Bundle pricing is members-only, here as everywhere else a pathway is
-  // shown; the recommendation panel offers the sign-in instead of the number.
+  // shown; the recommendation panel links to /pricing instead of the number.
   const { canSeePrice, isResolved: isPriceResolved } = usePathwayPricing();
-  const [isPriceSignInOpen, setIsPriceSignInOpen] = useState(false);
 
   // Inline Interactive Consultation Board states
   const [selectedConsultAdvisorId, setSelectedConsultAdvisorId] = useState(
@@ -1175,8 +1213,8 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                   )}
 
                   {/* At a glance. The bundle price is members-only here as
-                      everywhere else, so that one cell offers the sign-in
-                      instead of the number. */}
+                      everywhere else, so that one cell links to the pricing
+                      page instead of showing the number. */}
                   <dl className="m-0 grid grid-cols-2 gap-3">
                     <PathwayFact label="Bundle">
                       {!isPriceResolved ? (
@@ -1187,15 +1225,14 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
                       ) : canSeePrice ? (
                         formatCoursePrice(recommended.base_price)
                       ) : (
-                        <button
+                        <Link
                           id="btn-recommendation-price"
-                          type="button"
-                          onClick={() => setIsPriceSignInOpen(true)}
-                          className="inline-flex items-center gap-1.5 text-cn-sm font-semibold text-cn-accent transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-accent-3"
+                          href={ROUTES.PRICING}
+                          className="inline-flex items-center gap-1.5 text-cn-sm font-semibold text-cn-accent no-underline transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-accent-3"
                         >
                           <Lock aria-hidden="true" className="h-3.5 w-3.5" />
                           Sign in to view
-                        </button>
+                        </Link>
                       )}
                     </PathwayFact>
                     <PathwayFact label="Level">
@@ -2184,14 +2221,23 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
         </button>
       </div>
 
-      {/* `next` is the homepage, so a visitor who signs in from the withheld
-          price lands back on the section they were reading. */}
-      <SignInToSelectModal
-        isOpen={isPriceSignInOpen}
-        pathwayName={recommended.name}
-        intent="price"
-        nextPath={ROUTES.HOME}
-        onClose={() => setIsPriceSignInOpen(false)}
+      {/* The hero's "Enter the portal", for a visitor with no session. The
+          dialog promises the portal, so it delivers the portal: `/dashboard`
+          reads the role off the session that was just issued and forwards to
+          the student, teacher or admin portal behind it. */}
+      <SignInModal
+        isOpen={isPortalSignInOpen}
+        onClose={() => setIsPortalSignInOpen(false)}
+        nextPath={ROUTES.DASHBOARD}
+        context={{
+          icon: Lock,
+          eyebrow: "Sign in to enter",
+          title: "Your portal",
+        }}
+        onSignedIn={() => {
+          setIsPortalSignInOpen(false);
+          router.push(ROUTES.DASHBOARD);
+        }}
       />
     </div>
   );

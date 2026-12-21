@@ -31,7 +31,6 @@ export default function PathwayCard({
   canSelect = true,
   accentIndex = 0,
   onToggleSelect,
-  onRequestSignIn,
   // "porcelain" (the default, unchanged) for the audience pages' card,
   // "cobalt" for the /pathways store. The variant lives entirely in
   // PathwayCard.module.css — see the `.cobalt` block there.
@@ -100,10 +99,7 @@ export default function PathwayCard({
       </div>
 
       <div className={styles.footer}>
-        <PathwayPriceTag
-          price={pathway.base_price}
-          onRequestSignIn={() => onRequestSignIn?.(pathway)}
-        />
+        <PathwayPriceTag price={pathway.base_price} />
 
         {/* Above the stretched link, so the action is not a navigation. */}
         <div className="relative z-10">

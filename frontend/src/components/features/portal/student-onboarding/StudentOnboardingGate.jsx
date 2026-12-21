@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
 import { useStudentApprovalState } from "@/hooks/useStudentApprovalState";
 import Loader from "@/components/ui/Loader";
 import StudentOnboardingScreen from "./StudentOnboardingScreen";
@@ -52,11 +53,31 @@ export default function StudentOnboardingGate({
   sideRoom = null,
   children,
 }) {
+  const { isAuthenticated, status } = useAuth();
+  const isAuthResolving = status === "idle" || status === "loading";
+
   // The query, and the minute's poll that reopens a portal the moment an
   // admin approves somebody, live in the hook — the banner, the sidebar's
   // locks and the portal's questionnaire redirect read the same one, so they
   // can never disagree about the state.
-  const { state, isLoading, isError } = useStudentApprovalState();
+  //
+  // **It is never asked while signed out.** The status endpoint is
+  // authenticated, so a guest's request 401s, is retried three times with
+  // TanStack's backoff and holds the spinner below for the length of all four
+  // round trips before failing open — which is the hang this gate used to put
+  // in front of anybody who reached a gated route without a session. "Nobody
+  // is signed in" is an answer rather than a failed check, and it is answered
+  // by whoever mounted the gate: the portal route sends a guest to the login
+  // page, and the questionnaire sends them to sign up.
+  const { state, isLoading, isError } = useStudentApprovalState({
+    enabled: isAuthenticated,
+  });
+
+  if (isAuthResolving) {
+    return <Loader tone="portal" label="Checking your access..." />;
+  }
+
+  if (!isAuthenticated) return children;
 
   if (isLoading) {
     return <Loader tone="portal" label="Checking your access..." />;

@@ -1,20 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import CobaltPathwayCard from "@/components/features/pathways/CobaltPathwayCard";
-import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
-import { ROUTES } from "@/constants/routes";
 
 // The pathway card grid under the tier ladder. The heading does not name
 // how many pathways there are; every figure on a card comes from the API.
+//
+// A guest's withheld bundle price is a link to /pricing, handled by the card
+// itself — there is no sign-in prompt to own here.
 export default function CurriculumPathwayCards({ pathways = [] }) {
-  // The pathway whose withheld bundle price a guest tapped. Kept after the
-  // modal closes so its name doesn't vanish mid fade-out, matching how the
-  // audience pages and the pathway store handle the same prompt.
-  const [pricePrompt, setPricePrompt] = useState(null);
-  const [isSignInOpen, setIsSignInOpen] = useState(false);
-
   if (pathways.length === 0) return null;
 
   return (
@@ -32,22 +26,10 @@ export default function CurriculumPathwayCards({ pathways = [] }) {
               key={pathway.id}
               pathway={pathway}
               revealDelay={index % 3}
-              onRequestSignIn={(selected) => {
-                setPricePrompt(selected);
-                setIsSignInOpen(true);
-              }}
             />
           ))}
         </div>
       </div>
-
-      <SignInToSelectModal
-        isOpen={isSignInOpen}
-        onClose={() => setIsSignInOpen(false)}
-        pathwayName={pricePrompt?.name}
-        nextPath={ROUTES.CURRICULUM}
-        intent="price"
-      />
     </section>
   );
 }

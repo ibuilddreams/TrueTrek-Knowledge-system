@@ -18,11 +18,12 @@ import { usePathwayPricing } from "@/hooks/usePathwayPricing";
 // a locked chip for a guest, and a neutral gap while the session is still
 // being restored (otherwise a signed-in visitor watches the locked chip flash
 // before their price arrives).
-export default function CobaltPathwayCard({
-  pathway,
-  revealDelay = 0,
-  onRequestSignIn,
-}) {
+//
+// The guest's chip is a **link to the pricing page**, not a sign-in prompt:
+// /pricing publishes every bundle's figure to everybody (see
+// `PricingPathwayRow`), so sending a visitor there answers the question they
+// asked instead of asking them for an account first.
+export default function CobaltPathwayCard({ pathway, revealDelay = 0 }) {
   const { canSeePrice, isResolved } = usePathwayPricing();
   const image = pathwayImage(pathway.slug);
 
@@ -69,14 +70,13 @@ export default function CobaltPathwayCard({
               {formatCoursePrice(pathway.base_price)}
             </span>
           ) : (
-            <button
-              type="button"
-              onClick={() => onRequestSignIn?.(pathway)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-cn-rule bg-cn-paper-2 px-3 py-1.5 text-cn-xs font-semibold text-cn-ink-2 transition-colors duration-150 hover:border-cn-ink hover:text-cn-ink"
+            <Link
+              href={ROUTES.PRICING}
+              className="inline-flex items-center gap-1.5 rounded-full border border-cn-rule bg-cn-paper-2 px-3 py-1.5 text-cn-xs font-semibold text-cn-ink-2 no-underline transition-colors duration-150 hover:border-cn-ink hover:text-cn-ink"
             >
               <Lock aria-hidden="true" className="h-3.5 w-3.5" />
               Sign in to view price
-            </button>
+            </Link>
           )}
         </div>
 

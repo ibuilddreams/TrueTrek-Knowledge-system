@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { Lock } from "lucide-react";
 import styles from "./PathwayCard.module.css";
+import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { usePathwayPricing } from "@/hooks/usePathwayPricing";
 
@@ -12,7 +14,10 @@ import { usePathwayPricing } from "@/hooks/usePathwayPricing";
 // Shared by PathwayCard (the /pathways store) and AudiencePathwayCard (the
 // audience pages) — both render inside PathwayCard.module.css, and a guest
 // should be told the same thing wherever a pathway is shown.
-export default function PathwayPriceTag({ price, onRequestSignIn }) {
+//
+// The chip takes a guest to the pricing page, where every bundle's figure is
+// published to everybody, rather than opening a sign-in prompt.
+export default function PathwayPriceTag({ price }) {
   const { canSeePrice, isResolved } = usePathwayPricing();
 
   return (
@@ -25,15 +30,11 @@ export default function PathwayPriceTag({ price, onRequestSignIn }) {
         <span className={styles.price}>{formatCoursePrice(price)}</span>
       ) : (
         // Carries its own stacking context in CSS so it sits above the card's
-        // stretched link and opens the prompt rather than navigating.
-        <button
-          type="button"
-          onClick={onRequestSignIn}
-          className={styles.lockedPrice}
-        >
+        // stretched link — the card opens the pathway, this opens /pricing.
+        <Link href={ROUTES.PRICING} className={styles.lockedPrice}>
           <Lock aria-hidden="true" className="h-3.5 w-3.5" />
           Sign in to view price
-        </button>
+        </Link>
       )}
     </>
   );
