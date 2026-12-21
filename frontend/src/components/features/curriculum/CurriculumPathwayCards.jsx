@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { spellNumberCapitalised } from "@/lib/numberWords";
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import CobaltPathwayCard from "@/components/features/pathways/CobaltPathwayCard";
 import SignInToSelectModal from "@/components/features/pathways/SignInToSelectModal";
 import { ROUTES } from "@/constants/routes";
 
-// "Nine pathways through it." — the design's card grid under the tier ladder.
-// The count in the heading and every figure on a card come from the API, so
-// this cannot drift from the catalog the way the design's fixed copy would.
+// The pathway card grid under the tier ladder. The heading does not name
+// how many pathways there are; every figure on a card comes from the API.
 export default function CurriculumPathwayCards({ pathways = [] }) {
   // The pathway whose withheld bundle price a guest tapped. Kept after the
   // modal closes so its name doesn't vanish mid fade-out, matching how the
@@ -24,7 +22,7 @@ export default function CurriculumPathwayCards({ pathways = [] }) {
       <div className="cn-container">
         <CobaltSectionHead
           headingId="curriculum-pathway-cards-heading"
-          heading={`${spellNumberCapitalised(pathways.length)} pathways through it.`}
+          heading="Pathways through it."
           lead="A pathway bundles the courses for one kind of learner. Prices show at checkout."
         />
 
