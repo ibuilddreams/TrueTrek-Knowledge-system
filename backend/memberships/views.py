@@ -2,6 +2,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from common.response import error_response, success_response
+from payments.gating import refuse_if_gateway_enforced
 from student_onboarding.permissions import IsApprovedStudent
 from users.permissions import IsStudent
 
@@ -44,6 +45,14 @@ class MembershipCheckoutView(APIView):
     permission_classes = [IsStudent, IsApprovedStudent]
 
     def post(self, request):
+        # Payment comes first now. `payments` opens a Stripe Checkout
+        # Session and calls the service below once the money has
+        # actually arrived, so this endpoint — which grants outright —
+        # refuses while a real gateway is configured.
+        refusal = refuse_if_gateway_enforced()
+        if refusal is not None:
+            return refusal
+
         serializer = MembershipCheckoutSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:

@@ -2,12 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
@@ -18,13 +13,15 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useAuth } from "@/hooks/useAuth";
 import { ROUTES, getPortalRouteForRole } from "@/constants/routes";
-import { checkoutPathways, getBundleRules, getMyPathways, getPublicPathways } from "@/services/pathwaysService";
+import { getBundleRules, getMyPathways, getPublicPathways } from "@/services/pathwaysService";
+import { PAYMENT_KINDS } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { getActiveSprint, getMyMarketing, savePathwayCart } from "@/services/marketingService";
 import { buildAuthUrl } from "@/lib/authRedirect";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatCoursePrice } from "@/lib/store";
 import { bundleDiscountLimitNote, maxBundleDiscountCount } from "@/lib/bundleDiscount";
-import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
+import { toastInfo } from "@/lib/toast";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import EmptyState from "@/components/ui/EmptyState";
 import CobaltPageHeader from "@/components/ui/CobaltPageHeader";
@@ -49,7 +46,6 @@ export default function PathwaysStore() {
   // so the "not signed in yet" flow stays separate from "wrong role" flow.
   const canSelect = !isAuthenticated || isStudent;
 
-  const queryClient = useQueryClient();
 
   const [page, setPage] = useState(1);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -164,48 +160,15 @@ export default function PathwaysStore() {
     });
   }
 
-  const checkoutMutation = useMutation({
-    mutationFn: () =>
-      checkoutPathways(Array.from(selectedIds), matchingVoucher?.code),
-    onSuccess: (response) => {
-      const result = response?.data || {
-        enrolled_pathways: [],
-        already_enrolled_pathways: [],
-        failed_pathways: [],
-      };
-      const enrolledCount = result.enrolled_pathways?.length || 0;
-      const alreadyCount = result.already_enrolled_pathways?.length || 0;
-      const failedCount = result.failed_pathways?.length || 0;
-
-      if (enrolledCount > 0) {
-        toastSuccess(
-          enrolledCount === 1
-            ? "Payment successful — your pathway is unlocked!"
-            : `Payment successful — ${enrolledCount} pathways unlocked!`,
-        );
-      } else if (alreadyCount > 0 && failedCount === 0) {
-        toastInfo("You already had access to the selected pathway(s).");
-      }
-
-      (result.already_enrolled_pathways || []).forEach((item) => {
-        toastInfo(`${item.pathway_name}: you already have access to this pathway.`);
-      });
-
-      (result.failed_pathways || []).forEach((item) => {
-        toastError(`Pathway #${item.pathway_id}: ${item.reason}`);
-      });
-
-      setIsCheckoutOpen(false);
-      setSelectedMap(new Map());
-      queryClient.invalidateQueries({ queryKey: ["my-marketing"] });
-      queryClient.invalidateQueries({ queryKey: ["public-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
-      queryClient.invalidateQueries({ queryKey: ["studentDashboard"] });
-    },
-    onError: (mutationError) => {
-      toastError(getApiErrorMessage(mutationError, "Checkout failed. Please try again."));
-    },
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser to Stripe. Nothing is unlocked here, so the toasts and cache
+  // invalidations this mutation used to run have moved to /checkout/complete,
+  // which is a fresh page load and rebuilds them anyway.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "Checkout failed. Please try again.",
+    // Close the review dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => setIsCheckoutOpen(false),
   });
 
   function handleOpenCheckout() {
@@ -214,7 +177,11 @@ export default function PathwaysStore() {
   }
 
   function handleConfirmPayment() {
-    checkoutMutation.mutate();
+    checkout.start({
+      kind: PAYMENT_KINDS.PATHWAY,
+      pathway_ids: Array.from(selectedIds),
+      ...(matchingVoucher?.code ? { voucher_code: matchingVoucher.code } : {}),
+    });
   }
 
   const onNavigateToPortal = () => router.push(getPortalRouteForRole(role));
@@ -428,7 +395,7 @@ export default function PathwaysStore() {
         discountPercent={discountPercent}
         discountNote={discountLimitNote}
         total={selectedTotal}
-        isSubmitting={checkoutMutation.isPending}
+        isSubmitting={checkout.isSubmitting}
         onClose={() => setIsCheckoutOpen(false)}
         onConfirm={handleConfirmPayment}
       />

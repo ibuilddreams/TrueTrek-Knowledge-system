@@ -11,6 +11,7 @@ export default function AppProviders({ children }) {
       <ReduxProvider>
         <AuthProvider>
           {children}
+          {/* One payment dialog for the whole app — see the component. */}
           <Toaster />
         </AuthProvider>
       </ReduxProvider>

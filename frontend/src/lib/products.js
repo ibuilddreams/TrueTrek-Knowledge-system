@@ -64,6 +64,85 @@ export const PRODUCT_STATUS_OPTIONS = [
 ];
 
 /** The lifecycle an order moves through, in the order an admin moves it. */
+/**
+ * The journey a merch order takes, as a buyer reads it.
+ *
+ * Deliberately **not** `ORDER_STATUS_OPTIONS` reordered: that list is the
+ * admin's vocabulary, where every status is a thing you can set. This is a
+ * progression, and `CANCELLED` is missing from it on purpose — a cancelled
+ * order did not reach a step on this road, it left it, which is why
+ * `orderTrackingState` reports that separately rather than as a sixth dot.
+ *
+ * `PENDING` is "placed, not yet paid". It is the first step rather than a
+ * failure state because that is exactly what it is: the order exists and the
+ * stock is held; the payment is what has not landed.
+ */
+export const ORDER_TRACKING_STEPS = [
+  {
+    status: "PENDING",
+    // `short` is what fits under a dot on a rail five columns wide; `label`
+    // is the sentence that names where the order actually is. Two spellings
+    // rather than one truncated with an ellipsis, which would hide the only
+    // word that distinguishes two steps.
+    short: "Placed",
+    label: "Order placed",
+    hint: "We have your order and your items are reserved.",
+  },
+  {
+    status: "PAID",
+    short: "Paid",
+    label: "Payment received",
+    hint: "Your payment has cleared.",
+  },
+  {
+    status: "PROCESSING",
+    short: "Prepared",
+    label: "Being prepared",
+    hint: "Your order is being made and packed.",
+  },
+  {
+    status: "SHIPPED",
+    short: "Shipped",
+    label: "On its way",
+    hint: "Your order has left us.",
+  },
+  {
+    status: "DELIVERED",
+    short: "Delivered",
+    label: "Delivered",
+    hint: "Your order has arrived.",
+  },
+];
+
+/**
+ * Where an order has got to, as steps a tracker can render.
+ *
+ * Every step up to and including the current one is `isDone`; the current one
+ * is also `isCurrent`. A status this list has never heard of leaves nothing
+ * marked rather than guessing — a tracker that invents progress is worse than
+ * one that shows none.
+ */
+export function orderTrackingState(status) {
+  const isCancelled = status === "CANCELLED";
+  const index = ORDER_TRACKING_STEPS.findIndex((step) => step.status === status);
+  const steps = ORDER_TRACKING_STEPS.map((step, position) => ({
+    ...step,
+    // A cancelled order shows the road it was on, with nothing lit.
+    isDone: !isCancelled && index >= 0 && position <= index,
+    isCurrent: !isCancelled && position === index,
+  }));
+  return {
+    isCancelled,
+    isComplete: status === "DELIVERED",
+    steps,
+    current: index >= 0 && !isCancelled ? steps[index] : null,
+    // 1-based, for "Step 2 of 5". Null rather than 0 when there is no step to
+    // be on, so a caller renders nothing instead of "Step 0".
+    position: index >= 0 && !isCancelled ? index + 1 : null,
+    total: ORDER_TRACKING_STEPS.length,
+  };
+}
+
 export const ORDER_STATUS_OPTIONS = [
   { value: "PENDING", label: "Pending" },
   { value: "PAID", label: "Paid" },

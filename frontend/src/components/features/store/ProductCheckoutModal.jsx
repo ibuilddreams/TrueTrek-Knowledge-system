@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useMutation } from "@tanstack/react-query";
-import { CheckCircle2, Lock, ShoppingBag } from "lucide-react";
+import { ExternalLink, Lock, ShoppingBag } from "lucide-react";
 import AddressAutocompleteField from "@/components/features/store/AddressAutocompleteField";
 import Modal from "@/components/ui/Modal";
 import PhoneNumberField from "@/components/ui/PhoneNumberField";
-import { CHECKOUT_NO_CARD_NOTE } from "@/constants/checkout";
-import { ROUTES } from "@/constants/routes";
+import {
+  CHECKOUT_REDIRECT_NOTE,
+  CHECKOUT_SECURITY_HEADING,
+  CHECKOUT_STORE_NOTE,
+} from "@/constants/checkout";
 import {
   US_COUNTRY_NAME,
   countryOptions,
@@ -23,14 +25,23 @@ import { isPartialUsPhoneNumber } from "@/lib/phone";
 import { formatProductPrice } from "@/lib/products";
 import { toastError } from "@/lib/toast";
 import { placeProductOrder } from "@/services/productsService";
+import { PAYMENT_KINDS, startCheckout } from "@/services/paymentsService";
 
-// Where a bag becomes an order.
+// Where a bag becomes an order, and then a payment.
 //
-// There is no payment gateway behind this, exactly as there is none behind a
-// course purchase, and the note at the foot says so in plain words rather than
-// implying a card has been charged: placing an order records the order, and
-// the shop confirms postage and payment by email. Saying otherwise would be
-// the one thing on this screen a buyer could not check.
+// **Two steps, in that order, and the order matters.** The order is written
+// down first (`products.services.create_order`, one transaction that resolves
+// every line against the live catalog, refuses the order if any of them has
+// gone, snapshots the prices and takes the stock), and only then is Stripe
+// asked for the money. Paying first would mean charging a card and only then
+// discovering the last tee had sold — the one sequence of those two steps
+// that cannot be recovered from. An abandoned payment therefore leaves a
+// PENDING order, which is exactly what this shop's orders screen has always
+// shown and what an admin already knows how to cancel.
+//
+// There is no card field here. The card is typed on Stripe's own hosted page,
+// which is also why the note at the foot names Stripe rather than making a
+// promise about fields this screen no longer renders.
 
 const INITIAL_FORM = {
   full_name: "",
@@ -137,13 +148,15 @@ function SelectField({
   );
 }
 
-export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
+// `onPlaced` is gone with the order-placed screen it closed: a successful
+// checkout now navigates to Stripe, so there is no moment at which this
+// modal is still mounted and finished with.
+export default function ProductCheckoutModal({ isOpen, onClose }) {
   const { user, isAuthenticated } = useAuth();
   const { items, subtotal, orderItems, clear } = useProductCart();
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [errors, setErrors] = useState({});
-  const [placedOrder, setPlacedOrder] = useState(null);
 
   // Prefilled from the signed-in account as a convenience only — the order
   // stores what was typed here, because the address a student ships to is not
@@ -151,7 +164,6 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
   useEffect(() => {
     if (!isOpen) return;
     setErrors({});
-    setPlacedOrder(null);
     setForm({
       ...INITIAL_FORM,
       full_name: (isAuthenticated && user?.name) || "",
@@ -159,8 +171,20 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
     });
   }, [isOpen, isAuthenticated, user?.name, user?.email]);
 
+  // One mutation for both steps, so the button stays busy across them and a
+  // buyer never sees "order placed" on a screen that is about to navigate.
   const orderMutation = useMutation({
-    mutationFn: (payload) => placeProductOrder(payload),
+    mutationFn: async (payload) => {
+      const order = (await placeProductOrder(payload))?.data;
+      if (!order?.id) throw new Error("The order could not be placed.");
+      const checkout = (
+        await startCheckout({
+          kind: PAYMENT_KINDS.PRODUCT_ORDER,
+          order_id: order.id,
+        })
+      )?.data;
+      return { order, checkout };
+    },
   });
 
   const isSubmitting = orderMutation.isPending;
@@ -233,7 +257,7 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
     }
 
     try {
-      const response = await orderMutation.mutateAsync({
+      const { checkout } = await orderMutation.mutateAsync({
         items: orderItems,
         full_name: form.full_name.trim(),
         email: form.email.trim(),
@@ -247,9 +271,20 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
         notes: form.notes.trim(),
       });
       // The bag is only emptied once the server has the order — a failed
-      // request has to leave the buyer exactly where they were.
+      // request has to leave the buyer exactly where they were. By this point
+      // the order exists, so the bag has done its job even if the payment is
+      // abandoned on Stripe's page.
       clear();
-      setPlacedOrder(response?.data || null);
+      if (!checkout?.redirect_url) {
+        toastError("We couldn't open the payment page. Please try again.");
+        return;
+      }
+      // Either Stripe's hosted page, or — when account credit covered the
+      // whole order — our own receipt, since nobody owing nothing should be
+      // shown a card form. Closed first so the page does not leave with a
+      // modal animating over it.
+      onClose();
+      window.location.assign(checkout.redirect_url);
     } catch (error) {
       const fieldErrors = error?.data?.data;
       if (fieldErrors && typeof fieldErrors === "object" && !Array.isArray(fieldErrors)) {
@@ -262,51 +297,6 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
       toastError(getApiErrorMessage(error, "We couldn't place that order."));
     }
   };
-
-  if (placedOrder) {
-    return (
-      <Modal
-        isOpen={isOpen}
-        onClose={() => {
-          onPlaced?.();
-          onClose();
-        }}
-        icon={CheckCircle2}
-        title="Order placed"
-        subtitle={`Your order reference is ${placedOrder.reference}.`}
-        maxWidth="max-w-lg"
-      >
-        <div className="grid gap-4">
-          <div className="grid gap-2 rounded-cn border border-cn-rule bg-cn-paper-2 p-4 text-cn-sm text-cn-ink-2">
-            <p>
-              We&apos;ve got your order and sent a confirmation to{" "}
-              <b className="text-cn-ink">{placedOrder.email}</b>. Postage and payment
-              are confirmed by email before anything is sent.
-            </p>
-            <p className="flex items-center justify-between gap-4 border-t border-cn-rule pt-2">
-              <span>Order total</span>
-              <b className="tabular-nums text-cn-ink">
-                {formatProductPrice(placedOrder.total)}
-              </b>
-            </p>
-          </div>
-
-          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <Link
-              href={ROUTES.STORE}
-              onClick={() => {
-                onPlaced?.();
-                onClose();
-              }}
-              className="inline-flex h-[50px] items-center justify-center rounded-cn-sm border border-cn-rule-strong bg-white px-6 text-sm font-semibold text-cn-ink no-underline shadow-cn-1 transition-colors duration-150 hover:border-cn-ink"
-            >
-              Keep shopping
-            </Link>
-          </div>
-        </div>
-      </Modal>
-    );
-  }
 
   return (
     <Modal
@@ -469,10 +459,10 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
           <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-cn-accent" />
           <div>
             <p className="text-cn-sm font-semibold text-cn-ink">
-              No card details are taken here
+              {CHECKOUT_SECURITY_HEADING}
             </p>
             <p className="mt-1 text-cn-sm leading-relaxed text-cn-ink-2">
-              {CHECKOUT_NO_CARD_NOTE}
+              {CHECKOUT_STORE_NOTE}
             </p>
           </div>
         </div>
@@ -494,13 +484,18 @@ export default function ProductCheckoutModal({ isOpen, onClose, onPlaced }) {
             {isSubmitting ? (
               <>
                 <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                Placing order…
+                Opening secure payment…
               </>
             ) : (
-              `Place order — ${formatProductPrice(subtotal)}`
+              <>
+                <ExternalLink className="h-4 w-4" />
+                {`Pay ${formatProductPrice(subtotal)}`}
+              </>
             )}
           </button>
         </div>
+
+        <p className="text-center text-cn-sm text-cn-muted">{CHECKOUT_REDIRECT_NOTE}</p>
       </form>
     </Modal>
   );

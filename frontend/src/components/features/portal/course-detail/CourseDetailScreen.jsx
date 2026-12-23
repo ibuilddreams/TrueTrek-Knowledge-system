@@ -27,6 +27,8 @@ import { parseCourseDescription } from "@/lib/courseDescription";
 import {
   getPortalAssignmentStatus,
   getPortalQuizStatus,
+  hasEverPassedQuiz,
+  isAssignmentGraded,
   getQuizQuestionCount,
 } from "@/lib/curriculumMeta";
 import { useStudentAssignments } from "@/hooks/student/useStudentAssignments";
@@ -705,15 +707,15 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
                 }`}
               />
               <PortalKvItem
-                label="Assignments"
+                label="Assignments graded"
                 value={`${
-                  courseAssignments.filter((assignment) => assignment.submission).length
+                  courseAssignments.filter((assignment) => isAssignmentGraded(assignment)).length
                 }/${courseAssignments.length}`}
               />
               <PortalKvItem
                 label="Quizzes passed"
                 value={`${
-                  courseQuizzes.filter((quiz) => quiz.latest_attempt?.is_passed).length
+                  courseQuizzes.filter((quiz) => hasEverPassedQuiz(quiz)).length
                 }/${courseQuizzes.length}`}
               />
               <PortalKvItem

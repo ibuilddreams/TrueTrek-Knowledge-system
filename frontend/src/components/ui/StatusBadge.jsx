@@ -20,6 +20,13 @@ const STATUS_COLORS = {
   ABANDONED: "bg-porcelain text-muted border-line",
   PENDING: "bg-gold/12 text-gold border-gold/25",
   APPROVED: "bg-sage/40 text-pine border-pine/20",
+  // Money: a store order's and a payment's own vocabulary. PAID and
+  // DELIVERED are finished states; REFUNDED is finished and undone, so it
+  // is neutral rather than an alarm — nothing is wrong with a refund.
+  PAID: "bg-sage/40 text-pine border-pine/20",
+  SHIPPED: "bg-sky/60 text-blue border-blue/20",
+  DELIVERED: "bg-sage/40 text-pine border-pine/20",
+  REFUNDED: "bg-porcelain text-muted border-line",
   REJECTED: "bg-rose/35 text-clay border-clay/25",
   UNDER_REVIEW: "bg-sky/60 text-blue border-blue/20",
   CHANGES_REQUESTED: "bg-gold/12 text-gold border-gold/25",
@@ -43,15 +50,18 @@ const COBALT_TONES = {
 const COBALT_STATUS_TONES = {
   ACTIVE: "ok", PUBLISHED: "ok", PASSED: "ok", GRADED: "ok", APPROVED: "ok",
   COMPLETED: "ok", RESOLVED: "ok", AVAILABLE: "ok", ACCEPTED: "ok",
+  PAID: "ok", DELIVERED: "ok", FULFILLED: "ok",
   SUSPENDED: "warn", IN_PROGRESS: "warn", EVALUATING: "warn", SUBMITTED: "warn",
   PENDING: "warn", CHANGES_REQUESTED: "warn", OPEN: "warn", MEDIUM: "warn",
   STARTING: "warn", RECORDING: "warn", PROCESSING: "warn", TRANSCRIBING: "warn",
   COLLECTING: "warn", SUMMARIZING: "warn", PAUSED: "warn",
   CANCELLED: "bad", DEACTIVATED: "bad", FAILED: "bad", REJECTED: "bad",
   EXPIRED: "bad", HIDDEN: "bad", HIGH: "bad", OVERDUE: "bad", SAFETY: "bad",
-  UNDER_REVIEW: "blue", SCHEDULED: "blue", LIVE: "blue",
+  UNDER_REVIEW: "blue", SCHEDULED: "blue", LIVE: "blue", SHIPPED: "blue",
   DRAFT: "neutral", ARCHIVED: "neutral", NOT_ATTEMPTED: "neutral",
   ABANDONED: "neutral", LOW: "neutral", ENDED: "neutral",
+  // A refund is a finished, intended thing — not a failure to flag red.
+  REFUNDED: "neutral",
 };
 
 export default function StatusBadge({ status, size = "base", tone = "porcelain" }) {

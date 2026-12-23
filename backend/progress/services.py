@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
 
+from assignments.models import Assignment, AssignmentSubmission
 from common.models import Status
 from lessons.models import Lesson
 from modules.models import Module
@@ -33,21 +34,81 @@ def _completion_percentage(completed_items, total_items):
     return Decimal(str(round(completed_items / total_items * 100, 2)))
 
 
+def _passed_quiz_count(student, quiz_ids):
+    """How many of `quiz_ids` this student has ever passed.
+
+    Three things about this are deliberate. It counts a **pass**, not an
+    attempt: attempts are unlimited, so counting any settled attempt would
+    have marked a course complete — and printed a certificate for it — for a
+    student who failed every quiz in it. It counts "ever passed" rather than
+    "the latest attempt passed", the same rule `quiz_has_ever_passed` reads
+    the retake gate by, because a student who clears a quiz and then retakes
+    it for a better mark has still cleared it. And it counts only over the
+    published quiz ids the totals beside it were taken from, so a quiz that
+    was passed and later unpublished can never push a percentage past 100.
+    """
+    if not quiz_ids:
+        return 0
+    return (
+        QuizResult.objects.filter(
+            attempt__student=student,
+            attempt__quiz_id__in=quiz_ids,
+            is_passed=True,
+        )
+        .values("attempt__quiz_id")
+        .distinct()
+        .count()
+    )
+
+
+def _graded_assignment_count(student, assignment_ids):
+    """How many of `assignment_ids` this student has had **graded**.
+
+    Graded, not submitted, and for the reason the quiz half counts a pass
+    rather than an attempt: a course is finished when its work has been
+    done *and* assessed, and handing a file in is only half of that. An
+    assignment carries no pass mark — `total_marks` and nothing to clear —
+    so GRADED is the whole of what "assessed" can mean here; a graded
+    submission counts whatever the mark was.
+
+    `grade_submission` is the single funnel that writes that status, for a
+    teacher marking by hand and for the AI reviewer alike, so both move the
+    figure. Resubmitting clears the grade (`submit_assignment` resets
+    `status`, `marks` and `graded_at`), which correctly takes the assignment
+    back out of the count until it is marked again. Counted only over the
+    published assignment ids the totals beside it were taken from, so an
+    assignment graded and later unpublished can never push a percentage
+    past 100.
+    """
+    if not assignment_ids:
+        return 0
+    return AssignmentSubmission.objects.filter(
+        student=student,
+        assignment_id__in=assignment_ids,
+        status=AssignmentSubmission.SubmissionStatus.GRADED,
+    ).count()
+
+
 def _recompute_module_progress(student, module):
     total_lessons = Lesson.objects.filter(module=module).count()
     completed_lessons = LessonProgress.objects.filter(
         student=student, lesson__module=module, is_completed=True
     ).count()
-    total_quizzes = Quiz.objects.filter(module=module, status=Status.PUBLISHED).count()
-    completed_quizzes = (
-        QuizResult.objects.filter(attempt__student=student, attempt__quiz__module=module)
-        .values("attempt__quiz")
-        .distinct()
-        .count()
+    quiz_ids = list(
+        Quiz.objects.filter(module=module, status=Status.PUBLISHED).values_list("id", flat=True)
     )
+    total_quizzes = len(quiz_ids)
+    completed_quizzes = _passed_quiz_count(student, quiz_ids)
+    assignment_ids = list(
+        Assignment.objects.filter(module=module, status=Status.PUBLISHED).values_list(
+            "id", flat=True
+        )
+    )
+    total_assignments = len(assignment_ids)
+    completed_assignments = _graded_assignment_count(student, assignment_ids)
 
-    total_items = total_lessons + total_quizzes
-    completed_items = completed_lessons + completed_quizzes
+    total_items = total_lessons + total_quizzes + total_assignments
+    completed_items = completed_lessons + completed_quizzes + completed_assignments
     is_completed = total_items > 0 and completed_items >= total_items
 
     existing = ModuleProgress.objects.filter(student=student, module=module).first()
@@ -68,21 +129,26 @@ def _recompute_module_progress(student, module):
     )
 
 
-def _recompute_course_progress(student, course):
+def _recompute_course_progress(student, course, notify=True):
     total_lessons = Lesson.objects.filter(module__course=course).count()
     completed_lessons = LessonProgress.objects.filter(
         student=student, lesson__module__course=course, is_completed=True
     ).count()
-    total_quizzes = Quiz.objects.filter(course=course, status=Status.PUBLISHED).count()
-    completed_quizzes = (
-        QuizResult.objects.filter(attempt__student=student, attempt__quiz__course=course)
-        .values("attempt__quiz")
-        .distinct()
-        .count()
+    quiz_ids = list(
+        Quiz.objects.filter(course=course, status=Status.PUBLISHED).values_list("id", flat=True)
     )
+    total_quizzes = len(quiz_ids)
+    completed_quizzes = _passed_quiz_count(student, quiz_ids)
+    assignment_ids = list(
+        Assignment.objects.filter(course=course, status=Status.PUBLISHED).values_list(
+            "id", flat=True
+        )
+    )
+    total_assignments = len(assignment_ids)
+    completed_assignments = _graded_assignment_count(student, assignment_ids)
 
-    total_items = total_lessons + total_quizzes
-    completed_items = completed_lessons + completed_quizzes
+    total_items = total_lessons + total_quizzes + total_assignments
+    completed_items = completed_lessons + completed_quizzes + completed_assignments
     is_completed = total_items > 0 and completed_items >= total_items
 
     existing = CourseProgress.objects.filter(student=student, course=course).first()
@@ -101,9 +167,68 @@ def _recompute_course_progress(student, course):
             "completed_at": completed_at,
         },
     )
-    from marketing.services import evaluate_course_progress
+    # `notify=False` is the repair path only (manage.py recompute_progress):
+    # re-deriving a figure that was already true months ago must not post a
+    # backlog of milestone emails about it. Every live caller leaves it on.
+    if notify:
+        from marketing.services import evaluate_course_progress
 
-    evaluate_course_progress(student, course)
+        evaluate_course_progress(student, course)
+
+
+def recompute_progress_for_quiz(student, quiz, notify=True):
+    """Re-derive this student's module and course progress after one of their
+    attempts at `quiz` was scored.
+
+    A quiz counts towards both figures (see `_recompute_course_progress`), but
+    until this existed nothing recomputed them when a quiz settled — only
+    `mark_lesson_complete` did. A student who finished every lesson first and
+    then passed every quiz was therefore left on the figure the last lesson
+    wrote: all lessons and no quizzes, which on a six-module course with
+    eighteen lessons and six quizzes is 18/24, a permanent 75% on a course
+    they had finished. There was no way out of it from the student's side
+    either, since the only thing that recomputes is completing a lesson and
+    there were none left to complete.
+
+    Hung off `QuizResult` in `progress/signals.py` rather than called from
+    `quizzes.services`, because every path that settles an attempt's marks —
+    the student's own submit, an expiry auto-finalising, and a teacher or the
+    AI grader scoring one more short answer days later — writes that row,
+    and because `quizzes/services.py` deliberately never imports from
+    `progress` (see the note in `quizzes/views.py`).
+    """
+    with transaction.atomic():
+        if quiz.module_id:
+            _recompute_module_progress(student, quiz.module)
+        _recompute_course_progress(student, quiz.course, notify=notify)
+
+
+def recompute_progress_for_assignment(student, assignment, notify=True):
+    """Re-derive this student's module and course progress after one of their
+    submissions to `assignment` was written.
+
+    Hung off `AssignmentSubmission` in `progress/signals.py` for the reason
+    the quiz half is hung off `QuizResult`: every path that changes whether
+    this assignment counts writes that row — the student handing work in, a
+    teacher marking it, the AI reviewer marking it, and a resubmission
+    clearing the grade again — and `assignments/services.py` does not import
+    from `progress` any more than `quizzes/services.py` does.
+    """
+    with transaction.atomic():
+        if assignment.module_id:
+            _recompute_module_progress(student, assignment.module)
+        _recompute_course_progress(student, assignment.course, notify=notify)
+
+
+def recompute_student_course_progress(student, course, notify=True):
+    """Re-derive every module figure in `course` for `student`, then the
+    course figure itself. The repair path (manage.py recompute_progress) and
+    the one call anything outside this module should need for a full rebuild.
+    """
+    with transaction.atomic():
+        for module in Module.objects.filter(course=course):
+            _recompute_module_progress(student, module)
+        _recompute_course_progress(student, course, notify=notify)
 
 
 def mark_lesson_complete(student, lesson):

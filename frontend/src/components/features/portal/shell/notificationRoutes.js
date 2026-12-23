@@ -60,6 +60,12 @@ const DESTINATIONS = {
     student_onboarding: { slug: "student-applications", param: "application" },
     live_session: { slug: "live-sessions" },
     brand_kit: { slug: "brand-kits", param: "kit" },
+    // Somebody paid and did not get what they paid for
+    // (`payments.services._notify_admins_of_failure`). It opens the
+    // Payments table, which carries the reason and the button that hands
+    // the purchase over. No `param`: there is no per-payment URL, and the
+    // screen's own "Paid but not delivered" filter is what finds it.
+    payment: { slug: "payments" },
     // `licensing_briefing` is deliberately absent, and this line is here so
     // the next person does not read that as an oversight. A school's
     // licensing enquiry has no screen in the admin portal to open: it is

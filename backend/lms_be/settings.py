@@ -95,6 +95,7 @@ INSTALLED_APPS = [
     'student_onboarding',
     'products',
     'partnerships',
+    'payments',
 ]
 
 MIDDLEWARE = [
@@ -225,6 +226,13 @@ REST_FRAMEWORK = {
         'ai-quiz-regeneration': '10/hour',
         'ai-content-suggestions': '30/minute',
         'testimonial-submit': '5/hour',
+        # Starting a Stripe Checkout Session. Each one costs an API call
+        # and writes a PENDING row, so this stops a button somebody taps
+        # six times from opening six sessions — not tighter than that,
+        # because changing your mind about a basket and trying again is
+        # ordinary, and being locked out at a till is not recoverable by
+        # the buyer.
+        'payment-checkout': '60/hour',
         # A fresh "confirm your email" link, asked for from inside a session.
         # Each one sends real mail to the caller's own address, so this is
         # about stopping a button somebody taps four times from sending four —
@@ -866,3 +874,124 @@ if not DEBUG:
 # Approved invitation links expire after three days by default.
 INVITATION_EXPIRY_HOURS = int(os.getenv("INVITATION_EXPIRY_HOURS", "72"))
 EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
+
+
+# --- Payments: Stripe ---------------------------------------------------
+#
+# The product takes money for four things — a course, a pathway bundle, a
+# membership period and the Store's merchandise — and all four go through one
+# app (`payments`) and one mechanism: Stripe's **hosted** Checkout.
+#
+# Hosted, specifically, is the whole security story. The buyer is redirected
+# to Stripe, types their card on Stripe's own page, and comes back holding
+# nothing but a session id, so no card number, expiry or CVV ever reaches this
+# server or the browser bundle, there is nothing to validate and nothing to
+# store. That is why the checkout screens no longer ask for a card at all, and
+# why `frontend/src/constants/checkout.js` now says so in plain words rather
+# than making a promise about fields it was rendering itself.
+#
+# Three keys, and they are three different things:
+#   * the publishable key identifies the account to a browser and can do
+#     nothing on its own. Hosted Checkout does not need it — the browser only
+#     follows a URL — so nothing reads it today; it is kept because it is half
+#     of a Stripe account's identity and is what a card form embedded here
+#     later (Stripe Elements) would be built on;
+#   * the secret key signs every call we make and must never leave the server;
+#   * the webhook secret is what proves an incoming "this was paid" really came
+#     from Stripe. With it unset, the webhook endpoint refuses *everything*
+#     rather than trusting a body anybody could POST — the thing behind it
+#     grants courses.
+#
+# `manage.py setup_stripe_webhook` creates the endpoint and prints the secret;
+# it reads the event list off `payments.services.HANDLED_EVENTS`, so the two
+# cannot drift — and they drifting is a silent failure, since Stripe would go
+# on delivering and this app go on answering 200 while the one event that
+# mattered was never subscribed to. Locally Stripe cannot reach localhost, so
+# the CLI forwards instead (see backend/.env.example for the full line).
+#
+# A deployment with no webhook at all still takes money and still settles it:
+# the return page confirms the session against Stripe directly. What the
+# webhook adds is the buyer who **closes the tab on the way back** — their
+# money has moved and nothing else has — and the abandoned checkout that
+# should be marked cancelled rather than sitting PENDING for ever.
+STRIPE_PUBLISHABLE_KEY = os.getenv('STRIPE_PUBLISHABLE_KEY', '').strip()
+STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY', '').strip()
+STRIPE_WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET', '').strip()
+# Every price in this product is published in dollars (memberships.catalog,
+# the pathway sticker prices, the Store). Changing this does not convert
+# anything — it only changes which currency those same numbers are charged in.
+STRIPE_CURRENCY = os.getenv('STRIPE_CURRENCY', 'usd').strip().lower()
+# A buyer is watching a spinner, so this fails fast rather than retrying a
+# slow response — `advisor.services.CHAT_TIMEOUT_SECONDS`' judgement, not
+# `ai_courses`'.
+STRIPE_API_TIMEOUT_SECONDS = int(os.getenv('STRIPE_API_TIMEOUT_SECONDS', '20'))
+
+# Which payment methods the checkout offers, in this order.
+#
+# Named here rather than left to Stripe's automatic selection, which turns on
+# whatever the dashboard has enabled — eight of them on this account (crypto,
+# WeChat Pay, Klarna, Affirm, Amazon Pay, Cash App…). Past about four, Stripe
+# collapses the lot into an accordion with **every** option closed, so a buyer
+# who wants to pay by card lands on a list and has to pick "Card" before a
+# single field appears. With a short list it renders the card form open, which
+# is the one thing almost everybody is going to use.
+#
+# **`STRIPE_PAYMENT_METHOD_CONFIGURATION` is what actually controls this, and
+# the list below is only the fallback.** Naming methods one by one turned out
+# not to be enough: `payment_method_types=['card']` was sent and Stripe's
+# hosted page still offered "Bank · $5 back" and "Klarna · Powered by Link"
+# beside Card, because those ride on **Link**, which is enabled at the account
+# level and is not a member of that list. Three rows is past the point where
+# Stripe collapses them into an accordion with every option closed, so a buyer
+# who wants to pay by card landed on a list and had to pick "Card" before a
+# single field appeared — verified on the real page, twice.
+#
+# A **payment method configuration** is the only thing that answers it: a
+# named set of methods, created once on the Stripe account and referenced per
+# session. Ours (`Cool Nerdz checkout`) has card, Apple Pay and Google Pay on
+# and everything else off — **Link included**, because switching off its two
+# offers while leaving Link itself on changed nothing: they are Link's
+# funding options rather than methods of ours. With Link off the page renders
+# a single Card box with its fields open. It is deliberately **not** the
+# account's default configuration — the default is left exactly as the
+# dashboard has it, so nothing else on the account changes.
+#
+# Unset, the list below is used instead; the two are mutually exclusive at
+# Stripe and the configuration wins. Create the configuration on a new account
+# with `manage.py setup_stripe_payment_methods`.
+STRIPE_PAYMENT_METHOD_CONFIGURATION = os.getenv(
+    'STRIPE_PAYMENT_METHOD_CONFIGURATION', ''
+).strip()
+
+# The fallback, for a deployment with no configuration id. Leave it empty to
+# hand the choice back to the dashboard, which is what Stripe does by default
+# and what put eight methods behind a closed accordion.
+STRIPE_PAYMENT_METHODS = [
+    method.strip()
+    for method in os.getenv('STRIPE_PAYMENT_METHODS', 'card').split(',')
+    if method.strip()
+]
+
+# Where Stripe returns the buyer. One page for both outcomes, which then asks
+# this server what actually happened — a success URL is just a URL, and a
+# browser lands on it whether or not anything was paid.
+PAYMENT_RETURN_PATH = os.getenv('PAYMENT_RETURN_PATH', '/checkout/complete').strip()
+
+# Whether the four pre-Stripe checkout endpoints must refuse.
+#
+# `/enrollments/purchase/`, `/pathways/checkout/` and `/memberships/checkout/`
+# each grant a course, a bundle or a membership outright, with no money
+# involved — which was right while the checkout was a simulation and is a
+# bypass now that it is not. With this on (the default) they answer 402 and
+# point at the Stripe checkout instead; the services behind them are untouched
+# and are still what `payments.services.fulfil_payment` calls once the money
+# has arrived.
+#
+# It is a switch rather than a deletion for two reasons: the existing test
+# suite exercises those services through those endpoints, and a deployment
+# running with no Stripe keys at all (a demo, a client walkthrough) keeps
+# working exactly as it did — `payments.services.gateway_enforced` requires a
+# secret key as well as this flag.
+PAYMENTS_ENFORCE_GATEWAY = os.getenv(
+    'PAYMENTS_ENFORCE_GATEWAY', 'true'
+).strip().lower() in ('true', '1', 'yes')

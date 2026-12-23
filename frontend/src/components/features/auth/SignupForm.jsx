@@ -221,7 +221,10 @@ function PasswordField({
 // taken" error to someone who never entered one.
 function generateUsername(email) {
   const base =
-    email.split("@")[0]?.toLowerCase().replace(/[^a-z0-9_.-]/g, "") || "user";
+    email
+      .split("@")[0]
+      ?.toLowerCase()
+      .replace(/[^a-z0-9_.-]/g, "") || "user";
   const suffix = Math.random().toString(36).slice(2, 6);
   return `${base}-${suffix}`;
 }
@@ -265,7 +268,8 @@ function validateSignupForm(form) {
   }
   // G-006 — Terms/Privacy consent must be ticked before Create account.
   if (!form.acceptedTerms) {
-    errors.acceptedTerms = "Tick the box to agree to the Terms and Privacy policy.";
+    errors.acceptedTerms =
+      "Tick the box to agree to the Terms and Privacy policy.";
   }
   return errors;
 }
@@ -308,7 +312,6 @@ export default function SignupForm() {
     );
   }
 
-
   function updateField(field) {
     return (event) => {
       if (event.target.type === "checkbox") {
@@ -331,7 +334,10 @@ export default function SignupForm() {
         }
         setForm((prev) => ({ ...prev, [field]: value }));
         const liveError = personNameError(value, label);
-        setFieldErrors((prev) => ({ ...prev, [field]: liveError || undefined }));
+        setFieldErrors((prev) => ({
+          ...prev,
+          [field]: liveError || undefined,
+        }));
         return;
       }
 
@@ -582,7 +588,9 @@ export default function SignupForm() {
                 onChange={updateField("firstName")}
               />
               {fieldErrors.firstName && (
-                <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.firstName}</p>
+                <p className="text-cn-xs text-[#b91c1c]">
+                  {fieldErrors.firstName}
+                </p>
               )}
             </div>
             <div className="grid gap-1">
@@ -600,7 +608,9 @@ export default function SignupForm() {
                 onChange={updateField("lastName")}
               />
               {fieldErrors.lastName && (
-                <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.lastName}</p>
+                <p className="text-cn-xs text-[#b91c1c]">
+                  {fieldErrors.lastName}
+                </p>
               )}
             </div>
           </div>
@@ -649,7 +659,9 @@ export default function SignupForm() {
                 value={form.confirmPassword}
                 onChange={updateField("confirmPassword")}
                 isVisible={showConfirmPassword}
-                onToggleVisible={() => setShowConfirmPassword((shown) => !shown)}
+                onToggleVisible={() =>
+                  setShowConfirmPassword((shown) => !shown)
+                }
                 // Live mismatch once both sides have text; submit also collects
                 // empty/mismatch via `validateSignupForm` so empty forms show
                 // every field error together (G-001).
@@ -705,7 +717,9 @@ export default function SignupForm() {
               </span>
             </label>
             {fieldErrors.acceptedTerms && (
-              <p className="text-cn-xs text-[#b91c1c]">{fieldErrors.acceptedTerms}</p>
+              <p className="text-cn-xs text-[#b91c1c]">
+                {fieldErrors.acceptedTerms}
+              </p>
             )}
           </div>
 
