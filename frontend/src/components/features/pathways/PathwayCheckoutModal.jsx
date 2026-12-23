@@ -95,6 +95,7 @@ export default function PathwayCheckoutModal({
   isOpen,
   pathways = [],
   discountPercent = 0,
+  discountNote = "",
   total,
   isSubmitting = false,
   onClose,
@@ -203,6 +204,9 @@ export default function PathwayCheckoutModal({
                   <span className={styles.totalLabel}>Total</span>
                   <span className={styles.totalPrice}>{formatCoursePrice(payable)}</span>
                 </div>
+                {discountNote ? (
+                  <p className={`text-xs leading-snug ${styles.note}`}>{discountNote}</p>
+                ) : null}
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-3.5">

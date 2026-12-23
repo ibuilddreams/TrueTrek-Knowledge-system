@@ -15,6 +15,7 @@ import {
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { formatCoursePrice } from "@/lib/store";
+import { bundleDiscountLimitNote, maxBundleDiscountCount } from "@/lib/bundleDiscount";
 import Loader from "@/components/ui/Loader";
 import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
 
@@ -77,6 +78,10 @@ export default function PathwayCheckoutStep({ selectedPathwayIds, onBack, onComp
   );
   const discountPercent = matchingRule?.discount_percent || 0;
   const estimatedTotal = discountPercent > 0 ? subtotal * (1 - discountPercent / 100) : subtotal;
+  const discountLimitNote = bundleDiscountLimitNote(
+    selectedPathwayIds.length,
+    maxBundleDiscountCount(bundleRules),
+  );
 
   function updateCardField(field, transform) {
     return (event) => {
@@ -187,6 +192,10 @@ export default function PathwayCheckoutStep({ selectedPathwayIds, onBack, onComp
             {formatCoursePrice(estimatedTotal)}
           </span>
         </div>
+
+        {discountLimitNote ? (
+          <p className="text-cn-xs text-cn-ink-2">{discountLimitNote}</p>
+        ) : null}
 
         <p className="text-cn-xs text-cn-muted">
           An estimate — the final price is calculated when you confirm.
