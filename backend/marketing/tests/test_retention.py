@@ -11,6 +11,7 @@ from rest_framework.test import APITestCase
 
 from common.models import Status
 from courses.models import Category, Course, CourseInstructor
+from enrollments.models import Enrollment
 from lessons.models import Lesson
 from marketing.models import (
     CourseUpgradeOffer,
@@ -97,6 +98,9 @@ class RetentionOfferTests(APITestCase):
             pathway=self.recruiting,
             source=PathwayEnrollment.AccessSource.PURCHASE,
             price_paid=self.recruiting.base_price,
+        )
+        Enrollment.objects.create(
+            student=self.student, course=self.course, teacher=self.teacher
         )
         CourseProgress.objects.create(
             student=self.student,
@@ -287,3 +291,46 @@ class RetentionOfferTests(APITestCase):
         self.assertEqual(credit.status_code, status.HTTP_200_OK)
         self.assertIsNone(MarketingSetting.load().referrer_credit_amount)
         self.assertIsNone(credit.data["data"]["referrer_credit_amount"])
+
+    def test_day_90_repeats_the_existing_reactivation_mail(self):
+        from marketing.models import MarketingSetting, ReactivationNotice
+        from marketing.services import send_reactivation_notices
+        from progress.models import LearningActivity
+
+        MarketingSetting.load()
+        PathwayEnrollment.objects.create(
+            user=self.student,
+            pathway=self.recruiting,
+            source=PathwayEnrollment.AccessSource.PURCHASE,
+            price_paid=self.recruiting.base_price,
+        )
+        activity = LearningActivity.objects.create(
+            student=self.student,
+            activity_type=LearningActivity.ActivityType.LESSON_VIEW,
+            course=self.course,
+        )
+        LearningActivity.objects.filter(pk=activity.pk).update(
+            created_at=timezone.now() - timedelta(days=91)
+        )
+
+        send_reactivation_notices()
+        self.assertTrue(
+            ReactivationNotice.objects.filter(
+                user=self.student, kind=ReactivationNotice.Kind.DORMANT
+            ).exists()
+        )
+        self.assertTrue(
+            ReactivationNotice.objects.filter(
+                user=self.student, kind=ReactivationNotice.Kind.DORMANT_DAY_90
+            ).exists()
+        )
+        subjects = [message.subject for message in mail.outbox]
+        self.assertEqual(subjects.count("Pick up your Cool Nerds pathway"), 2)
+
+        send_reactivation_notices()
+        self.assertEqual(
+            [message.subject for message in mail.outbox].count(
+                "Pick up your Cool Nerds pathway"
+            ),
+            2,
+        )

@@ -213,7 +213,7 @@ class MilestoneSms(BaseModel):
     """A milestone text recorded for the phone on file.
 
     This codebase has branded email and no SMS gateway, so the row is the
-    follow-up itself: the same 25/50/80 message, addressed to the stored
+    follow-up itself: the same 20/50/80/100 message, addressed to the stored
     number. It is not marked delivered.
     """
 
@@ -419,6 +419,8 @@ class ReactivationNotice(BaseModel):
     class Kind(models.TextChoices):
         DORMANT = "DORMANT", "Dormant learner"
         LAPSED_MEMBERSHIP = "LAPSED_MEMBERSHIP", "Lapsed membership"
+        DORMANT_DAY_90 = "DORMANT_DAY_90", "Dormant learner day 90"
+        LAPSED_DAY_90 = "LAPSED_DAY_90", "Lapsed membership day 90"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -75,6 +75,8 @@ const TONES = {
 export default function PathwayCheckoutModal({
   isOpen,
   pathways = [],
+  discountPercent = 0,
+  total,
   isSubmitting = false,
   onClose,
   onConfirm,
@@ -96,12 +98,20 @@ export default function PathwayCheckoutModal({
   // What the cards advertise. The server prices the purchase again before a
   // penny is charged (`backend/payments/quotes.py`), so a bundle discount, a
   // completion voucher or account credit can make the figure Stripe asks for
-  // lower than this — never higher. The line below says so rather than
-  // leaving a buyer to notice the difference on the payment dialog.
+  // lower than this — never higher.
   const subtotal = pathways.reduce(
     (sum, pathway) => sum + (Number(pathway.base_price) || 0),
     0,
   );
+  const appliedDiscount = Number(discountPercent) || 0;
+  // The cart bar already shows the discounted figure. Use that same total
+  // here so checkout cannot quote the sticker sum after a discount applied.
+  const payable =
+    total != null && total !== ""
+      ? Number(total)
+      : appliedDiscount > 0
+        ? subtotal * (1 - appliedDiscount / 100)
+        : subtotal;
   const courseCount = pathways.reduce(
     (sum, pathway) => sum + (Number(pathway.course_count) || 0),
     0,
@@ -177,12 +187,20 @@ export default function PathwayCheckoutModal({
                       </span>
                     </div>
                   ))}
+                  {appliedDiscount > 0 && (
+                    <div className="flex items-start justify-between gap-4 text-[13px]">
+                      <span className={`min-w-0 ${styles.lineLabel}`}>Discount</span>
+                      <span className={`flex-none tabular-nums ${styles.linePrice}`}>
+                        -{appliedDiscount}%
+                      </span>
+                    </div>
+                  )}
                   <div
                     className={`flex items-center justify-between gap-4 border-t pt-2.5 ${styles.rule}`}
                   >
                     <b className={`text-sm ${styles.totalLabel}`}>Total</b>
                     <b className={`text-cn-lg tabular-nums ${styles.totalPrice}`}>
-                      {formatCoursePrice(subtotal)}
+                      {formatCoursePrice(payable)}
                     </b>
                   </div>
                   {isBundle && pathways.length <= 5 && (
@@ -218,7 +236,7 @@ export default function PathwayCheckoutModal({
                       </>
                     ) : (
                       <>
-                        Pay {formatCoursePrice(subtotal)}
+                        Pay {formatCoursePrice(payable)}
                         <ArrowRight className="h-4 w-4" />
                       </>
                     )}

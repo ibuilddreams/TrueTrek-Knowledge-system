@@ -10,6 +10,7 @@ from rest_framework.test import APITestCase
 
 from common.models import Status
 from courses.models import Category, Course, CourseInstructor
+from enrollments.models import Enrollment
 from marketing.models import (
     MarketingSetting,
     PathwayCompletionVoucher,
@@ -105,6 +106,9 @@ class MarketingOfferTests(APITestCase):
             source=PathwayEnrollment.AccessSource.PURCHASE,
             price_paid=self.pathway.base_price,
         )
+        Enrollment.objects.create(
+            student=self.student, course=self.course, teacher=self.teacher
+        )
         CourseProgress.objects.create(
             student=self.student,
             course=self.course,
@@ -133,6 +137,75 @@ class MarketingOfferTests(APITestCase):
         self.assertIsNotNone(voucher.redeemed_at)
         self.next_pathway.refresh_from_db()
         self.assertEqual(self.next_pathway.base_price, Decimal("349.00"))
+
+    def test_milestone_mail_uses_enrolled_courses_on_a_purchased_pathway(self):
+        closed = Course.objects.create(
+            title="Closed Course",
+            code="CL101",
+            category=self.category,
+            status=Status.PUBLISHED,
+            amount=Decimal("20.00"),
+        )
+        PathwayCourse.objects.create(pathway=self.pathway, course=closed, order=2)
+        PathwayEnrollment.objects.create(
+            user=self.student,
+            pathway=self.pathway,
+            source=PathwayEnrollment.AccessSource.PURCHASE,
+            price_paid=self.pathway.base_price,
+        )
+        Enrollment.objects.create(
+            student=self.student, course=self.course, teacher=self.teacher
+        )
+        CourseProgress.objects.create(
+            student=self.student,
+            course=self.course,
+            completion_percentage=Decimal("20.00"),
+        )
+        evaluate_pathway_progress(self.student, self.course)
+        self.assertTrue(
+            PathwayMilestoneNotice.objects.filter(
+                user=self.student, pathway=self.pathway, milestone=20
+            ).exists()
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("20% complete", mail.outbox[0].subject)
+
+        CourseProgress.objects.filter(student=self.student, course=self.course).update(
+            completion_percentage=Decimal("50.00")
+        )
+        evaluate_pathway_progress(self.student, self.course)
+        self.assertTrue(
+            PathwayMilestoneNotice.objects.filter(
+                user=self.student, pathway=self.pathway, milestone=50
+            ).exists()
+        )
+        self.assertEqual(len(mail.outbox), 2)
+
+        CourseProgress.objects.filter(student=self.student, course=self.course).update(
+            completion_percentage=Decimal("80.00")
+        )
+        evaluate_pathway_progress(self.student, self.course)
+        self.assertTrue(
+            PathwayMilestoneNotice.objects.filter(
+                user=self.student, pathway=self.pathway, milestone=80
+            ).exists()
+        )
+        self.assertTrue(
+            any("80% complete" in message.subject for message in mail.outbox)
+        )
+
+        CourseProgress.objects.filter(student=self.student, course=self.course).update(
+            completion_percentage=Decimal("100.00")
+        )
+        evaluate_pathway_progress(self.student, self.course)
+        self.assertTrue(
+            PathwayMilestoneNotice.objects.filter(
+                user=self.student, pathway=self.pathway, milestone=100
+            ).exists()
+        )
+        self.assertTrue(
+            any("100% complete" in message.subject for message in mail.outbox)
+        )
 
     def test_referral_pass_opens_one_twenty_dollar_course(self):
         code = referral_code_for(self.student).code

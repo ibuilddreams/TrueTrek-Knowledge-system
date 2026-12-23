@@ -120,5 +120,6 @@ export function usePathwayPurchase(pathway) {
         ...(matchingVoucher?.code ? { voucher_code: matchingVoucher.code } : {}),
       }),
     isSubmitting: checkout.isSubmitting,
+    discountPercent: matchingVoucher ? Number(matchingVoucher.discount_percent) || 0 : 0,
   };
 }
