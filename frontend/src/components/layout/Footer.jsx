@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { FOOTER_LINKS, GOVERNANCE_BADGES } from "@/constants/navigation";
+import { COOKIE_CONSENT_EVENT } from "@/constants/cookies";
 import { ROUTES } from "@/constants/routes";
 
 export default function Footer() {
@@ -92,6 +93,13 @@ export default function Footer() {
             >
               PRIVACY COVENANTS
             </Link>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(COOKIE_CONSENT_EVENT))}
+              className="inline-block text-cn-on-ink-2 transition-[color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:text-cn-on-ink hover:underline"
+            >
+              COOKIE PREFERENCES
+            </button>
           </nav>
         </div>
       </div>

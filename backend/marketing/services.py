@@ -480,15 +480,45 @@ def referral_pass_for_purchase(user, courses, referral_code=None):
         if referral_code:
             raise MarketingError("The referral pass covers one course.")
         return None
-    course = courses[0]
-    limit = settings_row().referral_course_pass_amount
-    if course.amount > limit:
-        if referral_code:
-            raise MarketingError(
-                f"The referral pass covers one course priced at ${limit:.0f}."
-            )
-        return None
+    # The pass takes $20 off one course, whatever that course costs.
     return attribution
+
+
+def preview_referral_pass(user, course_id, raw_code=None):
+    """Say whether this referral can take $20 off the course, without saving it."""
+    from courses.models import Course
+
+    course = Course.objects.filter(pk=course_id).first()
+    if course is None:
+        raise MarketingError("This course could not be found.")
+
+    code = (raw_code or "").strip().upper()
+    attribution = ReferralAttribution.objects.filter(referred=user).first()
+    if code:
+        if user.role != user.Roles.STUDENT:
+            raise MarketingError("Referral codes are for student accounts.")
+        referral = ReferralCode.objects.filter(code=code).select_related("user").first()
+        if referral is None:
+            raise MarketingError("That referral code is not valid.")
+        if referral.user_id == user.id:
+            raise MarketingError("You cannot use your own referral code.")
+        if attribution and attribution.referrer_id != referral.user_id:
+            raise MarketingError("This account is already linked to a referral.")
+    elif attribution is None:
+        raise MarketingError("Enter a referral code.")
+
+    if attribution and attribution.course_pass_redeemed_at:
+        raise MarketingError("This referral pass has already been used.")
+
+    limit = settings_row().referral_course_pass_amount
+    discount = min(limit, course.amount)
+    payable = (course.amount - discount).quantize(Decimal("0.01"))
+    return {
+        "valid": True,
+        "course_amount": str(course.amount),
+        "discount_amount": str(discount),
+        "payable_amount": str(payable),
+    }
 
 
 def redeem_referral_pass(attribution, course):
@@ -575,6 +605,44 @@ def record_sponsor_redemption(user, sponsor, price_paid):
     )
     sponsor.redemption_count = sponsor.redemptions.count()
     sponsor.save(update_fields=["redemption_count", "updated_at"])
+
+
+def _day1_drill_complete(user, day1_on):
+    """Day 1 is done when the student finishes a Daily Drill on or after that day."""
+    if not day1_on:
+        return False
+    from daily_drill.models import AIDrillGeneration, AdminDrillProgress, DrillAttempt
+
+    if DrillAttempt.objects.filter(student=user, attempt_date__gte=day1_on).exists():
+        return True
+    if AIDrillGeneration.objects.filter(
+        student=user, is_completed=True, drill_date__gte=day1_on
+    ).exists():
+        return True
+    return AdminDrillProgress.objects.filter(
+        student=user,
+        status=AdminDrillProgress.ProgressStatus.COMPLETED,
+        schedule__scheduled_date__gte=day1_on,
+    ).exists()
+
+
+def _visible_trial(user, trial, cart):
+    """The 1-lesson trial belongs to an unrecovered abandoned cart.
+
+    After the student buys the pathway, the dashboard stops offering it.
+    """
+    if trial is None:
+        return None
+    if cart is not None and cart.recovered_at is not None:
+        return None
+    # Students who already have a pathway do not see the trial card.
+    has_pathway = PathwayEnrollment.objects.filter(
+        user=user,
+        status=PathwayEnrollment.EnrollmentStatus.ACTIVE,
+    ).exists()
+    if has_pathway:
+        return None
+    return {"lesson_id": trial.lesson_id, "pathway": trial.pathway.name}
 
 
 def marketing_snapshot(user):
@@ -677,8 +745,11 @@ def marketing_snapshot(user):
                 "diagnostic_complete": bool(activation.diagnostic_completed_at),
                 "diagnostic_available": True,
                 "day1_drill_on": activation.day1_drill_on,
+                "day1_drill_complete": _day1_drill_complete(user, activation.day1_drill_on),
+                "weekly_hours": activation.weekly_hours,
                 "weekly_target": activation.weekly_target,
                 "reminder_set": bool(activation.reminder_set_at),
+                "in_first_week": activation.created_at >= timezone.now() - timedelta(days=7),
             }
             if activation
             else None
@@ -701,11 +772,7 @@ def marketing_snapshot(user):
             if upgrade
             else None
         ),
-        "trial_lesson": (
-            {"lesson_id": trial.lesson_id, "pathway": trial.pathway.name}
-            if trial
-            else None
-        ),
+        "trial_lesson": _visible_trial(user, trial, cart),
         "cart_pathway_ids": cart.pathway_ids if cart and cart.recovered_at is None else [],
     }
 

@@ -39,6 +39,17 @@ export default function PrivacyPage() {
             </p>
           ),
         },
+        {
+          heading: "Cookies",
+          body: (
+            <p>
+              Cool Nerdz uses cookies to keep you signed in and to remember
+              your cookie choice. You can accept or reject cookies from the
+              cookie preferences box, and you can open that choice again from
+              the footer.
+            </p>
+          ),
+        },
       ]}
     />
   );

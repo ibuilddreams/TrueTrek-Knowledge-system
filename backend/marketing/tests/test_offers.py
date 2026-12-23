@@ -207,27 +207,34 @@ class MarketingOfferTests(APITestCase):
             any("100% complete" in message.subject for message in mail.outbox)
         )
 
-    def test_referral_pass_opens_one_twenty_dollar_course(self):
+    def test_referral_pass_takes_twenty_dollars_off_one_course(self):
         code = referral_code_for(self.student).code
         self.client.force_authenticate(user=self.friend)
-        attach = self.client.post(reverse("marketing-referral-attach"), {"code": code}, format="json")
-        self.assertEqual(attach.status_code, status.HTTP_200_OK)
-
-        blocked = self.client.post(
-            reverse("enrollment-purchase"),
-            {"course_ids": [self.pricey.id], "referral_code": code},
+        checked = self.client.post(
+            reverse("marketing-referral-check"),
+            {"code": code, "course_id": self.pricey.id},
             format="json",
         )
-        self.assertEqual(blocked.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(checked.status_code, status.HTTP_200_OK)
+        self.assertEqual(checked.data["data"]["discount_amount"], "20.00")
+        self.assertEqual(checked.data["data"]["payable_amount"], "60.00")
+
+        bad = self.client.post(
+            reverse("marketing-referral-check"),
+            {"code": "NOTAREALCODE", "course_id": self.pricey.id},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
 
         bought = self.client.post(
             reverse("enrollment-purchase"),
-            {"course_ids": [self.course.id], "referral_code": code},
+            {"course_ids": [self.pricey.id], "referral_code": code},
             format="json",
         )
         self.assertEqual(bought.status_code, status.HTTP_200_OK)
         attribution = ReferralAttribution.objects.get(referred=self.friend)
         self.assertIsNotNone(attribution.course_pass_redeemed_at)
+        self.assertEqual(attribution.course_pass_course_id, self.pricey.id)
 
     def test_sponsor_code_discounts_membership_without_new_plan(self):
         admin = make_user("admin@example.com", UserModel.Roles.ADMIN)

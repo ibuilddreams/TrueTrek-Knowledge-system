@@ -39,8 +39,19 @@ def get_student_dashboard(user):
     recent_activities = LearningActivity.objects.filter(student=user).order_by("-created_at")[:10]
 
     enrolled_courses = enrollments.count()
-    active_courses = enrollments.filter(status=Enrollment.EnrollmentStatus.ACTIVE).count()
+    # Finishing a course marks CourseProgress complete and leaves the
+    # enrollment ACTIVE, so "in progress" is the active rows that are not
+    # finished. Counting every ACTIVE row made a completed course show up
+    # in both numbers.
+    completed_course_ids = course_progress.filter(is_completed=True).values_list(
+        "course_id", flat=True
+    )
     completed_courses = course_progress.filter(is_completed=True).count()
+    active_courses = (
+        enrollments.filter(status=Enrollment.EnrollmentStatus.ACTIVE)
+        .exclude(course_id__in=completed_course_ids)
+        .count()
+    )
     average_progress = course_progress.aggregate(avg=Avg("completion_percentage"))["avg"] or 0
 
     published_assignments = Assignment.objects.filter(

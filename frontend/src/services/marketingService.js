@@ -4,6 +4,10 @@ export async function getMyMarketing() {
   return backendClient.get("/marketing/me/");
 }
 
+export async function checkReferralCode(payload) {
+  return backendClient.post("/marketing/referral/check/", payload);
+}
+
 export async function savePathwayCart(pathwayIds) {
   return backendClient.post("/marketing/cart/", { pathway_ids: pathwayIds });
 }
@@ -46,6 +50,12 @@ export async function sendAllAccessInvites() {
 
 export async function saveCoachContact(payload) {
   return backendClient.post("/marketing/coach/", payload);
+}
+
+export async function saveWeeklyTarget(weeklyHours) {
+  return backendClient.post("/marketing/weekly-target/", {
+    weekly_hours: weeklyHours,
+  });
 }
 
 export async function getDiagnostic() {

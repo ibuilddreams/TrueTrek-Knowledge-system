@@ -172,6 +172,7 @@ export default function StudentDashboard({ onNavigate }) {
 
   return (
     <div className="grid gap-5">
+      <MarketingOffersCard />
       {/* Hero + progress panel */}
       <div className="grid grid-cols-[minmax(0,8fr)_minmax(0,4fr)] gap-5 max-[72rem]:grid-cols-[minmax(0,1fr)]">
         <PortalCard tone="accent" className="relative overflow-hidden p-8">
@@ -489,7 +490,6 @@ export default function StudentDashboard({ onNavigate }) {
         </PortalCard>
       </div>
 
-      <MarketingOffersCard />
     </div>
   );
 }

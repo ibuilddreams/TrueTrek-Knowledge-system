@@ -26,6 +26,20 @@ export async function getMyWarRoomRooms({ page, pageSize } = {}) {
   return backendClient.get(`/warroom/rooms/${pageQuery({ page, pageSize })}`);
 }
 
+export async function getAllMyWarRoomRooms() {
+  const pageSize = 100;
+  const rooms = [];
+  let page = 1;
+  for (;;) {
+    const response = await getMyWarRoomRooms({ page, pageSize });
+    const payload = response?.data || {};
+    rooms.push(...(payload.results || []));
+    if (!payload.next) break;
+    page += 1;
+  }
+  return rooms;
+}
+
 export async function getRoomMessages(room, { page, pageSize } = {}) {
   return backendClient.get(`${roomPath(room)}/messages/${pageQuery({ page, pageSize })}`);
 }

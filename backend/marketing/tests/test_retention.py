@@ -146,6 +146,25 @@ class RetentionOfferTests(APITestCase):
         trial = self.client.get(reverse("marketing-trial"))
         self.assertEqual(trial.status_code, status.HTTP_200_OK)
         self.assertEqual(trial.data["data"]["title"], "First lesson")
+        snapshot = self.client.get(reverse("marketing-me"))
+        self.assertEqual(snapshot.data["data"]["trial_lesson"]["pathway"], self.recruiting.name)
+        PathwayEnrollment.objects.create(
+            user=self.student,
+            pathway=self.money,
+            source=PathwayEnrollment.AccessSource.PURCHASE,
+            price_paid=self.money.base_price,
+        )
+        with_pathway = self.client.get(reverse("marketing-me"))
+        self.assertIsNone(with_pathway.data["data"]["trial_lesson"])
+        PathwayEnrollment.objects.filter(user=self.student, pathway=self.money).delete()
+        bought = self.client.post(
+            reverse("pathway-checkout"),
+            {"pathway_ids": [self.recruiting.id]},
+            format="json",
+        )
+        self.assertEqual(bought.status_code, status.HTTP_200_OK)
+        after_buy = self.client.get(reverse("marketing-me"))
+        self.assertIsNone(after_buy.data["data"]["trial_lesson"])
         self.assertTrue(any("Buying the courses one by one" in message.body for message in mail.outbox))
 
     def test_gold_and_legacy_seats_open_existing_plans(self):
@@ -213,9 +232,15 @@ class RetentionOfferTests(APITestCase):
         self.client.force_authenticate(user=self.student)
         snapshot = self.client.get(reverse("marketing-me"))
         self.assertEqual(snapshot.status_code, status.HTTP_200_OK)
-        self.assertTrue(snapshot.data["data"]["activation"]["weekly_target"])
+        self.assertIsNone(snapshot.data["data"]["activation"]["day1_drill_on"])
+        self.assertFalse(snapshot.data["data"]["activation"]["diagnostic_complete"])
         calendar = self.client.get(reverse("marketing-calendar"))
-        self.assertIn("BEGIN:VCALENDAR", calendar.data["data"]["ics"])
+        ics = calendar.data["data"]["ics"]
+        self.assertIn("BEGIN:VCALENDAR", ics)
+        self.assertIn("SUMMARY:Cool Nerds Daily Drill", ics)
+        self.assertIn("RRULE:FREQ=WEEKLY", ics)
+        self.assertIn("DTSTART;TZID=", ics)
+        self.assertIn("calendar.google.com/calendar/render", calendar.data["data"]["google_url"])
 
     def test_sprint_keeps_sticker_price_and_admin_sees_impact(self):
         now = timezone.now()
@@ -272,6 +297,17 @@ class RetentionOfferTests(APITestCase):
             format="json",
         )
         self.assertEqual(saved.status_code, status.HTTP_200_OK)
+        self.assertTrue(saved.data["data"]["day1_drill_on"])
+        after_quiz = self.client.get(reverse("marketing-me"))
+        self.assertTrue(after_quiz.data["data"]["activation"]["diagnostic_complete"])
+        self.assertFalse(after_quiz.data["data"]["activation"]["day1_drill_complete"])
+        weekly = self.client.post(
+            reverse("marketing-weekly-target"),
+            {"weekly_hours": 4},
+            format="json",
+        )
+        self.assertEqual(weekly.status_code, status.HTTP_200_OK)
+        self.assertEqual(weekly.data["data"]["weekly_hours"], 4)
         coach = self.client.post(
             reverse("marketing-coach"),
             {"coach_name": "Coach Lee", "coach_email": "coach.lee@example.com"},

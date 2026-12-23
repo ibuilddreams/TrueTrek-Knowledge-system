@@ -191,8 +191,8 @@ def _line_items_for(quote):
         }
         for line in quote.lines
         # Stripe refuses a zero-amount line in a paid session; a course a
-        # referral pass covered is shown as free on our screen and simply
-        # isn't billed here.
+        # referral pass brings to zero is shown as free on our screen and
+        # simply isn't billed here.
         if line.amount > 0
     ]
 

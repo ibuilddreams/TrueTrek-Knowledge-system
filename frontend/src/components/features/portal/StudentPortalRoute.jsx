@@ -59,7 +59,7 @@ export default function StudentPortalRoute({ slug }) {
     if (isResolving) return;
 
     if (!isAuthenticated) {
-      router.replace(ROUTES.LOGIN);
+      router.replace(ROUTES.HOME);
       return;
     }
 
@@ -74,7 +74,7 @@ export default function StudentPortalRoute({ slug }) {
 
   if (isResolving) return <Loader tone="portal" label={PORTAL_LOADING_LABEL} />;
   if (!isAuthenticated) {
-    return <Loader tone="portal" label="Redirecting to sign in..." />;
+    return <Loader tone="portal" label="Redirecting..." />;
   }
   if (isWrongRole) return <Loader tone="portal" label="Redirecting..." />;
 
