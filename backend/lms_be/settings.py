@@ -444,7 +444,10 @@ AI_COURSE_NVIDIA_FALLBACK_MODEL = os.getenv(
 AI_COURSE_NVIDIA_TIMEOUT = int(os.getenv('AI_COURSE_NVIDIA_TIMEOUT', 240))
 
 # Student/guardian ID + face checks need a vision model. Super VL is the
-# multimodal Nemotron; course generation can stay on bolt (text-only JSON).
+# multimodal Nemotron; course generation can stay on Lightning (text-only JSON).
+# Super VL can still answer text while ID photos return 503 because NVIDIA
+# content-safety screening is unavailable. The identity check then uses the
+# Gemini vision models below (AI_CHAT_MODEL / AI_COURSE_GEMINI_*), same rules.
 AI_IDENTITY_NVIDIA_MODEL = os.getenv(
     'AI_IDENTITY_NVIDIA_MODEL', 'nvidia/nemotron-3.5-super-vl-120b-a12b'
 ).strip()

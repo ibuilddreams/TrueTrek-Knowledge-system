@@ -5,7 +5,8 @@ from unittest.mock import MagicMock, patch
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.test import APIClient
 
-from ai_courses.providers.base import ProviderResult
+from ai_courses.providers.base import ProviderResult, ProviderTransportError
+from ai_courses.providers.nvidia import NvidiaProvider
 from student_onboarding.identity_verify import verify_id_and_face, verify_id_same_card
 from student_onboarding.services import start_onboarding_for_signup
 
@@ -83,6 +84,62 @@ class IdentityVerifyServiceTests(TempMediaMixin, TestCase):
         self.assertTrue(result.same_card)
         self.assertFalse(result.face_match)
         self.assertFalse(result.passed)
+
+    @patch("student_onboarding.identity_verify._gemini_identity_providers")
+    @patch("student_onboarding.identity_verify._identity_provider")
+    def test_nvidia_503_falls_back_to_gemini_same_card(
+        self, identity_provider, gemini_providers
+    ):
+        nvidia = MagicMock(spec=NvidiaProvider)
+        nvidia.model = "nvidia-test"
+        nvidia.generate_course.side_effect = ProviderTransportError(
+            "NVIDIA returned a server error (503)."
+        )
+        identity_provider.return_value = nvidia
+
+        gemini = MagicMock()
+        gemini.model = "gemini-test"
+        gemini.generate_course.return_value = ProviderResult(
+            text='{"same_card": true, "reason": ""}',
+            input_tokens=1,
+            output_tokens=1,
+        )
+        gemini_providers.return_value = [gemini]
+
+        result = verify_id_same_card(
+            id_front=_image("front.jpg"),
+            id_back=_image("back.jpg"),
+        )
+
+        self.assertTrue(result.same_card)
+        nvidia.generate_course.assert_called_once()
+        gemini.generate_course.assert_called_once()
+
+    @patch("student_onboarding.identity_verify._gemini_identity_providers")
+    @patch("student_onboarding.identity_verify._identity_provider")
+    def test_nvidia_answer_is_kept_when_the_check_finishes(
+        self, identity_provider, gemini_providers
+    ):
+        nvidia = MagicMock(spec=NvidiaProvider)
+        nvidia.model = "nvidia-test"
+        nvidia.generate_course.return_value = ProviderResult(
+            text='{"same_card": false, "reason": "Different cards."}',
+            input_tokens=1,
+            output_tokens=1,
+        )
+        identity_provider.return_value = nvidia
+        gemini = MagicMock()
+        gemini_providers.return_value = [gemini]
+
+        result = verify_id_same_card(
+            id_front=_image("front.jpg"),
+            id_back=_image("back.jpg"),
+        )
+
+        self.assertFalse(result.same_card)
+        self.assertIn("Different", result.reason)
+        gemini_providers.assert_not_called()
+        gemini.generate_course.assert_not_called()
 
 
 class IdentityVerifyViewTests(TempMediaMixin, TestCase):
