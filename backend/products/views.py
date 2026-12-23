@@ -365,7 +365,12 @@ class MyProductOrdersView(generics.ListAPIView):
     pagination_class = Pagination
 
     def get_queryset(self):
-        return ProductOrder.objects.filter(customer=self.request.user).prefetch_related("items")
+        return ProductOrder.objects.filter(customer=self.request.user).prefetch_related(
+            # `items__product__images` as well as `items`: each line now shows
+            # its listing's card photograph, and without this that is one
+            # query per line (see ProductOrderItemSerializer.get_image_url).
+            "items__product__images"
+        )
 
     def list(self, request, *args, **kwargs):
         page = self.paginate_queryset(self.get_queryset())
@@ -686,7 +691,9 @@ class AdminProductOrderListView(generics.ListAPIView):
     pagination_class = Pagination
 
     def get_queryset(self):
-        queryset = ProductOrder.objects.prefetch_related("items").select_related("customer")
+        queryset = ProductOrder.objects.prefetch_related(
+            "items__product__images"
+        ).select_related("customer")
         params = self.request.query_params
         if params.get("status"):
             queryset = queryset.filter(status=params["status"].upper())
@@ -713,7 +720,7 @@ class AdminProductOrderDetailView(generics.GenericAPIView):
 
     def get_object(self):
         return (
-            ProductOrder.objects.prefetch_related("items")
+            ProductOrder.objects.prefetch_related("items__product__images")
             .select_related("customer")
             .filter(pk=self.kwargs["pk"])
             .first()

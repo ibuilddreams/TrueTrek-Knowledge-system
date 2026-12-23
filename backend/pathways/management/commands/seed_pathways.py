@@ -76,6 +76,7 @@ from django.utils.text import slugify
 from common.models import Status
 from common.ordering import get_next_order
 from courses.models import Category, Course, Tag
+from courses.staffing import staff_courses
 from pathways.models import Audience, Pathway, PathwayCourse, PathwayTier
 from tiers.models import Tier, TierPathway
 
@@ -611,6 +612,7 @@ class Command(BaseCommand):
             return tag_cache[name]
 
         courses_by_code = {}
+        created = []
         created_count = updated_count = untouched_count = carded_count = 0
 
         for course_def in seed["courses"]:
@@ -633,6 +635,7 @@ class Command(BaseCommand):
                     thumbnail=thumbnails.get(code, ""),
                 )
                 course.tags.set(get_tag(name) for name in build_course_tags(seed, tier))
+                created.append(course)
                 created_count += 1
             else:
                 # A card photograph is given to a course that has **none at
@@ -658,11 +661,28 @@ class Command(BaseCommand):
 
             courses_by_code[code] = course
 
+        # A course nobody teaches cannot be enrolled, so a pathway built out
+        # of them sells a bundle that opens nothing — which is exactly what
+        # every sheet seeded here used to do. Staffed on creation only, so a
+        # course an admin has already assigned keeps its own teacher; the
+        # rules live in `courses.staffing`.
+        staffed = staff_courses(created)
+
         self.stdout.write(
             f"  Courses: {created_count} created, {updated_count} refreshed, "
             f"{carded_count} given a photograph, "
             f"{untouched_count} already present and left alone."
         )
+        if created and not staffed:
+            self.stdout.write(
+                self.style.WARNING(
+                    "  No teacher accounts are carrying courses, so the new ones "
+                    "have no instructor and cannot be enrolled yet. Run "
+                    "`manage.py assign_instructors` once the faculty exists."
+                )
+            )
+        elif staffed:
+            self.stdout.write(f"  Instructors: {len(staffed)} new course(s) staffed.")
         return courses_by_code
 
     def _free_course_slug(self, course_def):

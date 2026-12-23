@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CreditCard, Lock, ShieldCheck } from "lucide-react";
+import { ExternalLink, Lock, ShieldCheck, ShoppingBag } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  CHECKOUT_REDIRECT_NOTE,
   CHECKOUT_SECURITY_HEADING,
   CHECKOUT_SECURITY_NOTE,
 } from "@/constants/checkout";
@@ -11,19 +12,10 @@ import { formatCoursePrice } from "@/lib/store";
 import CloseButton from "@/components/ui/CloseButton";
 import { CN_BTN_PRIMARY } from "@/components/ui/cobaltStyles";
 
-function formatCardNumber(value) {
-  const digits = value.replace(/\D/g, "").slice(0, 19);
-  return digits.replace(/(.{4})/g, "$1 ").trim();
-}
-
-function formatExpiry(value) {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}
-
-// Same checkout shell as PathwayCheckoutModal's cobalt tone: overlay scrolls,
-// the scrollbar itself stays hidden, and the card stays `max-w-md`.
+// Same checkout shell as PathwayCheckoutModal's cobalt tone, and the same
+// change: the simulated card fields are gone, because the card is now typed on
+// Stripe's own hosted page. The sponsor code stays — it is ours to validate,
+// and it changes what Stripe is asked to charge.
 const STYLES = {
   overlay: "bg-cn-ink/60",
   panel: "bg-white rounded-cn-lg border-cn-rule shadow-cn-3",
@@ -49,15 +41,6 @@ const STYLES = {
   submit: `${CN_BTN_PRIMARY} w-full`,
 };
 
-function Field({ label, ...inputProps }) {
-  return (
-    <div>
-      <label className={STYLES.fieldLabel}>{label}</label>
-      <input {...inputProps} className={STYLES.field} />
-    </div>
-  );
-}
-
 export default function MembershipCheckoutModal({
   isOpen,
   plan,
@@ -67,12 +50,6 @@ export default function MembershipCheckoutModal({
   onClose,
   onConfirm,
 }) {
-  const [form, setForm] = useState({
-    cardholderName: "",
-    cardNumber: "",
-    expiry: "",
-    cvv: "",
-  });
   const [sponsorCode, setSponsorCode] = useState("");
 
   useEffect(() => {
@@ -84,15 +61,7 @@ export default function MembershipCheckoutModal({
     };
   }, [isOpen]);
 
-  function updateField(field, transform) {
-    return (event) => {
-      const value = transform ? transform(event.target.value) : event.target.value;
-      setForm((prev) => ({ ...prev, [field]: value }));
-    };
-  }
-
   function handleClose() {
-    setForm({ cardholderName: "", cardNumber: "", expiry: "", cvv: "" });
     setSponsorCode("");
     onClose();
   }
@@ -129,11 +98,11 @@ export default function MembershipCheckoutModal({
                   <div
                     className={`flex h-9 w-9 shrink-0 items-center justify-center ${STYLES.badge}`}
                   >
-                    <CreditCard className="h-4 w-4" />
+                    <ShoppingBag className="h-4 w-4" />
                   </div>
                   <div>
                     <h3 className={STYLES.title}>Start {plan.name}</h3>
-                    <p className={STYLES.eyebrow}>Simulated payment — no real charge</p>
+                    <p className={STYLES.eyebrow}>Secure payment by Stripe</p>
                   </div>
                 </div>
 
@@ -153,46 +122,23 @@ export default function MembershipCheckoutModal({
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-3.5">
-                  <Field
-                    label="Sponsor or co-pay code"
-                    placeholder="Optional"
-                    value={sponsorCode}
-                    onChange={(event) => setSponsorCode(event.target.value)}
-                    autoComplete="off"
-                  />
-                  <Field
-                    label="Cardholder name"
-                    placeholder="Jane Doe"
-                    value={form.cardholderName}
-                    onChange={updateField("cardholderName")}
-                    autoComplete="off"
-                  />
-                  <Field
-                    label="Card number"
-                    placeholder="4242 4242 4242 4242"
-                    inputMode="numeric"
-                    value={form.cardNumber}
-                    onChange={updateField("cardNumber", formatCardNumber)}
-                    autoComplete="off"
-                  />
-                  <div className="grid grid-cols-2 gap-3.5">
-                    <Field
-                      label="Expiry date"
-                      placeholder="MM/YY"
-                      inputMode="numeric"
-                      value={form.expiry}
-                      onChange={updateField("expiry", formatExpiry)}
+                  <div>
+                    <label className={STYLES.fieldLabel} htmlFor="membership-sponsor-code">
+                      Sponsor or co-pay code
+                    </label>
+                    <input
+                      id="membership-sponsor-code"
+                      className={STYLES.field}
+                      placeholder="Optional"
+                      value={sponsorCode}
+                      onChange={(event) => setSponsorCode(event.target.value)}
                       autoComplete="off"
+                      disabled={isSubmitting}
                     />
-                    <Field
-                      label="CVV"
-                      placeholder="123"
-                      inputMode="numeric"
-                      type="password"
-                      value={form.cvv}
-                      onChange={updateField("cvv", (v) => v.replace(/\D/g, "").slice(0, 4))}
-                      autoComplete="off"
-                    />
+                    <p className={`mt-1 text-[11px] ${STYLES.note}`}>
+                      A valid code lowers what you&apos;re charged before you reach
+                      Stripe.
+                    </p>
                   </div>
 
                   <div className={`flex items-start gap-2.5 p-3.5 ${STYLES.secureBox}`}>
@@ -206,18 +152,23 @@ export default function MembershipCheckoutModal({
                     </div>
                   </div>
 
-                  <p className={`flex items-center gap-1.5 text-[10px] ${STYLES.note}`}>
-                    This is a demo checkout — no real charge is made.
-                  </p>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className={STYLES.submit}
-                  >
-                    <ShieldCheck className="h-4 w-4" />
-                    {isSubmitting ? "Processing..." : "Confirm Payment"}
+                  <button type="submit" disabled={isSubmitting} className={STYLES.submit}>
+                    {isSubmitting ? (
+                      <>
+                        <ShieldCheck className="h-4 w-4" />
+                        Opening secure payment…
+                      </>
+                    ) : (
+                      <>
+                        <ExternalLink className="h-4 w-4" />
+                        Continue to payment
+                      </>
+                    )}
                   </button>
+
+                  <p className={`text-center text-[10px] ${STYLES.note}`}>
+                    {CHECKOUT_REDIRECT_NOTE}
+                  </p>
                 </form>
               </div>
             </motion.div>

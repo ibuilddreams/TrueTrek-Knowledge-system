@@ -1,3 +1,4 @@
+from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
@@ -7,6 +8,13 @@ from enrollments.models import Enrollment
 from users.models import CustomUser
 
 
+# The pre-Stripe checkout endpoints these exercise now refuse while a
+# payment gateway is configured (`payments.gating`), because they grant
+# outright. The services behind them are unchanged and are what
+# `payments.services.fulfil_payment` calls once the money has arrived, so
+# the gate is switched off here and these go on proving that fulfilment.
+# `payments/tests/test_payments.py::LegacyCheckoutGateTests` proves the gate.
+@override_settings(PAYMENTS_ENFORCE_GATEWAY=False)
 class CoursePurchaseTests(APITestCase):
     def setUp(self):
         self.student = CustomUser.objects.create_user(

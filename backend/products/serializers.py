@@ -452,6 +452,7 @@ class ProductImageWriteSerializer(serializers.ModelSerializer):
 
 class ProductOrderItemSerializer(serializers.ModelSerializer):
     product_slug = serializers.CharField(source="product.slug", read_only=True)
+    image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = ProductOrderItem
@@ -460,6 +461,7 @@ class ProductOrderItemSerializer(serializers.ModelSerializer):
             "product",
             "product_slug",
             "product_name",
+            "image_url",
             "variant",
             "variant_label",
             "unit_price",
@@ -467,6 +469,20 @@ class ProductOrderItemSerializer(serializers.ModelSerializer):
             "line_total",
         ]
         read_only_fields = fields
+
+    def get_image_url(self, item):
+        """The listing's card photograph, so a line is recognisable.
+
+        Read through `product.images.all()` rather than queried, so a view
+        that prefetched `items__product__images` pays nothing per line; the
+        model's own ordering (`order`, then id) is what makes the first one
+        the card's. A view that did not prefetch pays one query per line, so
+        every list view that serves these prefetches it.
+        """
+        image = next(iter(item.product.images.all()), None)
+        if image is None:
+            return None
+        return build_absolute_image_url(self.context.get("request"), image.image)
 
 
 class ProductOrderSerializer(serializers.ModelSerializer):

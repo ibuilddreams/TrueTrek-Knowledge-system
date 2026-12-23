@@ -9,6 +9,7 @@ from common.pagination import Pagination
 from common.response import error_response, success_response
 from courses.models import Course
 from courses.serializers import CourseListSerializer
+from payments.gating import refuse_if_gateway_enforced
 from student_onboarding.permissions import IsApprovedStudent
 from users.permissions import IsAdmin, IsStudent, IsTeacher
 
@@ -342,6 +343,14 @@ class CoursePurchaseView(generics.GenericAPIView):
     permission_classes = [IsStudent, IsApprovedStudent]
 
     def post(self, request):
+        # Payment comes first now. `payments` opens a Stripe Checkout
+        # Session and calls the service below once the money has
+        # actually arrived, so this endpoint — which grants outright —
+        # refuses while a real gateway is configured.
+        refusal = refuse_if_gateway_enforced()
+        if refusal is not None:
+            return refusal
+
         course_ids = request.data.get("course_ids")
 
         # A single id is the common case from the portal's Buy course modal,

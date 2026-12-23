@@ -5,6 +5,7 @@ import {
   Briefcase,
   CalendarCheck,
   Check,
+  CreditCard,
   CircleHelp,
   ClipboardList,
   Coins,
@@ -22,6 +23,7 @@ import {
   MessageCircle,
   MessageCircleQuestion,
   Package,
+  Receipt,
   Route,
   ShieldCheck,
   ShoppingCart,
@@ -106,6 +108,15 @@ const STUDENT_NAV = [
     heading: "You",
     items: [
       { slug: "rewards", label: "Rewards", icon: Gift, title: "Rewards" },
+      // What they have bought and where it has got to. Under "You" rather
+      // than "Learn", because a store order is not a course and the question
+      // it answers is about an account, not a syllabus.
+      {
+        slug: "purchases",
+        label: "Purchases",
+        icon: Receipt,
+        title: "Purchases",
+      },
       {
         slug: "advisor",
         label: "Ask an advisor",
@@ -285,6 +296,16 @@ const ADMIN_NAV = [
         badge: "liveSessions",
       },
       { slug: "questionnaire", label: "Onboarding questions", icon: List, title: "Onboarding questions" },
+    ],
+  },
+  {
+    // Money. Its own group, above the Store's: a payment here may be for a
+    // course, a pathway, a membership or a mug, so filing it under Store
+    // would hide three quarters of it. The Store's Orders screen below is
+    // about postage and dispatch; this one is about what was charged.
+    heading: "Money",
+    items: [
+      { slug: "payments", label: "Payments", icon: CreditCard, title: "Payments" },
     ],
   },
   {

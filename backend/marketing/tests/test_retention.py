@@ -45,6 +45,13 @@ def make_user(email, role, **extra):
 
 
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+# The pre-Stripe checkout endpoints these exercise now refuse while a
+# payment gateway is configured (`payments.gating`), because they grant
+# outright. The services behind them are unchanged and are what
+# `payments.services.fulfil_payment` calls once the money has arrived, so
+# the gate is switched off here and these go on proving that fulfilment.
+# `payments/tests/test_payments.py::LegacyCheckoutGateTests` proves the gate.
+@override_settings(PAYMENTS_ENFORCE_GATEWAY=False)
 class RetentionOfferTests(APITestCase):
     def setUp(self):
         self.teacher = make_user("coach@example.com", UserModel.Roles.TEACHER)

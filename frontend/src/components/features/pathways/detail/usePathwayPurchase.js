@@ -1,20 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { getPortalRouteForRole, ROUTES } from "@/constants/routes";
-import { checkoutPathways, getMyPathways } from "@/services/pathwaysService";
+import { getMyPathways } from "@/services/pathwaysService";
+import { PAYMENT_KINDS } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { getMyMarketing } from "@/services/marketingService";
-import { getApiErrorMessage } from "@/lib/apiErrors";
-import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
 
 // One source of truth for "what can this viewer do with this pathway", shared
 // by the hero CTA and the sticky bar so the two can never disagree. Reuses the
 // store's checkout call, and keeps purchasing student-only exactly as
 // PathwaysStore does.
 export function usePathwayPurchase(pathway) {
-  const queryClient = useQueryClient();
   const { status, isAuthenticated, isStudent, role } = useAuth();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isSignInOpen, setIsSignInOpen] = useState(false);
@@ -44,27 +43,15 @@ export function usePathwayPurchase(pathway) {
     (voucher) => voucher.target_pathway_id === pathway?.id,
   );
 
-  const checkoutMutation = useMutation({
-    mutationFn: () => checkoutPathways([pathway.id], matchingVoucher?.code),
-    onSuccess: (response) => {
-      const result = response?.data || {};
-      if ((result.enrolled_pathways || []).length > 0) {
-        toastSuccess("Payment successful — your pathway is unlocked!");
-      } else if ((result.already_enrolled_pathways || []).length > 0) {
-        toastInfo("You already have access to this pathway.");
-      }
-      (result.failed_pathways || []).forEach((item) =>
-        toastError(`${pathway.name}: ${item.reason}`),
-      );
-
-      setIsCheckoutOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
-      queryClient.invalidateQueries({ queryKey: ["studentDashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["my-marketing"] });
-    },
-    onError: (error) =>
-      toastError(getApiErrorMessage(error, "Checkout failed. Please try again.")),
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser over. Nothing is unlocked here, so the toasts and cache
+  // invalidations that used to live in `onSuccess` have moved to
+  // /checkout/complete, which is a fresh page load and rebuilds them anyway.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "Checkout failed. Please try again.",
+    // Close the review dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => setIsCheckoutOpen(false),
   });
 
   let mode = "buy";
@@ -126,7 +113,12 @@ export function usePathwayPurchase(pathway) {
     closeSignIn: () => setIsSignInOpen(false),
     isCheckoutOpen,
     closeCheckout: () => setIsCheckoutOpen(false),
-    confirmCheckout: () => checkoutMutation.mutate(),
-    isSubmitting: checkoutMutation.isPending,
+    confirmCheckout: () =>
+      checkout.start({
+        kind: PAYMENT_KINDS.PATHWAY,
+        pathway_ids: [pathway.id],
+        ...(matchingVoucher?.code ? { voucher_code: matchingVoucher.code } : {}),
+      }),
+    isSubmitting: checkout.isSubmitting,
   };
 }

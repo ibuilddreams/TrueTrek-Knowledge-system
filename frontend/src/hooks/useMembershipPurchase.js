@@ -11,11 +11,12 @@ import {
 } from "@/constants/studentOnboarding";
 import {
   cancelMembership,
-  checkoutMembership,
   getMyMembership,
   pauseMembership,
   resumeMembership,
 } from "@/services/membershipsService";
+import { PAYMENT_KINDS } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 import { BILLING_INTERVALS, planPrice } from "@/data/pricingPlans";
@@ -61,19 +62,17 @@ export function useMembershipPurchase(plan, interval = BILLING_INTERVALS.MONTHLY
     approval.requiresOnboarding &&
     !approval.isApproved;
 
-  const checkoutMutation = useMutation({
-    mutationFn: (sponsorCode) =>
-      checkoutMembership({ plan: plan.plan, interval, sponsorCode }),
-    onSuccess: () => {
-      toastSuccess("Payment successful — your membership is ready.");
-      setIsCheckoutOpen(false);
-      queryClient.invalidateQueries({ queryKey: ["my-membership"] });
-      queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
-      queryClient.invalidateQueries({ queryKey: ["studentDashboard"] });
-    },
-    onError: (error) =>
-      toastError(getApiErrorMessage(error, "Checkout failed. Please try again.")),
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser to Stripe. The membership period is granted only once the
+  // money has arrived, so the toast and the cache invalidations that used to
+  // follow belong to /checkout/complete — a fresh page load, which rebuilds
+  // them anyway. Pause, resume and cancel are untouched: none of the three
+  // takes money.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "Checkout failed. Please try again.",
+    // Close the plan's review dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => setIsCheckoutOpen(false),
   });
 
   const pauseMutation = useMutation({
@@ -179,8 +178,14 @@ export function useMembershipPurchase(plan, interval = BILLING_INTERVALS.MONTHLY
     closeSignIn: () => setIsSignInOpen(false),
     isCheckoutOpen,
     closeCheckout: () => setIsCheckoutOpen(false),
-    confirmCheckout: (sponsorCode) => checkoutMutation.mutate(sponsorCode),
-    isSubmitting: checkoutMutation.isPending,
+    confirmCheckout: (sponsorCode) =>
+      checkout.start({
+        kind: PAYMENT_KINDS.MEMBERSHIP,
+        plan: plan.plan,
+        interval,
+        ...(sponsorCode ? { sponsor_code: sponsorCode } : {}),
+      }),
+    isSubmitting: checkout.isSubmitting,
     membership,
     canCancel:
       mode === "owned" &&

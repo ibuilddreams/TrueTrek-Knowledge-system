@@ -132,10 +132,22 @@ def get_student_quizzes(student):
 
     latest_attempt_map = {}
     attempt_count_map = {}
+    # "Has this student ever passed this quiz", which is not the same question
+    # as "did their latest attempt pass": attempts are unlimited, so somebody
+    # who clears a quiz and then retakes it for a better mark has a latest
+    # attempt that may be worse, and has still cleared it. It is the rule the
+    # stored course progress counts a quiz by (progress.services.
+    # _passed_quiz_count) and the one QuizzesTab already derives for itself
+    # from the attempt history — sent here so a screen holding only this
+    # payload cannot disagree with the progress ring beside it.
+    passed_quiz_ids = set()
     for attempt in attempts:
         attempt_count_map[attempt.quiz_id] = attempt_count_map.get(attempt.quiz_id, 0) + 1
         if attempt.quiz_id not in latest_attempt_map:
             latest_attempt_map[attempt.quiz_id] = attempt
+        result = getattr(attempt, "result", None)
+        if result is not None and result.is_passed:
+            passed_quiz_ids.add(attempt.quiz_id)
 
     now = timezone.now()
     # One table for every row — it is the same deployment-wide rule, not a
@@ -176,6 +188,7 @@ def get_student_quizzes(student):
                     quiz.number_of_questions if attempts_used else quiz.template_question_count
                 ),
                 "attempts_used": attempts_used,
+                "has_passed": quiz.id in passed_quiz_ids,
                 # Built from the same table that pays, so the rule a student is
                 # shown cannot drift from the rule applied (quizzes/points.py).
                 "score_reward": {

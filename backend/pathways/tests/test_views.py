@@ -78,6 +78,13 @@ class PathwayPermissionTests(PathwayTestCase):
         self.assertTrue(Pathway.objects.filter(name="New Pathway").exists())
 
 
+# The pre-Stripe checkout endpoints these exercise now refuse while a
+# payment gateway is configured (`payments.gating`), because they grant
+# outright. The services behind them are unchanged and are what
+# `payments.services.fulfil_payment` calls once the money has arrived, so
+# the gate is switched off here and these go on proving that fulfilment.
+# `payments/tests/test_payments.py::LegacyCheckoutGateTests` proves the gate.
+@override_settings(PAYMENTS_ENFORCE_GATEWAY=False)
 class PathwayCheckoutTests(PathwayTestCase):
     def test_checkout_grants_pathway_and_course_enrollments(self):
         self.client.force_authenticate(user=self.student)
@@ -555,6 +562,13 @@ class AudienceCourseListTests(PathwayTestCase):
         self.assertEqual(titles, ["Course A", "Course B"])
 
 
+# The pre-Stripe checkout endpoints these exercise now refuse while a
+# payment gateway is configured (`payments.gating`), because they grant
+# outright. The services behind them are unchanged and are what
+# `payments.services.fulfil_payment` calls once the money has arrived, so
+# the gate is switched off here and these go on proving that fulfilment.
+# `payments/tests/test_payments.py::LegacyCheckoutGateTests` proves the gate.
+@override_settings(PAYMENTS_ENFORCE_GATEWAY=False)
 class CustomPathwayTests(PathwayTestCase):
     """The student-built "build your own pathway" bundles."""
 

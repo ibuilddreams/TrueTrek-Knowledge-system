@@ -13,3 +13,4 @@ openpyxl
 nh3
 python-docx
 reportlab
+stripe
