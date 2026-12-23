@@ -8,6 +8,7 @@ import {
   Calendar,
   ClipboardList,
   Coins,
+  CreditCard,
   FileWarning,
   Folder,
   Gift,
@@ -82,6 +83,7 @@ import InvitationsTab from "@/components/features/admin/tabs/InvitationsTab";
 import TestimonialsTab from "@/components/features/admin/tabs/TestimonialsTab";
 import ProductsTab from "@/components/features/admin/tabs/ProductsTab";
 import ProductOrdersTab from "@/components/features/admin/tabs/ProductOrdersTab";
+import PaymentsTab from "@/components/features/admin/tabs/PaymentsTab";
 import DocumentationTab from "@/components/features/admin/tabs/DocumentationTab";
 import InstructionalManualsTab from "@/components/features/admin/tabs/InstructionalManualsTab";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
@@ -112,6 +114,7 @@ const TABS = [
   { id: "wargamer", label: "Tactical wargamer", icon: Theater },
   { id: "brand-kits", label: "Sponsor introductions", icon: Handshake },
   { id: "live-sessions", label: "War room live", icon: Mic },
+  { id: "payments", label: "Payments", icon: CreditCard },
   { id: "products", label: "Store products", icon: Package },
   { id: "store-orders", label: "Store orders", icon: ShoppingCart },
   { id: "rewards", label: "Rewards", icon: Gift },
@@ -147,6 +150,7 @@ const TAB_COMPONENTS = {
   wargamer: WargamerTab,
   "brand-kits": BrandKitsTab,
   "live-sessions": LiveSessionsTab,
+  payments: PaymentsTab,
   products: ProductsTab,
   "store-orders": ProductOrdersTab,
   rewards: RewardsTab,

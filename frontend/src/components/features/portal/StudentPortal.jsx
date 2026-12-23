@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, Suspense } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Lock } from "lucide-react";
 import { usePortalSession } from "@/hooks/usePortalSession";
@@ -12,10 +12,9 @@ import { useDailyDrillToday } from "@/hooks/student/useDailyDrillToday";
 import { AUTH_ROLES } from "@/constants/auth";
 import { ROUTES } from "@/constants/routes";
 import { getPublicCourseBySlug } from "@/services/coursesService";
-import { purchaseCourses } from "@/services/enrollmentsService";
+import { PAYMENT_KINDS } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { getMyMarketing } from "@/services/marketingService";
-import { getApiErrorMessage } from "@/lib/apiErrors";
-import { toastError, toastSuccess } from "@/lib/toast";
 import Loader from "@/components/ui/Loader";
 import PortalShell from "./shell/PortalShell";
 import { StreakChip } from "./shell/PortalTopbar";
@@ -39,6 +38,7 @@ import LiveClassesTab from "./tabs/LiveClassesTab";
 import BrandValidatorTab from "./tabs/BrandValidatorTab";
 import WarRoomLiveTab from "./tabs/WarRoomLiveTab";
 import RewardsTab from "./tabs/RewardsTab";
+import PurchasesTab from "@/components/features/portal/tabs/PurchasesTab";
 import StreakTab from "./tabs/StreakTab";
 import AskAdvisorTab from "./tabs/AskAdvisorTab";
 import MessagesScreen from "@/components/features/messaging/MessagesScreen";
@@ -175,9 +175,7 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
   // "Enroll now" on a store card sends a signed-in student here with
   // `?buy=<slug>`, and the course is fetched by that slug so the modal can
   // name it and price it.
-  const queryClient = useQueryClient();
   const buySlug = searchParams.get("buy");
-  const [isBuying, setIsBuying] = useState(false);
 
   const marketingQuery = useQuery({
     queryKey: ["my-marketing"],
@@ -198,30 +196,27 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser to Stripe. The course is granted only once the money has
+  // arrived, so the toast and the blanket cache invalidation that used to
+  // follow a purchase belong to /checkout/complete, which is a fresh page
+  // load and rebuilds the portal's caches anyway.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "That purchase could not be completed.",
+    // Close the Buy course dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => closeBuyModal(),
+  });
+
   const confirmPurchase = useCallback(
-    async (course, referralCode) => {
-      setIsBuying(true);
-      try {
-        const response = await purchaseCourses(course.id, referralCode);
-        const result = response?.data || {};
-        if (result.already_enrolled?.length) {
-          toastSuccess(`You already have ${course.title}. It's in My courses.`);
-        } else {
-          toastSuccess(`${course.title} is yours — it's in My courses.`);
-        }
-        // The purchase changes what the portal shows, so every list that
-        // counts or names enrolled courses has to be re-read.
-        await queryClient.invalidateQueries();
-        closeBuyModal();
-      } catch (error) {
-        toastError(
-          getApiErrorMessage(error, "That purchase could not be completed."),
-        );
-      } finally {
-        setIsBuying(false);
-      }
+    (course, referralCode) => {
+      checkout.start({
+        kind: PAYMENT_KINDS.COURSE,
+        course_ids: [course.id],
+        ...(referralCode ? { referral_code: referralCode } : {}),
+      });
     },
-    [closeBuyModal, queryClient],
+    [checkout],
   );
 
   if (!isLoggedIn) {
@@ -314,6 +309,7 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
         {activeSlug === "brand-validator" && <BrandValidatorTab />}
         {activeSlug === "warroom-live" && <WarRoomLiveTab />}
         {activeSlug === "rewards" && <RewardsTab />}
+        {activeSlug === "purchases" && <PurchasesTab />}
         {activeSlug === "advisor" && <AskAdvisorTab />}
         {activeSlug === "messages" && <MessagesScreen />}
         {activeSlug === "profile" && <ProfileForm />}
@@ -326,7 +322,7 @@ function StudentPortalContent({ slug = DEFAULT_PORTAL_SLUG }) {
       <BuyCourseModal
         isOpen={Boolean(buySlug) && Boolean(buyCourseQuery.data)}
         course={buyCourseQuery.data}
-        isSubmitting={isBuying}
+        isSubmitting={checkout.isSubmitting}
         onClose={closeBuyModal}
         onConfirm={confirmPurchase}
         referralPassAvailable={Boolean(marketingQuery.data?.referral_pass_available)}

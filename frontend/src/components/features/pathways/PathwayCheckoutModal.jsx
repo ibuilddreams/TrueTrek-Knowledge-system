@@ -1,95 +1,76 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { CreditCard, Lock, ShieldCheck } from "lucide-react";
+import { useEffect } from "react";
+import { ArrowRight, Lock, Route, ShieldCheck } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  CHECKOUT_SECURITY_HEADING,
-  CHECKOUT_SECURITY_NOTE,
-} from "@/constants/checkout";
+import { CHECKOUT_SECURITY_HEADING, CHECKOUT_SECURITY_NOTE } from "@/constants/checkout";
 import { formatCoursePrice } from "@/lib/store";
-import CloseButton from "@/components/ui/CloseButton";
 import { CN_BTN_PRIMARY } from "@/components/ui/cobaltStyles";
+import CloseButton from "@/components/ui/CloseButton";
 
-function formatCardNumber(value) {
-  const digits = value.replace(/\D/g, "").slice(0, 19);
-  return digits.replace(/(.{4})/g, "$1 ").trim();
-}
+// The review step: what you are about to buy, and one button that opens
+// Stripe.
+//
+// It used to carry cardholder name, card number, expiry and CVV — a simulated
+// form whose contents went nowhere. Those are gone rather than rewired: the
+// card is typed into Stripe's own iframe, which opens as a dialog over this
+// one, so a card field here would be one this app has no business rendering —
+// and the fastest way to make a checkout look like a phishing page is to
+// collect a card number on a domain with no reason to want one.
+//
+// What is left is what a confirmation screen is for: the bundle, what it
+// opens, what it costs, and the handover.
 
-function formatExpiry(value) {
-  const digits = value.replace(/\D/g, "").slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}
-
-// This modal opens over four different screens, and they are not all on the
-// same design: `/pathways` is cobalt while the pathway detail page, the custom
-// builder and the student portal's picker are still porcelain. So the look is
-// a prop with the old values as its default, rather than a rewrite — the same
-// `tone` convention the other shared components here use. `porcelain` must keep
-// emitting exactly the classes it emitted before this prop existed.
+// This modal opens over four screens that are not all on the same design:
+// `/pathways` is cobalt while the pathway detail page, the custom builder and
+// the student portal's picker are still porcelain. So the look is a prop with
+// the old values as its default — the same `tone` convention the other shared
+// components here use.
 const TONES = {
   porcelain: {
     overlay: "bg-ink/60",
     panel: "bg-paper rounded-panel border-line shadow-2xl",
     close:
-      "absolute top-4 right-4 text-muted hover:text-ink bg-paper/90 p-2 rounded-full shadow-md z-10 border border-line transition",
+      "absolute top-5 right-5 text-muted hover:text-ink bg-paper/90 p-2 rounded-full shadow-md z-10 border border-line transition",
     badge: "rounded-xl bg-pine text-paper",
-    title: "font-light text-ink",
-    eyebrow: "text-[10px] font-sans uppercase tracking-widest font-medium text-muted",
-    summary: "rounded-xl border border-line bg-porcelain/80",
-    lineLabel: "text-muted truncate",
-    linePrice: "font-sans text-ink shrink-0",
-    totalRule: "border-line",
+    eyebrow: "text-[10px] font-medium uppercase tracking-[0.14em] text-muted",
+    title: "text-[22px] leading-[1.12] font-light text-ink",
+    summary: "border-line bg-porcelain/70",
+    lineLabel: "text-muted",
+    linePrice: "text-ink",
+    rule: "border-line",
     totalLabel: "text-ink",
-    totalPrice: "font-sans font-semibold text-moss",
-    fieldLabel:
-      "text-[9px] font-sans font-medium uppercase tracking-widest text-muted block mb-1.5",
-    field:
-      "w-full px-3.5 py-2.5 bg-porcelain border border-line focus:border-moss rounded-xl text-xs font-sans text-ink placeholder:text-muted focus:outline-none focus:bg-paper transition",
+    totalPrice: "text-moss",
     note: "text-muted",
-    secureBox: "rounded-xl border border-line bg-porcelain/80",
+    secureBox: "border-line bg-porcelain/70",
     secureIcon: "text-moss",
-    secureHeading: "font-sans text-[11px] font-semibold text-ink",
-    secureBody: "text-[11px] leading-relaxed text-muted",
+    secureHeading: "text-ink",
+    secureBody: "text-muted",
     submit:
-      "w-full flex items-center justify-center gap-2 bg-gold hover:brightness-95 text-ink font-sans text-xs font-semibold uppercase tracking-widest py-3.5 rounded-full shadow-md transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed",
+      "w-full flex items-center justify-center gap-2 bg-gold hover:brightness-95 text-ink text-xs font-semibold uppercase tracking-widest py-3.5 rounded-full shadow-md transition-all duration-200 disabled:opacity-70 disabled:cursor-not-allowed",
   },
   cobalt: {
-    overlay: "bg-cn-ink/60",
+    overlay: "bg-cn-ink/65",
     panel: "bg-white rounded-cn-lg border-cn-rule shadow-cn-3",
     close:
-      "absolute top-4 right-4 z-10 rounded-full border border-cn-rule bg-white/90 p-2 text-cn-muted shadow-cn-1 transition-colors duration-150 hover:text-cn-ink",
+      "absolute top-5 right-5 z-10 rounded-cn-sm border border-cn-rule bg-white/90 p-2 text-cn-muted shadow-cn-1 transition-colors duration-150 hover:text-cn-ink",
     badge: "rounded-cn bg-cn-accent text-white",
-    title: "text-cn-lg font-bold tracking-[-0.015em] text-cn-ink",
-    eyebrow: "text-[13px] text-cn-muted",
-    summary: "rounded-cn border border-cn-rule bg-cn-paper-2",
-    lineLabel: "text-cn-muted truncate",
-    linePrice: "font-semibold text-cn-ink shrink-0",
-    totalRule: "border-cn-rule",
+    eyebrow: "text-[11px] font-semibold uppercase tracking-[0.08em] text-cn-muted",
+    title: "text-cn-xl leading-[1.08] font-extrabold tracking-[-0.025em] text-cn-ink",
+    summary: "border-cn-rule bg-cn-paper-2",
+    lineLabel: "text-cn-ink-2",
+    linePrice: "text-cn-ink",
+    rule: "border-cn-rule",
     totalLabel: "text-cn-ink",
-    totalPrice: "font-semibold text-cn-accent",
-    // The design's `.flabel` is a 13px semibold label, not a tracked kicker.
-    fieldLabel: "mb-1.5 block text-[13px] font-semibold text-cn-ink",
-    field:
-      "w-full px-3.5 py-2.5 bg-cn-paper-2 border border-cn-rule focus:border-cn-accent rounded-cn-sm text-xs text-cn-ink placeholder:text-cn-muted focus:outline-none focus:bg-white transition-colors duration-150",
+    totalPrice: "text-cn-ink",
     note: "text-cn-muted",
-    secureBox: "rounded-cn border border-cn-rule bg-cn-paper-2",
+    secureBox: "border-cn-rule bg-cn-paper-2",
     secureIcon: "text-cn-accent",
-    secureHeading: "text-[13px] font-semibold text-cn-ink",
-    secureBody: "text-[13px] leading-relaxed text-cn-muted",
+    secureHeading: "text-cn-ink",
+    secureBody: "text-cn-muted",
     submit: `${CN_BTN_PRIMARY} w-full`,
   },
 };
-
-function Field({ label, styles, ...inputProps }) {
-  return (
-    <div>
-      <label className={styles.fieldLabel}>{label}</label>
-      <input {...inputProps} className={styles.field} />
-    </div>
-  );
-}
 
 export default function PathwayCheckoutModal({
   isOpen,
@@ -102,10 +83,9 @@ export default function PathwayCheckoutModal({
   tone = "porcelain",
 }) {
   const styles = TONES[tone] ?? TONES.porcelain;
-  const [form, setForm] = useState({ cardholderName: "", cardNumber: "", expiry: "", cvv: "" });
 
   // One scroll surface only: lock the page behind the dialog so the body
-  // scrollbar doesn't stack beside the overlay's (double scroller).
+  // scrollbar doesn't stack beside the overlay's.
   useEffect(() => {
     if (!isOpen) return undefined;
     const previous = document.body.style.overflow;
@@ -115,7 +95,14 @@ export default function PathwayCheckoutModal({
     };
   }, [isOpen]);
 
-  const subtotal = pathways.reduce((sum, pathway) => sum + (Number(pathway.base_price) || 0), 0);
+  // What the cards advertise. The server prices the purchase again before a
+  // penny is charged (`backend/payments/quotes.py`), so a bundle discount, a
+  // completion voucher or account credit can make the figure Stripe asks for
+  // lower than this — never higher.
+  const subtotal = pathways.reduce(
+    (sum, pathway) => sum + (Number(pathway.base_price) || 0),
+    0,
+  );
   const appliedDiscount = Number(discountPercent) || 0;
   // The cart bar already shows the discounted figure. Use that same total
   // here so checkout cannot quote the sticker sum after a discount applied.
@@ -125,22 +112,12 @@ export default function PathwayCheckoutModal({
       : appliedDiscount > 0
         ? subtotal * (1 - appliedDiscount / 100)
         : subtotal;
+  const courseCount = pathways.reduce(
+    (sum, pathway) => sum + (Number(pathway.course_count) || 0),
+    0,
+  );
+  const isBundle = pathways.length >= 2;
 
-  function updateField(field, transform) {
-    return (event) => {
-      const value = transform ? transform(event.target.value) : event.target.value;
-      setForm((prev) => ({ ...prev, [field]: value }));
-    };
-  }
-
-  function handleClose() {
-    setForm({ cardholderName: "", cardNumber: "", expiry: "", cvv: "" });
-    onClose();
-  }
-
-  // Dummy checkout — no real payment gateway yet, so there's nothing to
-  // validate here (any card number/expiry/CVV goes through). Real validation
-  // arrives with the real payment integration.
   function handleSubmit(event) {
     event.preventDefault();
     onConfirm();
@@ -153,129 +130,120 @@ export default function PathwayCheckoutModal({
           className={`fixed inset-0 z-[110] overflow-y-auto overscroll-contain backdrop-blur-xs [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden ${styles.overlay}`}
           id="pathway-checkout-modal-layout"
         >
-          {/* min-h-full + items-start keeps a tall card from clipping under the
-              top of the viewport (items-center alone cuts the header). Scroll
-              stays on this overlay; the bar itself is hidden. */}
-          <div className="flex min-h-full items-start justify-center p-6 py-10 sm:items-center">
-          <motion.div
-            initial={{ scale: 0.95, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.95, opacity: 0 }}
-            className={`relative my-auto w-full max-w-md overflow-x-hidden border ${styles.panel}`}
-          >
-            <CloseButton
-              onClick={handleClose}
-              className={styles.close}
-              iconClassName="w-4 h-4"
-            />
+          {/* min-h-full + items-start keeps a tall card from clipping under
+              the top of the viewport. Scroll stays on this overlay; the bar
+              itself is hidden. */}
+          <div className="flex min-h-full items-start justify-center p-4 py-10 sm:items-center">
+            <motion.div
+              initial={{ opacity: 0, y: 14, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.985 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className={`relative my-auto w-full max-w-[460px] overflow-hidden border ${styles.panel}`}
+            >
+              <CloseButton
+                onClick={onClose}
+                className={styles.close}
+                iconClassName="w-4 h-4"
+              />
 
-            <div className="p-6 space-y-5">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className={`w-9 h-9 flex items-center justify-center shrink-0 ${styles.badge}`}
-                >
-                  <CreditCard className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className={styles.title}>Pathway Checkout</h3>
-                  <p className={styles.eyebrow}>Simulated payment — no real charge</p>
-                </div>
-              </div>
-
-              <div className={`p-3.5 space-y-2 ${styles.summary}`}>
-                {pathways.map((pathway) => (
-                  <div key={pathway.id} className="flex items-center justify-between gap-3 text-xs">
-                    <span className={styles.lineLabel}>{pathway.name}</span>
-                    <span className={styles.linePrice}>
-                      {formatCoursePrice(pathway.base_price)}
-                    </span>
-                  </div>
-                ))}
-                {appliedDiscount > 0 && (
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className={styles.lineLabel}>Discount</span>
-                    <span className={styles.linePrice}>-{appliedDiscount}%</span>
-                  </div>
-                )}
-                <div
-                  className={`flex items-center justify-between pt-2 border-t text-xs font-bold ${styles.totalRule}`}
-                >
-                  <span className={styles.totalLabel}>Total</span>
-                  <span className={styles.totalPrice}>{formatCoursePrice(payable)}</span>
-                </div>
-              </div>
-
-              <form onSubmit={handleSubmit} className="space-y-3.5">
-                <Field
-                  label="Cardholder name"
-                  placeholder="Jane Doe"
-                  value={form.cardholderName}
-                  onChange={updateField("cardholderName")}
-                  autoComplete="off"
-                  styles={styles}
-                />
-                <Field
-                  label="Card number"
-                  placeholder="4242 4242 4242 4242"
-                  inputMode="numeric"
-                  value={form.cardNumber}
-                  onChange={updateField("cardNumber", formatCardNumber)}
-                  autoComplete="off"
-                  styles={styles}
-                />
-                {pathways.length >= 2 && pathways.length <= 5 && (
-                  <p className={`text-xs ${styles.note}`}>
-                    This cart keeps the pathway sticker prices and includes a Founding Advisor Review or a live Q&A seat.
-                  </p>
-                )}
-                <div className="grid grid-cols-2 gap-3.5">
-                  <Field
-                    label="Expiry date"
-                    placeholder="MM/YY"
-                    inputMode="numeric"
-                    value={form.expiry}
-                    onChange={updateField("expiry", formatExpiry)}
-                    autoComplete="off"
-                    styles={styles}
-                  />
-                  <Field
-                    label="CVV"
-                    placeholder="123"
-                    inputMode="numeric"
-                    type="password"
-                    value={form.cvv}
-                    onChange={updateField("cvv", (v) => v.replace(/\D/g, "").slice(0, 4))}
-                    autoComplete="off"
-                    styles={styles}
-                  />
-                </div>
-
-                <div className={`flex items-start gap-2.5 p-3.5 ${styles.secureBox}`}>
-                  <Lock
+              <div className="grid gap-6 p-7">
+                <div className="flex items-start gap-3.5">
+                  <span
                     aria-hidden="true"
-                    className={`mt-0.5 w-4 h-4 shrink-0 ${styles.secureIcon}`}
-                  />
-                  <div>
-                    <p className={styles.secureHeading}>{CHECKOUT_SECURITY_HEADING}</p>
-                    <p className={`mt-1 ${styles.secureBody}`}>{CHECKOUT_SECURITY_NOTE}</p>
+                    className={`grid h-11 w-11 flex-none place-items-center ${styles.badge}`}
+                  >
+                    <Route className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 pt-0.5">
+                    <p className={styles.eyebrow}>
+                      {isBundle ? `${pathways.length} pathways` : "Pathway"}
+                    </p>
+                    <h3 className={`mt-1 ${styles.title}`}>
+                      {isBundle
+                        ? "Review your bundle"
+                        : pathways[0]?.name || "Review your purchase"}
+                    </h3>
+                    {courseCount > 0 && (
+                      <p className={`mt-1.5 text-[13px] ${styles.note}`}>
+                        Unlocks {courseCount} course
+                        {courseCount === 1 ? "" : "s"}, yours to keep.
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <p className={`flex items-center gap-1.5 text-[10px] ${styles.note}`}>
-                  This is a demo checkout — no real charge is made.
-                </p>
+                <div className={`grid gap-2.5 rounded-cn border p-4 ${styles.summary}`}>
+                  {pathways.map((pathway) => (
+                    <div
+                      key={pathway.id}
+                      className="flex items-start justify-between gap-4 text-[13px]"
+                    >
+                      <span className={`min-w-0 ${styles.lineLabel}`}>
+                        {pathway.name}
+                      </span>
+                      <span className={`flex-none tabular-nums ${styles.linePrice}`}>
+                        {formatCoursePrice(pathway.base_price)}
+                      </span>
+                    </div>
+                  ))}
+                  {appliedDiscount > 0 && (
+                    <div className="flex items-start justify-between gap-4 text-[13px]">
+                      <span className={`min-w-0 ${styles.lineLabel}`}>Discount</span>
+                      <span className={`flex-none tabular-nums ${styles.linePrice}`}>
+                        -{appliedDiscount}%
+                      </span>
+                    </div>
+                  )}
+                  <div
+                    className={`flex items-center justify-between gap-4 border-t pt-2.5 ${styles.rule}`}
+                  >
+                    <b className={`text-sm ${styles.totalLabel}`}>Total</b>
+                    <b className={`text-cn-lg tabular-nums ${styles.totalPrice}`}>
+                      {formatCoursePrice(payable)}
+                    </b>
+                  </div>
+                  {isBundle && pathways.length <= 5 && (
+                    <p className={`text-[12px] leading-relaxed ${styles.note}`}>
+                      Includes a Founding Advisor Review or a live Q&amp;A seat.
+                    </p>
+                  )}
+                </div>
 
-                <button
-                  type="submit"
-                  disabled={isSubmitting || pathways.length === 0}
-                  className={styles.submit}
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  {isSubmitting ? "Processing..." : "Confirm Payment"}
-                </button>
-              </form>
-            </div>
-          </motion.div>
+                <form onSubmit={handleSubmit} className="grid gap-3.5">
+                  <div className={`flex items-start gap-2.5 rounded-cn border p-3.5 ${styles.secureBox}`}>
+                    <Lock
+                      aria-hidden="true"
+                      className={`mt-0.5 h-4 w-4 flex-none ${styles.secureIcon}`}
+                    />
+                    <p className={`text-[12px] leading-relaxed ${styles.secureBody}`}>
+                      <b className={`font-semibold ${styles.secureHeading}`}>
+                        {CHECKOUT_SECURITY_HEADING}.
+                      </b>{" "}
+                      {CHECKOUT_SECURITY_NOTE}
+                    </p>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || pathways.length === 0}
+                    className={styles.submit}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <ShieldCheck className="h-4 w-4" />
+                        Opening secure payment…
+                      </>
+                    ) : (
+                      <>
+                        Pay {formatCoursePrice(payable)}
+                        <ArrowRight className="h-4 w-4" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
+            </motion.div>
           </div>
         </div>
       )}

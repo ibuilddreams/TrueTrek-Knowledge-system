@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from student_onboarding.models import StudentGuardian, StudentOnboarding
@@ -775,6 +775,13 @@ class AdminDecisionTests(ApiTestCase):
         self.assertEqual(response.status_code, 403)
 
 
+# The pre-Stripe checkout endpoints these exercise now refuse while a
+# payment gateway is configured (`payments.gating`), because they grant
+# outright. The services behind them are unchanged and are what
+# `payments.services.fulfil_payment` calls once the money has arrived, so
+# the gate is switched off here and these go on proving that fulfilment.
+# `payments/tests/test_payments.py::LegacyCheckoutGateTests` proves the gate.
+@override_settings(PAYMENTS_ENFORCE_GATEWAY=False)
 class JoiningTheProgrammeTests(ApiTestCase):
     """The single door approval actually decides."""
 
@@ -810,6 +817,25 @@ class JoiningTheProgrammeTests(ApiTestCase):
         response = self.client.post(
             "/api/memberships/checkout/",
             {"plan": "PERSONAL", "interval": "MONTHLY"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_an_unapproved_applicant_cannot_start_a_stripe_checkout(self):
+        """The door that actually matters now.
+
+        The three above are the pre-Stripe endpoints, which a configured
+        gateway refuses outright; this is the one a student reaches from a Buy
+        button, and approval has to be checked there too — otherwise an
+        undecided applicant could pay for a course they are not yet allowed to
+        join.
+        """
+        self.as_user(self.applicant)
+
+        response = self.client.post(
+            "/api/payments/checkout/",
+            {"kind": "COURSE", "course_ids": [1]},
             format="json",
         )
 

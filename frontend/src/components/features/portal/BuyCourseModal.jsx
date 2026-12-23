@@ -1,19 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lock, X } from "lucide-react";
+import { ExternalLink, Lock, ShieldCheck, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { CHECKOUT_NO_CARD_STORED_NOTE } from "@/constants/checkout";
+import {
+  CHECKOUT_REDIRECT_NOTE,
+  CHECKOUT_SECURITY_HEADING,
+  CHECKOUT_SECURITY_NOTE,
+} from "@/constants/checkout";
 import { formatCoursePrice } from "@/lib/store";
 
-// The portal's "Buy course" dialog, as the design draws it: the course and its
-// price, a total, a payment method, and one button that pays.
+// The portal's "Buy course" dialog: the course and its price, a total, and one
+// button that hands the browser to Stripe.
 //
-// There is no payment gateway behind it, and the note says so in plain words
-// rather than implying a card is charged — the only thing a purchase does is
-// create the enrolment. The method select exists because the design has one;
-// it has a single entry for the same reason the note is there.
-const PAYMENT_METHODS = ["Visa ending 4242 (test)"];
+// The design draws a "payment method" select here and it is deliberately gone.
+// It had one entry, "Visa ending 4242 (test)", which was honest while the
+// checkout was a simulation and would be a fiction now — this app stores no
+// card and has no saved methods to offer. Picking a card is a step Stripe's
+// own page owns.
 
 export default function BuyCourseModal({
   isOpen,
@@ -24,14 +28,10 @@ export default function BuyCourseModal({
   referralPassAvailable = false,
   referralPassAmount = "20",
 }) {
-  const [method, setMethod] = useState(PAYMENT_METHODS[0]);
   const [referralCode, setReferralCode] = useState("");
 
   useEffect(() => {
-    if (isOpen) {
-      setMethod(PAYMENT_METHODS[0]);
-      setReferralCode("");
-    }
+    if (isOpen) setReferralCode("");
   }, [isOpen]);
 
   // Escape closes it, unless a purchase is already in flight — cancelling
@@ -124,37 +124,19 @@ export default function BuyCourseModal({
                 />
               </div>
 
-              <div className="grid gap-1">
-                <label
-                  htmlFor="buy-course-method"
-                  className="text-cn-sm font-semibold text-cn-ink"
-                >
-                  Payment method
-                </label>
-                <select
-                  id="buy-course-method"
-                  value={method}
-                  onChange={(event) => setMethod(event.target.value)}
-                  disabled={isSubmitting}
-                  className="h-[50px] w-full rounded-cn-sm border border-cn-muted bg-white px-4 text-cn-ink transition-colors duration-150 hover:border-cn-ink-2 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cn-accent disabled:opacity-60"
-                >
-                  {PAYMENT_METHODS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
+              <div className="flex items-start gap-2 rounded-cn border border-cn-rule bg-cn-paper-2 p-3">
+                <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-cn-accent" />
+                <span>
+                  <b className="block text-cn-sm text-cn-ink">
+                    {CHECKOUT_SECURITY_HEADING}
+                  </b>
+                  <span className="mt-1 block text-cn-sm leading-relaxed text-cn-ink-2">
+                    {CHECKOUT_SECURITY_NOTE}
+                  </span>
+                </span>
               </div>
 
-              <p className="text-cn-sm text-cn-muted">
-                Prototype checkout: no payment is taken. The course is added to
-                My courses straight away.
-              </p>
-
-              <p className="flex items-start gap-2 rounded-cn border border-cn-rule bg-cn-paper-2 p-3 text-cn-sm leading-relaxed text-cn-ink-2">
-                <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none text-cn-accent" />
-                {CHECKOUT_NO_CARD_STORED_NOTE}
-              </p>
+              <p className="text-cn-sm text-cn-muted">{CHECKOUT_REDIRECT_NOTE}</p>
             </div>
 
             <div className="flex justify-end gap-3 border-t border-cn-rule bg-cn-paper-2 px-8 py-5">
@@ -172,7 +154,17 @@ export default function BuyCourseModal({
                 disabled={isSubmitting}
                 className="inline-flex h-11 items-center justify-center rounded-cn-sm bg-cn-accent px-5 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out enabled:hover:-translate-y-px enabled:hover:bg-cn-accent-2 disabled:opacity-70"
               >
-                {isSubmitting ? "Processing…" : `Pay ${price}`}
+                {isSubmitting ? (
+                  <>
+                    <ShieldCheck className="mr-2 h-4 w-4" />
+                    Opening secure payment…
+                  </>
+                ) : (
+                  <>
+                    <ExternalLink className="mr-2 h-4 w-4" />
+                    {`Pay ${price}`}
+                  </>
+                )}
               </button>
             </div>
           </motion.div>

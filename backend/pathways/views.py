@@ -12,6 +12,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from common.models import Status
 from common.pagination import Pagination
 from common.response import error_response, success_response
+from payments.gating import refuse_if_gateway_enforced
 from student_onboarding.permissions import IsApprovedStudent
 from users.permissions import IsAdmin, IsStudent
 
@@ -584,6 +585,14 @@ class PathwayCheckoutView(generics.GenericAPIView):
     permission_classes = [IsStudent, IsApprovedStudent]
 
     def post(self, request):
+        # Payment comes first now. `payments` opens a Stripe Checkout
+        # Session and calls the service below once the money has
+        # actually arrived, so this endpoint — which grants outright —
+        # refuses while a real gateway is configured.
+        refusal = refuse_if_gateway_enforced()
+        if refusal is not None:
+            return refusal
+
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 

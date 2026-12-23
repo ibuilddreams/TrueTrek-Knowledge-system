@@ -214,10 +214,6 @@ export default function CartDrawer({ isOpen, onClose }) {
       <ProductCheckoutModal
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
-        onPlaced={() => {
-          setIsCheckoutOpen(false);
-          onClose();
-        }}
       />
     </>,
     document.body,

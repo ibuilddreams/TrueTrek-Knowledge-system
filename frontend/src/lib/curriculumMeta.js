@@ -64,6 +64,18 @@ export function getQuizStatusMeta(quiz) {
  * attempted. Separate from the two helpers above, which still serve the
  * screens on the older palette.
  */
+/**
+ * Whether `assignment` has been graded — which is what counts it towards a
+ * course's progress, because a course is finished when its work has been
+ * done *and* assessed, and handing a file in is only half of that. An
+ * assignment carries no pass mark, so a graded submission counts whatever
+ * the mark was. Resubmitting clears the grade and takes it back out, which
+ * is why this reads the status rather than the presence of a submission.
+ */
+export function isAssignmentGraded(assignment) {
+  return assignment?.submission?.status === "GRADED";
+}
+
 export function getPortalAssignmentStatus(assignment) {
   if (assignment?.is_locked) return { label: "Locked", tone: "neutral" };
   const submission = assignment?.submission;
@@ -77,12 +89,27 @@ export function getPortalAssignmentStatus(assignment) {
   return { label: "To do", tone: "neutral" };
 }
 
+/**
+ * Whether this student has ever passed `quiz` — not whether their *latest*
+ * attempt passed. Attempts are unlimited, so somebody who clears a quiz and
+ * then retakes it for a better mark has a latest attempt that may be worse
+ * and has still cleared it. `has_passed` is the server's own answer (see
+ * `quizzes.services.get_student_quizzes`), and is the same rule the stored
+ * course progress counts a quiz by, so a screen reading this agrees with the
+ * progress ring beside it. The fallback is for the payloads that carry a
+ * quiz row without it, such as the course detail's module list.
+ */
+export function hasEverPassedQuiz(quiz) {
+  if (typeof quiz?.has_passed === "boolean") return quiz.has_passed;
+  return quiz?.latest_attempt?.is_passed === true;
+}
+
 export function getPortalQuizStatus(quiz) {
   if (quiz?.is_locked) return { label: "Locked", tone: "neutral" };
   const attempt = quiz?.latest_attempt;
   if (!attempt) return { label: "Not attempted", tone: "neutral" };
   if (attempt.status === "IN_PROGRESS") return { label: "In progress", tone: "warn" };
-  if (attempt.is_passed === true) return { label: "Passed", tone: "ok" };
+  if (hasEverPassedQuiz(quiz)) return { label: "Passed", tone: "ok" };
   if (attempt.is_passed === false) return { label: "Not passed", tone: "bad" };
   return { label: "Submitted", tone: "blue" };
 }

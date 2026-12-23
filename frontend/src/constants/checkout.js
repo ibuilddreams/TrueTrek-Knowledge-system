@@ -1,30 +1,39 @@
 // The reassurance every checkout screen shows about card details, written once
-// so the four surfaces that take a payment (`pathways/PathwayCheckoutModal`,
-// `onboarding/PathwayCheckoutStep`, `store/ProductCheckoutModal` and
-// `portal/BuyCourseModal`) cannot drift into promising different things.
+// so the surfaces that take a payment — `pathways/PathwayCheckoutModal`,
+// `onboarding/PathwayCheckoutStep`, `store/ProductCheckoutModal`,
+// `portal/BuyCourseModal` and `pricing/MembershipCheckoutModal` — cannot drift
+// into promising different things.
 //
-// Every line here has to be true of what this app actually does, because what a
-// checkout page says about a card is the one claim on it a buyer has no way to
-// check. There is **no payment gateway** behind any of these screens: the card
-// fields are a simulation, what is typed into them lives in React state and is
-// never put in a request, and nothing about a card is written to a database. So
-// the promise made here is the stronger and narrower one — it never leaves the
-// browser — rather than the "encrypted in transit, stored with our processor"
-// line a real gateway would print. When a gateway does arrive this wording
-// changes with it, instead of being left standing as a claim nobody kept.
+// Every line here has to be true of what this app actually does, because what
+// a checkout page says about a card is the one claim on it a buyer has no way
+// to check.
+//
+// What it does now is **Stripe hosted Checkout**: pressing the button opens a
+// Stripe Checkout Session on the server and sends the browser to the page
+// Stripe hosts for it. Nothing about a card is rendered, requested, sent or
+// stored by this app — there is no card field left anywhere in it. So the
+// promise is the accurate one, and it names Stripe, because "your card never
+// reaches us" invites the obvious question of who it does reach.
+//
+// This replaced the wording the simulated checkout carried, which said the
+// card number "never leaves your browser". That was true of a form whose
+// fields went nowhere and would have been a lie the moment a real gateway
+// arrived — which is why that file said, in as many words, that the wording
+// changes with it.
 
 export const CHECKOUT_SECURITY_HEADING = "Your card details are safe";
 
 export const CHECKOUT_SECURITY_NOTE =
-  "This page runs over an encrypted connection, and your card number never leaves your browser — we don't send it anywhere, and we don't keep your credit card information on file.";
+  "Payment is handled by Stripe. You finish on Stripe's own secure page, so your card number is never typed into Cool Nerdz and we never see it or store it.";
 
-// For a checkout that asks for no card at all (the merchandise store, where the
-// shop confirms postage and takes payment by email afterwards).
-export const CHECKOUT_NO_CARD_NOTE =
-  "This page runs over an encrypted connection, and we never ask for card details here — so there are none for us to keep. Placing the order reserves it; we email you to confirm postage and take payment before anything is sent.";
+// For the Store's bag, where the order is written down first and paid for on
+// Stripe's page immediately afterwards. Postage is confirmed by email because
+// these are made-to-order goods posted from a supplier.
+export const CHECKOUT_STORE_NOTE =
+  "You finish on Stripe's own secure page — your card number is never typed into Cool Nerdz. Postage is confirmed by email before anything is sent.";
 
-// For a checkout whose only payment control is a stored-method picker (the
-// portal's course purchase), where there is no card field to reassure about but
-// a buyer is still being asked to pay.
-export const CHECKOUT_NO_CARD_STORED_NOTE =
-  "This page runs over an encrypted connection, and we don't keep your credit card information.";
+// The line under a button that hands the browser to Stripe. It says so,
+// because a page that changes domain without warning is the moment a buyer
+// wonders whether they have been sent somewhere they did not mean to go.
+export const CHECKOUT_REDIRECT_NOTE =
+  "You'll finish on Stripe's secure checkout page, then come straight back here.";

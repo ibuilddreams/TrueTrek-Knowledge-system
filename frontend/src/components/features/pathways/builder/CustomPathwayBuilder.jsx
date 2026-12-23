@@ -31,12 +31,13 @@ import {
   getPublicCourses,
 } from "@/services/coursesService";
 import {
-  checkoutPathways,
   createCustomPathway,
   deleteCustomPathway,
   getMyCustomPathways,
   updateCustomPathway,
 } from "@/services/pathwaysService";
+import { PAYMENT_KINDS } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import EmptyState from "@/components/ui/EmptyState";
 import Loader from "@/components/ui/Loader";
@@ -230,39 +231,15 @@ export default function CustomPathwayBuilder() {
     },
   });
 
-  const checkoutMutation = useMutation({
-    mutationFn: (pathwayId) => checkoutPathways([pathwayId]),
-    onSuccess: (response, pathwayId) => {
-      const result = response?.data || {};
-      const enrolled = result.enrolled_pathways || [];
-      const alreadyEnrolled = result.already_enrolled_pathways || [];
-      const failed = result.failed_pathways || [];
-
-      if (enrolled.length > 0) {
-        toastSuccess("Payment successful — your pathway is unlocked!");
-      } else if (alreadyEnrolled.length > 0 && failed.length === 0) {
-        toastInfo("You already have access to this pathway.");
-      }
-
-      (enrolled[0]?.courses_without_instructor || []).forEach((title) => {
-        toastInfo(`${title}: an instructor hasn't been assigned yet.`);
-      });
-      failed.forEach((item) => toastError(item.reason));
-
-      setIsCheckoutOpen(false);
-      if (editingPathway?.id === pathwayId) resetForm();
-
-      queryClient.invalidateQueries({ queryKey: CUSTOM_PATHWAYS_QUERY_KEY });
-      queryClient.invalidateQueries({ queryKey: ["builder-courses"] });
-      queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["store-public-courses"] });
-      queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
-      queryClient.invalidateQueries({ queryKey: ["studentDashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["curriculum-enrollment"] });
-    },
-    onError: (error) => {
-      toastError(getApiErrorMessage(error, "Checkout failed. Please try again."));
-    },
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser to Stripe. Nothing is unlocked here, so the toasts and the
+  // half-dozen cache invalidations this used to run on success belong to
+  // /checkout/complete — a fresh page load, which rebuilds them anyway.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "Checkout failed. Please try again.",
+    // Close the review dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => setIsCheckoutOpen(false),
   });
 
   function handleSubmit({ checkoutAfterSave }) {
@@ -560,7 +537,7 @@ export default function CustomPathwayBuilder() {
               pathways={customPathways}
               isLoading={isLoadingCustomPathways}
               editingId={editingPathway?.id || null}
-              buyingId={checkoutMutation.isPending ? checkoutPathway?.id : null}
+              buyingId={checkout.isSubmitting ? checkoutPathway?.id : null}
               deletingId={deleteMutation.isPending ? pendingDelete?.id : null}
               onBuy={openCheckout}
               onEdit={handleEdit}
@@ -574,9 +551,15 @@ export default function CustomPathwayBuilder() {
         tone="cobalt"
         isOpen={isCheckoutOpen}
         pathways={checkoutPathway ? [checkoutPathway] : []}
-        isSubmitting={checkoutMutation.isPending}
+        isSubmitting={checkout.isSubmitting}
         onClose={() => setIsCheckoutOpen(false)}
-        onConfirm={() => checkoutPathway && checkoutMutation.mutate(checkoutPathway.id)}
+        onConfirm={() =>
+          checkoutPathway &&
+          checkout.start({
+            kind: PAYMENT_KINDS.PATHWAY,
+            pathway_ids: [checkoutPathway.id],
+          })
+        }
       />
 
       <ConfirmDialog

@@ -2,15 +2,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, Layers, Route } from "lucide-react";
-import { checkoutPathways, getMyPathways, getPublicPathways } from "@/services/pathwaysService";
-import { getApiErrorMessage } from "@/lib/apiErrors";
+import { useQuery } from "@tanstack/react-query";
+import { ChevronDown, Layers, Route } from "lucide-react";
+import { getMyPathways, getPublicPathways } from "@/services/pathwaysService";
+import { PAYMENT_KINDS } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { formatCoursePrice } from "@/lib/store";
-import { toastError, toastInfo, toastSuccess } from "@/lib/toast";
 import { useAuth } from "@/hooks/useAuth";
 import PathwayCheckoutModal from "@/components/features/pathways/PathwayCheckoutModal";
-import PathwayCoursesModal from "./PathwayCoursesModal";
 import PathwayPreviewModal from "./PathwayPreviewModal";
 import { PortalIcon, PortalKicker } from "./shell/PortalUI";
 
@@ -24,10 +23,10 @@ const EDGE = 16;
 /** However little room there is, the list never collapses to a sliver. */
 const MIN_HEIGHT = 120;
 
-// Lets a student pick another pathway from a dropdown, pay for it, and go
-// straight to its (now enrolled) courses.
+// Lets a student pick another pathway from a dropdown and buy it. Paying
+// leaves this page for Stripe and comes back to /checkout/complete, which is
+// what sends them on to the courses it unlocked.
 export default function MorePathwaysPicker() {
-  const queryClient = useQueryClient();
   const { isStudent } = useAuth();
   const containerRef = useRef(null);
   const triggerRef = useRef(null);
@@ -40,9 +39,6 @@ export default function MorePathwaysPicker() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [selectedPathway, setSelectedPathway] = useState(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  // Kept after closing so the courses modal's exit animation doesn't go empty.
-  const [purchasedPathway, setPurchasedPathway] = useState(null);
-  const [isCoursesOpen, setIsCoursesOpen] = useState(false);
 
   const { data: allPathways = [], isLoading: isLoadingAll } = useQuery({
     queryKey: ["public-pathways", "portal-picker"],
@@ -159,52 +155,28 @@ export default function MorePathwaysPicker() {
     };
   }, [isMenuOpen]);
 
-  const checkoutMutation = useMutation({
-    mutationFn: (pathway) => checkoutPathways([pathway.id]),
-    onSuccess: (response, pathway) => {
-      const result = response?.data || {};
-      const enrolled = (result.enrolled_pathways?.length || 0) > 0;
-      const already = (result.already_enrolled_pathways?.length || 0) > 0;
-      const failed = result.failed_pathways || [];
-
-      failed.forEach((item) => toastError(`${pathway.name}: ${item.reason}`));
-      (result.enrolled_pathways || []).forEach((item) => {
-        if (item.courses_without_instructor?.length) {
-          toastInfo(
-            "Some courses in this pathway don't have an instructor assigned yet and will be available once they do.",
-          );
-        }
-      });
-
-      if (enrolled) {
-        toastSuccess(`Payment successful — ${pathway.name} is unlocked!`);
-      } else if (already) {
-        toastInfo("You already have access to this pathway.");
-      }
-
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser to Stripe. Nothing is unlocked here, so what used to run in
+  // `onSuccess` — the toasts, the cache invalidations, the post-purchase
+  // courses modal — belongs to /checkout/complete, which is a fresh page
+  // load and rebuilds those caches anyway.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "Checkout failed. Please try again.",
+    // Close the review dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => {
       setIsCheckoutOpen(false);
       setSelectedPathway(null);
-
-      if (enrolled || already) {
-        setPurchasedPathway(pathway);
-        setIsCoursesOpen(true);
-      }
-
-      queryClient.invalidateQueries({ queryKey: ["public-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["my-pathways"] });
-      queryClient.invalidateQueries({ queryKey: ["studentEnrollments"] });
-      queryClient.invalidateQueries({ queryKey: ["studentDashboard"] });
-    },
-    onError: (error) => {
-      toastError(getApiErrorMessage(error, "Checkout failed. Please try again."));
     },
   });
 
   if (!isStudent) return null;
   const isLoading = isLoadingAll || isLoadingMine;
-  // Nothing to offer (already owns everything) — stay out of the way, but
-  // keep rendering while the post-purchase courses modal is still showing.
-  if (!isLoading && availablePathways.length === 0 && !isCoursesOpen) return null;
+  // Nothing to offer (already owns everything) — stay out of the way. The
+  // post-purchase courses modal that used to keep this mounted is gone: a
+  // purchase now finishes on /checkout/complete, which sends the student to
+  // My courses rather than back here.
+  if (!isLoading && availablePathways.length === 0) return null;
 
   function handleSelect(pathway) {
     setPreviewPathway(pathway);
@@ -312,21 +284,21 @@ export default function MorePathwaysPicker() {
         tone="cobalt"
         isOpen={isCheckoutOpen}
         pathways={selectedPathway ? [selectedPathway] : []}
-        isSubmitting={checkoutMutation.isPending}
+        isSubmitting={checkout.isSubmitting}
         onClose={() => {
-          if (checkoutMutation.isPending) return;
+          if (checkout.isSubmitting) return;
           setIsCheckoutOpen(false);
           setSelectedPathway(null);
           // Backing out of payment returns to the preview rather than dropping the student.
           setIsPreviewOpen(true);
         }}
-        onConfirm={() => selectedPathway && checkoutMutation.mutate(selectedPathway)}
-      />
-
-      <PathwayCoursesModal
-        pathway={purchasedPathway}
-        isOpen={isCoursesOpen}
-        onClose={() => setIsCoursesOpen(false)}
+        onConfirm={() =>
+          selectedPathway &&
+          checkout.start({
+            kind: PAYMENT_KINDS.PATHWAY,
+            pathway_ids: [selectedPathway.id],
+          })
+        }
       />
     </>
   );
