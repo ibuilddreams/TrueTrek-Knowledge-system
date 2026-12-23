@@ -260,11 +260,13 @@ def _decorate_pathways(quote, request):
             tier_total=Count("pathway_tiers", distinct=True),
         )
     }
-    # The lead course of every pathway on this quote, in one query, in the
-    # order the pathway's own outline lists them — so the thumbnail is the
-    # one at the top of the page the buyer came from. A course with no
-    # picture is stepped over rather than leaving the line blank.
+    # The courses of every pathway on this quote, in one query, in the order
+    # the pathway's own outline lists them — so the thumbnail is the one at
+    # the top of the page the buyer came from, and a student's own bundle
+    # reads back in the order they built it. A course with no picture is
+    # stepped over rather than leaving the line blank.
     lead_images = {}
+    titles = {}
     for attachment in (
         PathwayCourse.objects.filter(pathway_id__in=ids)
         .select_related("course")
@@ -272,6 +274,7 @@ def _decorate_pathways(quote, request):
     ):
         if attachment.course.thumbnail:
             lead_images.setdefault(attachment.pathway_id, attachment.course.thumbnail)
+        titles.setdefault(attachment.pathway_id, []).append(attachment.course.title)
 
     for line in quote.lines:
         if line.reference_type != "pathway":
@@ -280,6 +283,36 @@ def _decorate_pathways(quote, request):
         if pathway is None:
             continue
         line.image_url = _image_url(request, lead_images.get(pathway.id))
+
+        if pathway.is_custom:
+            # A student's own bundle, built on /pathways/build. It has no
+            # `PathwayTier` rows at all — bands are a thing the client's
+            # curriculum sheets describe and a student picking courses off a
+            # grid never creates — so the tier count below is always zero and
+            # `_counted` drops it, leaving the line reading "5 courses" beside
+            # catalog bundles that say "50 courses · 4 tiers". That reads as a
+            # pathway with its tiers missing rather than as the different kind
+            # of thing it is.
+            #
+            # So this line says what it *is* instead. "Built by you" is the
+            # badge the portal and the builder already put on these, used
+            # here so the last screen before the card form agrees with the one
+            # they came from. The courses follow, because the question
+            # somebody has at a checkout about a bundle they assembled
+            # themselves is whether it holds what they picked — and unlike a
+            # catalog pathway, there is no `summary` to answer it with: the
+            # builder's note is optional, is prompted as "What is this pathway
+            # for?" rather than what is in it, and runs to 500 characters,
+            # which would swallow this whole line on its own.
+            line.description = _truncate(
+                _join(
+                    "Built by you",
+                    _counted(pathway.course_total, "course"),
+                    ", ".join(titles.get(pathway.id, [])),
+                )
+            )
+            continue
+
         line.description = _truncate(
             _join(
                 _counted(pathway.course_total, "course"),

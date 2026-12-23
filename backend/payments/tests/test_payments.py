@@ -835,6 +835,149 @@ class PaymentVisibilityTests(APITestCase):
         self.assertEqual(self.client.get(reverse("payment-admin-stats")).status_code, 403)
 
 
+@override_settings(**STRIPE_SETTINGS)
+class RetryingACheckoutTests(APITestCase):
+    """What the return page offers somebody whose payment did not complete.
+
+    A buyer who pressed Back on Stripe's page has decided nothing except that
+    they are not on the card form any more, so "Try again" has to put them
+    back on it. It used to link to the portal — the right door *after* a
+    purchase and a dead end before one — because the payment carried nothing
+    the screen could restart it from. It carries `retry` now.
+    """
+
+    def setUp(self):
+        self.student = UserModel.objects.create_user(
+            username="buyer", email="buyer@example.com", password="pw-123456", role="STUDENT"
+        )
+        self.teacher = UserModel.objects.create_user(
+            username="t1", email="t1@example.com", password="pw-123456", role="TEACHER"
+        )
+        category = Category.objects.create(name="Cat")
+        self.course = Course.objects.create(
+            title="Buyable",
+            code="RET-001",
+            category=category,
+            status=Status.PUBLISHED,
+            amount=Decimal("49.00"),
+        )
+        CourseInstructor.objects.create(course=self.course, instructor=self.teacher)
+        self.client.force_authenticate(self.student)
+
+    def _payment(self, **kwargs):
+        defaults = {
+            "kind": Payment.Kind.COURSE,
+            "user": self.student,
+            "amount": Decimal("49.00"),
+            "description": "Buyable",
+            "payload": {"course_ids": [self.course.id], "referral_code": None},
+        }
+        defaults.update(kwargs)
+        return Payment.objects.create(**defaults)
+
+    def _read(self, payment):
+        response = self.client.get(reverse("payment-detail", args=[payment.reference]))
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data["data"]
+
+    def test_a_cancelled_payment_says_how_to_start_over(self):
+        payment = self._payment(status=Payment.Status.CANCELLED)
+        self.assertEqual(
+            self._read(payment)["retry"],
+            {"kind": "COURSE", "course_ids": [self.course.id]},
+        )
+
+    def test_a_session_the_buyer_backed_out_of_is_retryable_while_still_pending(self):
+        """Pressing Back at Stripe leaves the session open there for hours,
+        so the row is still PENDING while the buyer is standing in front of a
+        page telling them the payment was cancelled. That is the exact case
+        this field exists for."""
+        payment = self._payment(status=Payment.Status.PENDING)
+        self.assertIsNotNone(self._read(payment)["retry"])
+
+    def test_an_unused_code_is_left_out_rather_than_sent_as_null(self):
+        """`quotes.py` stores one as null and `CheckoutSerializer` would
+        refuse that, so a retry that passed the payload straight through
+        would be refused as a form error."""
+        payment = self._payment(status=Payment.Status.FAILED)
+        self.assertNotIn("referral_code", self._read(payment)["retry"])
+
+    def test_a_code_that_was_used_travels_with_the_retry(self):
+        payment = self._payment(
+            status=Payment.Status.CANCELLED,
+            payload={"course_ids": [self.course.id], "referral_code": "FRIEND5"},
+        )
+        self.assertEqual(self._read(payment)["retry"]["referral_code"], "FRIEND5")
+
+    def test_a_paid_payment_is_never_offered_a_retry(self):
+        """There is nothing to retry and a second charge is the worst
+        possible outcome of a mis-read status."""
+        payment = self._payment(
+            status=Payment.Status.PAID, amount_received=Decimal("49.00")
+        )
+        self.assertIsNone(self._read(payment)["retry"])
+
+    def test_a_refunded_payment_is_never_offered_a_retry(self):
+        payment = self._payment(status=Payment.Status.REFUNDED)
+        self.assertIsNone(self._read(payment)["retry"])
+
+    def test_a_payload_missing_what_the_checkout_needs_offers_no_button(self):
+        """Better no button than one the server answers with a form error."""
+        payment = self._payment(status=Payment.Status.CANCELLED, payload={})
+        self.assertIsNone(self._read(payment)["retry"])
+
+    def test_the_retry_body_is_one_the_checkout_endpoint_accepts(self):
+        """The whole point: what this hands the screen is a request that
+        opens a fresh Stripe session. Re-quoted against the live catalog, so
+        a new reference comes back rather than the dead one."""
+        payment = self._payment(status=Payment.Status.CANCELLED)
+        retry = self._read(payment)["retry"]
+
+        with patch("payments.stripe_gateway.create_checkout_session") as create:
+            create.return_value = FakeSession(
+                {"id": "cs_test_retry", "url": "https://checkout.stripe.com/c/pay/cs_test_retry"}
+            )
+            response = self.client.post(reverse("payment-checkout"), retry, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        data = response.data["data"]
+        self.assertEqual(data["redirect_url"], "https://checkout.stripe.com/c/pay/cs_test_retry")
+        self.assertNotEqual(data["reference"], payment.reference)
+
+    def test_a_store_order_retries_on_the_order_rather_than_its_reference(self):
+        """`order_reference` is on the payload for the receipt's sake and is
+        not something a checkout is started from."""
+        category = ProductCategory.objects.create(name="Goods")
+        product = Product.objects.create(
+            name="Tee", category=category, status=Status.PUBLISHED, base_price=Decimal("25.00")
+        )
+        order = ProductOrder.objects.create(
+            customer=self.student,
+            full_name="A Buyer",
+            email="buyer@example.com",
+            subtotal=Decimal("25.00"),
+            total=Decimal("25.00"),
+        )
+        ProductOrderItem.objects.create(
+            order=order,
+            product=product,
+            product_name="Tee",
+            unit_price=Decimal("25.00"),
+            quantity=1,
+            line_total=Decimal("25.00"),
+        )
+        payment = self._payment(
+            kind=Payment.Kind.PRODUCT_ORDER,
+            status=Payment.Status.CANCELLED,
+            amount=Decimal("25.00"),
+            description=f"Store order {order.reference}",
+            payload={"order_id": order.id, "order_reference": order.reference},
+        )
+
+        retry = self._read(payment)["retry"]
+        self.assertEqual(retry, {"kind": "PRODUCT_ORDER", "order_id": order.id})
+
+
 def stripe_signature(payload, secret, timestamp=None):
     """A real Stripe signature header, so the verified path is exercised too.
 

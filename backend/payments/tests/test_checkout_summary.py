@@ -340,6 +340,57 @@ class CheckoutSummaryTests(APITestCase):
 
         self.assertEqual(items[0]["price_data"]["product_data"], {"name": "My bundle"})
 
+    def test_a_students_own_bundle_names_itself_and_lists_what_is_in_it(self):
+        """A custom pathway has no `PathwayTier` rows and never will, so the
+        tier count a catalog bundle prints is always missing from it. Left at
+        that, it reads on Stripe's page as a pathway whose tiers failed to
+        load rather than as the different kind of thing it is."""
+        pathway = Pathway.objects.create(
+            name="My own run",
+            status=Status.PUBLISHED,
+            base_price=Decimal("98.00"),
+            is_custom=True,
+            created_by=self.student,
+        )
+        for index, title in enumerate(("Negotiating Your Worth", "Reading a Contract")):
+            PathwayCourse.objects.create(
+                pathway=pathway,
+                course=self._course(title=title, code=f"SUM-3{index}"),
+                order=index,
+            )
+
+        self.client.force_authenticate(self.student)
+        items = self._sent_line_items({"kind": "PATHWAY", "pathway_ids": [pathway.id]})
+
+        product_data = items[0]["price_data"]["product_data"]
+        self.assertEqual(product_data["name"], "My own run")
+        self.assertEqual(
+            product_data["description"],
+            "Built by you · 2 courses · Negotiating Your Worth, Reading a Contract",
+        )
+
+    def test_a_students_own_bundle_never_claims_a_tier_count(self):
+        """The bug this replaced: a tier count of zero simply vanished, and a
+        custom bundle sat beside catalog ones saying "50 courses · 4 tiers"
+        with nothing in that slot at all."""
+        pathway = Pathway.objects.create(
+            name="Tierless",
+            status=Status.PUBLISHED,
+            base_price=Decimal("49.00"),
+            is_custom=True,
+            created_by=self.student,
+        )
+        PathwayCourse.objects.create(
+            pathway=pathway, course=self._course(title="One", code="SUM-40"), order=0
+        )
+
+        self.client.force_authenticate(self.student)
+        items = self._sent_line_items({"kind": "PATHWAY", "pathway_ids": [pathway.id]})
+
+        description = items[0]["price_data"]["product_data"]["description"]
+        self.assertNotIn("tier", description)
+        self.assertTrue(description.startswith("Built by you · 1 course · "))
+
     # --- courses and membership ------------------------------------------
 
     def test_a_course_line_carries_its_level_its_length_and_what_it_is_about(self):
