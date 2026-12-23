@@ -20,6 +20,7 @@ import { getActiveSprint, getMyMarketing, savePathwayCart } from "@/services/mar
 import { buildAuthUrl } from "@/lib/authRedirect";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { formatCoursePrice } from "@/lib/store";
+import { bundleDiscountLimitNote, maxBundleDiscountCount } from "@/lib/bundleDiscount";
 import { toastInfo } from "@/lib/toast";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import EmptyState from "@/components/ui/EmptyState";
@@ -116,6 +117,10 @@ export default function PathwaysStore() {
   const selectedTotal = discountPercent
     ? selectedSubtotal * (1 - discountPercent / 100)
     : selectedSubtotal;
+  const discountLimitNote = bundleDiscountLimitNote(
+    selectedPathways.length,
+    maxBundleDiscountCount(bundleRules),
+  );
   const { data: activeSprint } = useQuery({
     queryKey: ["active-sprint"],
     queryFn: async () => (await getActiveSprint())?.data || null,
@@ -345,7 +350,7 @@ export default function PathwaysStore() {
             transition={{ type: "spring", damping: 26, stiffness: 260 }}
             className="fixed bottom-0 inset-x-0 z-40 flex justify-center px-6 pb-6 pointer-events-none"
           >
-            <div className="pointer-events-auto flex w-full max-w-lg items-center gap-5 rounded-cn-lg bg-cn-ink px-5 py-4 shadow-cn-3 sm:w-auto">
+            <div className="pointer-events-auto flex w-full max-w-xl items-center gap-5 rounded-cn-lg bg-cn-ink px-5 py-4 shadow-cn-3 sm:w-auto">
               <div className="min-w-0">
                 <p className="text-xs font-semibold tracking-widest text-cn-on-ink-2 uppercase">
                   {selectedPathways.length} pathway
@@ -355,6 +360,11 @@ export default function PathwaysStore() {
                   {formatCoursePrice(selectedTotal)}
                   {discountPercent > 0 ? ` · ${discountPercent}% off` : ""}
                 </p>
+                {discountLimitNote ? (
+                  <p className="mt-1 max-w-[36ch] text-xs leading-snug text-cn-on-ink-2">
+                    {discountLimitNote}
+                  </p>
+                ) : null}
               </div>
               <button
                 id="pathways-checkout-trigger-btn"
@@ -383,6 +393,7 @@ export default function PathwaysStore() {
         isOpen={isCheckoutOpen}
         pathways={selectedPathways}
         discountPercent={discountPercent}
+        discountNote={discountLimitNote}
         total={selectedTotal}
         isSubmitting={checkout.isSubmitting}
         onClose={() => setIsCheckoutOpen(false)}

@@ -8,6 +8,7 @@ command as the other notices, because this codebase has no separate scheduler.
 
 from datetime import timedelta
 from decimal import Decimal
+from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -254,10 +255,8 @@ def submit_diagnostic(user, option_id):
     plan.diagnostic_question_id = question.id
     plan.diagnostic_option_id = option.id
     plan.diagnostic_completed_at = timezone.now()
-    if not plan.day1_drill_on:
-        plan.day1_drill_on = timezone.localdate()
-    if not plan.weekly_target:
-        plan.weekly_target = "Complete today's Daily Drill"
+    # The diagnostic is what assigns Day 1. Purchase only opens the plan.
+    plan.day1_drill_on = timezone.localdate()
     plan.save()
     return plan
 
@@ -273,6 +272,21 @@ def submit_refresher(user, option_id):
         option_id=option.id,
         completed_at=timezone.now(),
     )
+
+
+def save_weekly_hours(user, weekly_hours):
+    try:
+        hours = int(weekly_hours)
+    except (TypeError, ValueError):
+        return None
+    # A week has 168 hours. The student picks the number; nothing here invents one.
+    if hours < 1 or hours > 168:
+        return None
+    plan, _ = ActivationPlan.objects.get_or_create(user=user)
+    plan.weekly_hours = hours
+    plan.weekly_target = f"{hours} hour{'s' if hours != 1 else ''} a week"
+    plan.save(update_fields=["weekly_hours", "weekly_target", "updated_at"])
+    return plan
 
 
 def save_coach_contact(user, coach_name, coach_email):
@@ -305,35 +319,16 @@ def run_daily_followups():
 
 
 def start_activation(user, pathway):
-    onboarding = StudentOnboarding.objects.filter(user=user).first()
-    weekly = ""
-    if onboarding and onboarding.weekly_commitment:
-        weekly = onboarding.get_weekly_commitment_display()
-    if not weekly:
-        weekly = "Complete today's Daily Drill"
     plan = ActivationPlan.objects.filter(user=user).first()
     created = plan is None
     if created:
         plan = ActivationPlan.objects.create(
             user=user,
             pathway=pathway,
-            day1_drill_on=timezone.localdate(),
-            weekly_target=weekly,
-            reminder_set_at=timezone.now(),
         )
-    else:
-        changed = []
-        if pathway and plan.pathway_id != pathway.id:
-            plan.pathway = pathway
-            changed.append("pathway")
-        if not plan.day1_drill_on:
-            plan.day1_drill_on = timezone.localdate()
-            changed.append("day1_drill_on")
-        if not plan.weekly_target:
-            plan.weekly_target = weekly
-            changed.append("weekly_target")
-        if changed:
-            plan.save(update_fields=changed + ["updated_at"])
+    elif pathway and plan.pathway_id != pathway.id:
+        plan.pathway = pathway
+        plan.save(update_fields=["pathway", "updated_at"])
     if not created:
         return plan
     frontend = settings.FRONTEND_URL.rstrip("/")
@@ -344,10 +339,8 @@ def start_activation(user, pathway):
         paragraphs=[
             f"Hi {_student_name(user)},",
             (
-                "Your Day 1 Daily Drill is ready. "
-                f"Weekly target: {weekly}. "
-                "Take the diagnostic quiz so Day 1 starts from your answers. "
-                "Add the calendar reminder from your portal offers card."
+                "Take the diagnostic quiz first. Your answer assigns the Day 1 Daily Drill. "
+                "Then set your weekly hours and add the calendar reminder from your portal."
             ),
         ],
         action_url=f"{frontend}/pathways/diagnostic",
@@ -356,29 +349,61 @@ def start_activation(user, pathway):
     return plan
 
 
-def calendar_ics(user):
+def _calendar_start(user):
     plan = ActivationPlan.objects.filter(user=user).first()
-    start = plan.day1_drill_on if plan and plan.day1_drill_on else timezone.localdate()
+    if plan and plan.reminder_set_at is None:
+        plan.reminder_set_at = timezone.now()
+        plan.save(update_fields=["reminder_set_at", "updated_at"])
+    day = plan.day1_drill_on if plan and plan.day1_drill_on else timezone.localdate()
+    clock = timezone.localtime(plan.reminder_set_at) if plan and plan.reminder_set_at else timezone.localtime()
+    start = clock.replace(year=day.year, month=day.month, day=day.day, second=0, microsecond=0)
+    return plan, start
+
+
+def calendar_payload(user):
+    """Weekly Daily Drill reminder: title, start date and time, weekly repeat."""
+    plan, start = _calendar_start(user)
+    end = start + timedelta(minutes=30)
+    hours = plan.weekly_hours if plan else None
+    detail = "Weekly reminder for your Daily Drill."
+    if hours:
+        detail = f"Weekly reminder for your Daily Drill. Weekly target: {hours} hours."
+    stamp_start = start.strftime("%Y%m%dT%H%M%S")
+    stamp_end = end.strftime("%Y%m%dT%H%M%S")
+    zone = timezone.get_current_timezone_name()
     lines = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
         "PRODID:-//Cool Nerds//Activation//EN",
+        "BEGIN:VEVENT",
+        f"UID:drill-{user.id}@coolnerds",
+        f"DTSTART;TZID={zone}:{stamp_start}",
+        f"DTEND;TZID={zone}:{stamp_end}",
+        "RRULE:FREQ=WEEKLY",
+        "SUMMARY:Cool Nerds Daily Drill",
+        f"DESCRIPTION:{detail}",
+        "END:VEVENT",
+        "END:VCALENDAR",
     ]
-    for offset in range(7):
-        day = start + timedelta(days=offset)
-        stamp = day.strftime("%Y%m%d")
-        lines.extend(
-            [
-                "BEGIN:VEVENT",
-                f"UID:drill-{user.id}-{stamp}@coolnerds",
-                f"DTSTART;VALUE=DATE:{stamp}",
-                "SUMMARY:Cool Nerds Daily Drill",
-                "DESCRIPTION:Day drill and weekly target reminder.",
-                "END:VEVENT",
-            ]
-        )
-    lines.append("END:VCALENDAR")
-    return "\r\n".join(lines) + "\r\n"
+    google = (
+        "https://calendar.google.com/calendar/render?action=TEMPLATE"
+        f"&text={quote('Cool Nerds Daily Drill')}"
+        f"&dates={stamp_start}/{stamp_end}"
+        f"&ctz={quote(zone)}"
+        "&recur=RRULE:FREQ=WEEKLY"
+        f"&details={quote(detail)}"
+    )
+    return {
+        "ics": "\r\n".join(lines) + "\r\n",
+        "google_url": google,
+        "title": "Cool Nerds Daily Drill",
+        "starts_at": start.isoformat(),
+        "repeat": "WEEKLY",
+    }
+
+
+def calendar_ics(user):
+    return calendar_payload(user)["ics"]
 
 
 def parent_pathway_for_course(course):

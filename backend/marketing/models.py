@@ -336,6 +336,8 @@ class ActivationPlan(BaseModel):
     )
     day1_drill_on = models.DateField(null=True, blank=True)
     weekly_target = models.CharField(max_length=160, blank=True)
+    # Hours the student sets for the week. Empty until they save a number.
+    weekly_hours = models.PositiveSmallIntegerField(null=True, blank=True)
     reminder_set_at = models.DateTimeField(null=True, blank=True)
     diagnostic_question_id = models.PositiveIntegerField(null=True, blank=True)
     diagnostic_option_id = models.PositiveIntegerField(null=True, blank=True)

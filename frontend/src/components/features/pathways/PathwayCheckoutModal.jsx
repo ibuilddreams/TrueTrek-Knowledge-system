@@ -76,6 +76,7 @@ export default function PathwayCheckoutModal({
   isOpen,
   pathways = [],
   discountPercent = 0,
+  discountNote = "",
   total,
   isSubmitting = false,
   onClose,
@@ -203,9 +204,12 @@ export default function PathwayCheckoutModal({
                       {formatCoursePrice(payable)}
                     </b>
                   </div>
+                  {discountNote ? (
+                    <p className={`text-xs leading-snug ${styles.note}`}>{discountNote}</p>
+                  ) : null}
                   {isBundle && pathways.length <= 5 && (
                     <p className={`text-[12px] leading-relaxed ${styles.note}`}>
-                      Includes a Founding Advisor Review or a live Q&amp;A seat.
+                      This cart keeps the pathway sticker prices and includes a Founding Advisor Review or a live Q&amp;A seat.
                     </p>
                   )}
                 </div>

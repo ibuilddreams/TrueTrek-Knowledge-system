@@ -54,7 +54,7 @@ export default function PathwayDiagnosticPage() {
           {error && <p className="mt-4 text-sm">{error}</p>}
           {saved && (
             <p className="mt-6">
-              Day 1 Daily Drill is set for {saved.day1_drill_on}. Weekly target: {saved.weekly_target}.{" "}
+              Day 1 Daily Drill is set for {saved.day1_drill_on}. Set your weekly hours on the dashboard.{" "}
               <Link href={`${ROUTES.STUDENT_PORTAL}/daily`} className="font-semibold text-cn-accent">
                 Open today&apos;s drill
               </Link>

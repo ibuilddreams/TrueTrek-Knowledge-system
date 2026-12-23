@@ -4,7 +4,6 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { ROUTES } from "@/constants/routes";
-import { buildAuthUrl } from "@/lib/authRedirect";
 import Loader from "@/components/ui/Loader";
 import { portalHref } from "@/components/features/portal/shell/portalNav";
 
@@ -24,7 +23,7 @@ export default function ProfilePage() {
     if (isResolving) return;
 
     if (!isAuthenticated) {
-      router.replace(buildAuthUrl(ROUTES.LOGIN, ROUTES.PROFILE));
+      router.replace(ROUTES.HOME);
       return;
     }
 

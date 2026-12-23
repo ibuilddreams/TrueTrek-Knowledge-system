@@ -7,13 +7,14 @@ from users.permissions import IsAdmin, IsStudent
 from .models import SeasonalSprint, SponsorCode
 from .retention import (
     _drill_payload,
-    calendar_ics,
+    calendar_payload,
     diagnostic_question,
     impact_snapshot,
     invite_graduating_families,
     refresher_question,
     save_coach_contact,
     save_pathway_cart,
+    save_weekly_hours,
     submit_diagnostic,
     submit_refresher,
     trial_lesson_payload,
@@ -24,7 +25,13 @@ from .serializers import (
     SponsorCodeSerializer,
     SponsorCodeWriteSerializer,
 )
-from .services import MarketingError, attach_referral, marketing_snapshot, referral_code_for
+from .services import (
+    MarketingError,
+    attach_referral,
+    marketing_snapshot,
+    preview_referral_pass,
+    referral_code_for,
+)
 
 
 class MyMarketingView(APIView):
@@ -36,6 +43,21 @@ class MyMarketingView(APIView):
             marketing_snapshot(request.user),
             message="Marketing offers fetched successfully",
         )
+
+
+class CheckReferralView(APIView):
+    permission_classes = [IsAuthenticated, IsStudent]
+
+    def post(self, request):
+        try:
+            payload = preview_referral_pass(
+                request.user,
+                request.data.get("course_id"),
+                request.data.get("code"),
+            )
+        except MarketingError as exc:
+            return error_response(message=str(exc), status_code=400)
+        return success_response(payload, message="Referral code is valid.")
 
 
 class AttachReferralView(APIView):
@@ -78,7 +100,7 @@ class ActivationCalendarView(APIView):
 
     def get(self, request):
         return success_response(
-            {"ics": calendar_ics(request.user)},
+            calendar_payload(request.user),
             message="Calendar reminder ready",
         )
 
@@ -173,6 +195,22 @@ class CoachContactView(APIView):
         return success_response(
             {"coach_name": contact.coach_name, "coach_email": contact.coach_email},
             message="Coach contact saved.",
+        )
+
+
+class WeeklyTargetView(APIView):
+    permission_classes = [IsAuthenticated, IsStudent]
+
+    def post(self, request):
+        plan = save_weekly_hours(request.user, request.data.get("weekly_hours"))
+        if plan is None:
+            return error_response(
+                message="Enter your weekly target as a number of hours.",
+                status_code=400,
+            )
+        return success_response(
+            {"weekly_hours": plan.weekly_hours, "weekly_target": plan.weekly_target},
+            message="Weekly target saved.",
         )
 
 

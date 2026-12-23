@@ -4,7 +4,6 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { ROUTES } from "@/constants/routes";
-import { buildAuthUrl } from "@/lib/authRedirect";
 import Loader from "@/components/ui/Loader";
 import { portalHref } from "@/components/features/portal/shell/portalNav";
 
@@ -27,7 +26,7 @@ function MessagesRedirect() {
     if (isResolving) return;
 
     if (!isAuthenticated) {
-      router.replace(buildAuthUrl(ROUTES.LOGIN, ROUTES.MESSAGES));
+      router.replace(ROUTES.HOME);
       return;
     }
 

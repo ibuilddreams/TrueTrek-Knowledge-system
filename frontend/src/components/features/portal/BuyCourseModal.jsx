@@ -9,6 +9,9 @@ import {
   CHECKOUT_SECURITY_NOTE,
 } from "@/constants/checkout";
 import { formatCoursePrice } from "@/lib/store";
+import { getApiErrorMessage } from "@/lib/apiErrors";
+import { toastError } from "@/lib/toast";
+import { checkReferralCode } from "@/services/marketingService";
 
 // The portal's "Buy course" dialog: the course and its price, a total, and one
 // button that hands the browser to Stripe.
@@ -29,10 +32,20 @@ export default function BuyCourseModal({
   referralPassAmount = "20",
 }) {
   const [referralCode, setReferralCode] = useState("");
+  const [referralState, setReferralState] = useState("idle");
+  const [discountAmount, setDiscountAmount] = useState(0);
 
   useEffect(() => {
-    if (isOpen) setReferralCode("");
-  }, [isOpen]);
+    if (isOpen) {
+      setReferralCode("");
+      setReferralState(referralPassAvailable ? "valid" : "idle");
+      setDiscountAmount(
+        referralPassAvailable
+          ? Math.min(Number(referralPassAmount) || 0, Number(course?.amount) || 0)
+          : 0,
+      );
+    }
+  }, [isOpen, referralPassAvailable, referralPassAmount, course?.amount]);
 
   // Escape closes it, unless a purchase is already in flight — cancelling
   // mid-request would leave the student unsure whether they had bought it.
@@ -45,10 +58,47 @@ export default function BuyCourseModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isOpen, isSubmitting, onClose]);
 
-  const passCoversCourse =
-    Number(course?.amount) <= Number(referralPassAmount) &&
-    (referralPassAvailable || Boolean(referralCode.trim()));
-  const price = formatCoursePrice(passCoversCourse ? 0 : course?.amount);
+  useEffect(() => {
+    if (!isOpen || !course?.id) return undefined;
+    const code = referralCode.trim();
+    if (!code) {
+      if (referralPassAvailable) {
+        setReferralState("valid");
+        setDiscountAmount(
+          Math.min(Number(referralPassAmount) || 0, Number(course.amount) || 0),
+        );
+      } else {
+        setReferralState("idle");
+        setDiscountAmount(0);
+      }
+      return undefined;
+    }
+
+    setReferralState("checking");
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await checkReferralCode({
+          code,
+          course_id: course.id,
+        });
+        const discount = Number(response?.data?.discount_amount || 0);
+        setDiscountAmount(discount);
+        setReferralState("valid");
+      } catch (error) {
+        setDiscountAmount(0);
+        setReferralState("invalid");
+        toastError(getApiErrorMessage(error, "That referral code is not valid."));
+      }
+    }, 400);
+
+    return () => window.clearTimeout(timer);
+  }, [isOpen, course?.id, course?.amount, referralCode, referralPassAvailable, referralPassAmount]);
+
+  const courseAmount = Number(course?.amount) || 0;
+  const payable = Math.max(courseAmount - discountAmount, 0);
+  const price = formatCoursePrice(payable);
+  const originalPrice = formatCoursePrice(courseAmount);
+  const codeReady = referralState !== "checking";
 
   return (
     <AnimatePresence>
@@ -97,8 +147,19 @@ export default function BuyCourseModal({
                     </small>
                   )}
                 </span>
-                <b className="flex-none tabular-nums text-cn-ink">{price}</b>
+                <b className="flex-none tabular-nums text-cn-ink">
+                  {discountAmount > 0 ? price : originalPrice}
+                </b>
               </div>
+
+              {discountAmount > 0 && (
+                <div className="flex items-center justify-between gap-4 text-cn-sm">
+                  <span className="text-cn-ink-2">Referral discount</span>
+                  <span className="font-semibold tabular-nums text-cn-ink">
+                    -{formatCoursePrice(discountAmount)}
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between gap-4 border-t border-cn-rule pt-5">
                 <b className="text-cn-ink">Total</b>
@@ -118,10 +179,18 @@ export default function BuyCourseModal({
                   id="buy-course-referral"
                   value={referralCode}
                   onChange={(event) => setReferralCode(event.target.value)}
-                  placeholder={`Optional — $${Number(referralPassAmount).toFixed(0)} course pass`}
+                  placeholder={`Optional — $${Number(referralPassAmount).toFixed(0)} off`}
                   disabled={isSubmitting}
                   className="h-[50px] w-full rounded-cn-sm border border-cn-muted bg-white px-4 text-cn-ink"
                 />
+                {referralState === "checking" && (
+                  <p className="text-cn-sm text-cn-muted">Checking referral code...</p>
+                )}
+                {referralState === "valid" && (referralCode.trim() || referralPassAvailable) && (
+                  <p className="text-cn-sm font-semibold text-cn-ok">
+                    Referral code is valid. ${Number(discountAmount).toFixed(0)} off.
+                  </p>
+                )}
               </div>
 
               <div className="flex items-start gap-2 rounded-cn border border-cn-rule bg-cn-paper-2 p-3">
@@ -150,8 +219,13 @@ export default function BuyCourseModal({
               </button>
               <button
                 type="button"
-                onClick={() => onConfirm(course, referralCode.trim())}
-                disabled={isSubmitting}
+                onClick={() =>
+                  onConfirm(
+                    course,
+                    referralState === "valid" ? referralCode.trim() : "",
+                  )
+                }
+                disabled={isSubmitting || !codeReady}
                 className="inline-flex h-11 items-center justify-center rounded-cn-sm bg-cn-accent px-5 text-cn-sm font-semibold text-white transition-[background-color,transform] duration-150 ease-cn-out enabled:hover:-translate-y-px enabled:hover:bg-cn-accent-2 disabled:opacity-70"
               >
                 {isSubmitting ? (

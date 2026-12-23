@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { formatDayMonth, formatTime, isSameZonedDay } from "@/lib/datetime";
 import RoomAvatar from "./RoomAvatar";
 
@@ -17,9 +18,14 @@ function formatTimestamp(isoString) {
 
 export default function RoomListItem({ room, isSelected, onSelect }) {
   const lastMessage = room.last_message;
+  const rowRef = useRef(null);
+
+  useEffect(() => {
+    if (isSelected) rowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [isSelected]);
 
   return (
-    <li>
+    <li ref={rowRef}>
       <button
         type="button"
         onClick={onSelect}

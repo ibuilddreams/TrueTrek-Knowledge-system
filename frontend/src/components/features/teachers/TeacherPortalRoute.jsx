@@ -31,7 +31,7 @@ export default function TeacherPortalRoute({ slug }) {
     if (isResolving) return;
 
     if (!isAuthenticated) {
-      router.replace(ROUTES.LOGIN);
+      router.replace(ROUTES.HOME);
       return;
     }
 
@@ -51,7 +51,7 @@ export default function TeacherPortalRoute({ slug }) {
   }
 
   if (!isAuthenticated) {
-    return <Loader tone="portal" label="Redirecting to sign in..." />;
+    return <Loader tone="portal" label="Redirecting..." />;
   }
 
   if (role !== AUTH_ROLES.FACULTY) {

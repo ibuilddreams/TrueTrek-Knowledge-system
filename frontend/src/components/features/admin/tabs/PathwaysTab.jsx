@@ -589,7 +589,7 @@ export default function PathwaysTab() {
       <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p overflow-hidden p-4">
         <h3 className="text-sm font-bold text-cn-p-ink">Referrer account credit</h3>
         <p className="mt-1 text-xs text-cn-p-ink-2">
-          The friend still gets the $20 course pass. Set the referrer credit here. Checkout leaves credit unposted while this is empty.
+          The friend still gets $20 off one course. Set the referrer credit here. Checkout leaves credit unposted while this is empty.
         </p>
         <form
           className="mt-3 flex flex-wrap gap-2"

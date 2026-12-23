@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircle, RefreshCw } from "lucide-react";
-import { getMyWarRoomRooms } from "@/services/warRoomService";
+import { getAllMyWarRoomRooms } from "@/services/warRoomService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { roomKey } from "@/lib/warRoom";
 import {
@@ -22,16 +23,20 @@ export default function WarRoomScreen({ showExampleConversation = false }) {
   // moment it was picked — its last message and member count stay live.
   // Teacher portal opens on the Oumar & Matt example so a first visit has a
   // reference thread instead of an empty pane.
+  const searchParams = useSearchParams();
+  const courseId = searchParams.get("course");
+  const requestedKey = courseId ? `course-${courseId}` : null;
   const [selectedKey, setSelectedKey] = useState(
-    showExampleConversation ? WAR_ROOM_EXAMPLE_KEY : null,
+    showExampleConversation ? WAR_ROOM_EXAMPLE_KEY : requestedKey,
   );
+
+  useEffect(() => {
+    if (requestedKey) setSelectedKey(requestedKey);
+  }, [requestedKey]);
 
   const roomsQuery = useQuery({
     queryKey: ["warroomRooms"],
-    queryFn: async () => {
-      const response = await getMyWarRoomRooms({ pageSize: 50 });
-      return response?.data?.results || [];
-    },
+    queryFn: getAllMyWarRoomRooms,
     refetchInterval: 15000,
   });
 
@@ -52,9 +57,19 @@ export default function WarRoomScreen({ showExampleConversation = false }) {
   const selectedRoom = useMemo(() => {
     const match = displayRooms.find((room) => roomKey(room) === selectedKey);
     if (match) return match;
+    if (courseId) {
+      const courseRoom = displayRooms.find(
+        (room) =>
+          (room.scope || "COURSE") === "COURSE" && String(room.id) === String(courseId),
+      );
+      if (courseRoom) return courseRoom;
+    }
     if (showExampleConversation) return WAR_ROOM_EXAMPLE_ROOM;
+    // A course page asked for that course's room. Do not open the pathway
+    // room that happens to sit first in the list.
+    if (requestedKey) return null;
     return rooms[0] || null;
-  }, [displayRooms, rooms, selectedKey, showExampleConversation]);
+  }, [displayRooms, rooms, selectedKey, showExampleConversation, requestedKey, courseId]);
 
   const isExampleSelected = Boolean(selectedRoom?.is_example);
 

@@ -673,7 +673,7 @@ def purchase_courses(student, course_ids, referral_code=None):
                 "teacher": {"id": teacher.id, "name": teacher.name},
             }
         )
-        if referral_pass is not None and course.amount <= referral_pass_amount():
+        if referral_pass is not None:
             redeem_referral_pass(referral_pass, course)
             referral_pass = None
 
@@ -687,9 +687,3 @@ def purchase_courses(student, course_ids, referral_code=None):
         "already_enrolled": already_enrolled,
         "failed": failed,
     }
-
-
-def referral_pass_amount():
-    from marketing.services import settings_row
-
-    return settings_row().referral_course_pass_amount

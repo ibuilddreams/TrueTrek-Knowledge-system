@@ -16,7 +16,7 @@ export default function DashboardRedirectPage() {
     if (isResolving) return;
 
     if (!isAuthenticated) {
-      router.replace(ROUTES.LOGIN);
+      router.replace(ROUTES.HOME);
       return;
     }
 

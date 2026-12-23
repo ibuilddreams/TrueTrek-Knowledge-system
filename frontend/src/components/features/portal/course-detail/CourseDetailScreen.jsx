@@ -591,7 +591,11 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
               )}
               <PortalButton
                 variant="sec"
-                onClick={() => router.push(`${portalHref(AUTH_ROLES.STUDENT, "daily")}/warroom`)}
+                onClick={() =>
+                  router.push(
+                    `${portalHref(AUTH_ROLES.STUDENT, "daily")}/warroom?course=${courseId}`,
+                  )
+                }
               >
                 <MessageSquare className="h-[18px] w-[18px]" />
                 Course chat

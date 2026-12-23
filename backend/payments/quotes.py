@@ -144,7 +144,7 @@ def quote_courses(user, course_ids, referral_code=None):
     if not payable_courses:
         raise QuoteError("You already have access to that course.")
 
-    # The referral pass covers exactly one course up to a published ceiling.
+    # The referral pass takes a published amount off one course of any price.
     # Resolved with the same function `purchase_courses` uses, so a code this
     # accepts is a code that one will accept too.
     from marketing.services import MarketingError, referral_pass_for_purchase, settings_row
@@ -153,15 +153,15 @@ def quote_courses(user, course_ids, referral_code=None):
         referral_pass = referral_pass_for_purchase(user, payable_courses, referral_code)
     except MarketingError as exc:
         raise QuoteError(str(exc)) from exc
-    pass_ceiling = settings_row().referral_course_pass_amount
+    pass_amount = Decimal(settings_row().referral_course_pass_amount).quantize(Decimal("0.01"))
 
     lines = []
     for course in payable_courses:
         amount = Decimal(course.amount or 0).quantize(Decimal("0.01"))
-        # Spent in list order, exactly as `purchase_courses` spends it, so the
-        # course shown as free here is the course enrolled free there.
-        if referral_pass is not None and amount <= pass_ceiling:
-            amount = ZERO
+        # Spent in list order, the same way `purchase_courses` redeems it, so
+        # the figure charged here is the figure the enrolment redeems.
+        if referral_pass is not None:
+            amount = (amount - min(pass_amount, amount)).quantize(Decimal("0.01"))
             referral_pass = None
         lines.append(
             QuoteLine(

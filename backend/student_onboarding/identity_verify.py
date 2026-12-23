@@ -5,8 +5,11 @@ evidence. A human reviewer still sees the uploads; this is the automated
 gate the client asked for before Continue / Add.
 
 Provider: NVIDIA Nemotron Super VL when `NVIDIA_API_KEY` is set (same key as
-Create-with-AI), otherwise Gemini. Behaviour is unchanged — only the model
-behind the check.
+Create-with-AI). If that image check cannot finish — Super VL currently
+answers text, but ID photos can come back as HTTP 503 while NVIDIA content
+safety screening is down — the same prompt runs on the Gemini vision models
+already used for chat and Create-with-AI. Same-card and face-match rules
+stay the same.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from django.utils import timezone
 
 from ai_courses.providers import get_provider
 from ai_courses.providers.base import ProviderError, ProviderQuotaError, ProviderTransportError
+from ai_courses.providers.gemini import GeminiProvider
 from ai_courses.providers.nvidia import NvidiaProvider
 
 logger = logging.getLogger(__name__)
@@ -214,24 +218,101 @@ def _identity_provider():
     return get_provider(model=model)
 
 
+def _gemini_identity_models():
+    """Lite Gemini models that can still read ID photos when Nemotron cannot.
+
+    Course generation already falls back across these. The thinking flash
+    models in AI_MODEL are left out: from this network they often sit until
+    the read timeout instead of answering a small vision check.
+    """
+    models = []
+    for value in (
+        getattr(settings, "AI_CHAT_MODEL", None),
+        getattr(settings, "AI_COURSE_GEMINI_MODEL", None),
+        getattr(settings, "AI_COURSE_GEMINI_FALLBACK_MODEL", None),
+        getattr(settings, "AI_FALLBACK_MODEL", None),
+    ):
+        model = (value or "").strip()
+        if model and model not in models:
+            models.append(model)
+    return models
+
+
+def _gemini_identity_providers():
+    api_key = (getattr(settings, "GEMINI_API_KEY", "") or "").strip()
+    if not api_key:
+        return []
+    return [
+        GeminiProvider(api_key=api_key, model=model)
+        for model in _gemini_identity_models()
+    ]
+
+
+def _provider_label(provider):
+    return getattr(provider, "model", None) or type(provider).__name__
+
+
+def _run_vision_provider(provider, prompt, schema, files, timeout):
+    result = provider.generate_course(
+        prompt,
+        schema,
+        timeout=timeout,
+        files=files,
+    )
+    return _parse_model_json(result.text)
+
+
 def _call_vision(prompt, schema, files):
-    provider = _identity_provider()
     timeout = int(getattr(settings, "AI_IDENTITY_TIMEOUT", 90) or 90)
+    primary = _identity_provider()
     try:
-        result = provider.generate_course(
-            prompt,
-            schema,
-            timeout=timeout,
-            files=files,
-        )
-        return _parse_model_json(result.text)
-    except (ProviderTransportError, ProviderQuotaError, ProviderError):
-        raise
+        return _run_vision_provider(primary, prompt, schema, files, timeout)
     except (json.JSONDecodeError, TypeError, KeyError) as exc:
-        logger.warning("identity_verify: bad vision payload: %s", exc)
-        raise ProviderError(
+        logger.warning(
+            "identity_verify: bad vision payload from %s: %s",
+            _provider_label(primary),
+            exc,
+        )
+        last_error = ProviderError(
             "Identity check returned an unreadable answer. Try again in a moment."
-        ) from exc
+        )
+    except (ProviderTransportError, ProviderQuotaError, ProviderError) as exc:
+        last_error = exc
+        logger.warning(
+            "identity_verify: %s could not complete the check (%s).",
+            _provider_label(primary),
+            exc,
+        )
+
+    # Tests replace _identity_provider with a mock. Only a real Nemotron
+    # primary falls through, so a mocked failure stays the raised error.
+    if not isinstance(primary, NvidiaProvider):
+        raise last_error
+
+    for provider in _gemini_identity_providers():
+        logger.warning(
+            "identity_verify: switching to %s for the same ID check.",
+            _provider_label(provider),
+        )
+        try:
+            return _run_vision_provider(provider, prompt, schema, files, timeout)
+        except (json.JSONDecodeError, TypeError, KeyError) as exc:
+            logger.warning(
+                "identity_verify: bad vision payload from %s: %s",
+                _provider_label(provider),
+                exc,
+            )
+            last_error = ProviderError(
+                "Identity check returned an unreadable answer. Try again in a moment."
+            )
+        except (ProviderTransportError, ProviderQuotaError, ProviderError) as exc:
+            last_error = exc
+            logger.warning(
+                "identity_verify: %s could not complete the check (%s).",
+                _provider_label(provider),
+                exc,
+            )
+    raise last_error
 
 
 def verify_id_same_card(*, id_front, id_back) -> IdentityVerifyResult:
