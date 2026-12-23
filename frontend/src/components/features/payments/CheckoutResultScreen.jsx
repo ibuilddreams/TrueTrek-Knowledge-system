@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { confirmPayment } from "@/services/paymentsService";
+import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { formatCoursePrice } from "@/lib/store";
 import { formatPaymentMethod } from "@/lib/payments";
 import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
@@ -125,6 +126,61 @@ function Summary({ payment }) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The first action on a payment that did not complete.
+ *
+ * A buyer who pressed Back on Stripe's page, or whose card was declined, has
+ * decided nothing except that they are not on the card form any more — so the
+ * button they reach for says "Try again" and has to mean it. It used to link
+ * to the portal, which is the right door *after* a purchase and a dead end
+ * before one: somebody who wanted to pay was handed a dashboard instead.
+ *
+ * So it reopens the checkout. `payment.retry` is the server's own answer to
+ * "what would start this over" (`payments/serializers.retry_checkout_body`),
+ * and it goes through the same hook every Buy button in the product uses —
+ * which prices the basket again against the live catalog and sends the
+ * browser to a **fresh** Stripe session. Nothing is reused from the dead one.
+ *
+ * `destination` is the fallback, for the payments that cannot be retried: one
+ * already paid, one refunded, or a row whose payload predates the retry
+ * field list. A link somewhere is better than a button that cannot work.
+ */
+function TryAgainButton({ payment, destination }) {
+  const checkout = useStripeCheckout({
+    fallbackMessage: "We could not reopen the payment page. Please try again.",
+  });
+
+  if (!payment.retry) {
+    return (
+      <Link href={destination.href} className={CN_BTN_PRIMARY}>
+        {destination.label}
+        <ArrowRight className="h-4 w-4" />
+      </Link>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => checkout.start(payment.retry)}
+      disabled={checkout.isSubmitting}
+      className={CN_BTN_PRIMARY}
+    >
+      {checkout.isSubmitting ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Opening checkout…
+        </>
+      ) : (
+        <>
+          Try again
+          <ArrowRight className="h-4 w-4" />
+        </>
+      )}
+    </button>
   );
 }
 
@@ -297,10 +353,7 @@ export default function CheckoutResultScreen() {
           "Nothing has been charged. You can try again whenever you're ready."}
       </Body>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Link href={destination.href} className={CN_BTN_PRIMARY}>
-          Try again
-          <ArrowRight className="h-4 w-4" />
-        </Link>
+        <TryAgainButton payment={payment} destination={destination} />
         <Link href={ROUTES.HOME} className={CN_BTN_SECONDARY}>
           Back to Cool Nerdz
         </Link>

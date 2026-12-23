@@ -64,6 +64,73 @@ class CheckoutSerializer(serializers.Serializer):
         return attrs
 
 
+#: What a retried checkout sends, per kind: exactly the `CheckoutSerializer`
+#: fields that `quotes.py` writes back onto `Payment.payload`. Spelled out
+#: rather than passing the whole payload through, so something fulfilment
+#: starts storing there later cannot silently become a checkout input.
+RETRY_FIELDS_BY_KIND = {
+    Payment.Kind.COURSE: ("course_ids", "referral_code"),
+    Payment.Kind.PATHWAY: ("pathway_ids", "voucher_code"),
+    Payment.Kind.MEMBERSHIP: ("plan", "interval", "sponsor_code"),
+    # Deliberately not `order_reference`, which is on the payload for the
+    # receipt's sake and is not something a checkout is started from.
+    Payment.Kind.PRODUCT_ORDER: ("order_id",),
+}
+
+#: The statuses nothing was charged from, so starting again is safe. PENDING
+#: is in here on purpose: pressing Back on Stripe's own page leaves the
+#: session open at Stripe for hours, and the buyer is standing in front of a
+#: return page that says the payment was cancelled.
+RETRYABLE_STATUSES = frozenset(
+    {Payment.Status.PENDING, Payment.Status.CANCELLED, Payment.Status.FAILED}
+)
+
+
+def retry_checkout_body(payment):
+    """The checkout request that would start this purchase over, or None.
+
+    A payment that did not complete is the one place in this app where the
+    buyer is looking at a dead end: the money never moved, so there is
+    nothing to repair, and the only thing they want is the card form back.
+    This is what lets the return page offer that — it re-POSTs to
+    `/payments/checkout/`, which prices the basket again against the live
+    catalog and opens a **fresh** Stripe session.
+
+    Fresh rather than the old session's URL, deliberately. A session is
+    reusable for a day at most and may already have expired into a Stripe
+    error page we do not control, the row may since have been moved to
+    CANCELLED, and the basket may no longer be sellable — a sold-out tee, an
+    unpublished course. Re-quoting answers all three, and says which in a
+    sentence the buyer can act on, instead of charging for a stale snapshot.
+
+    None means "offer a link somewhere instead": the purchase is paid,
+    refunded, or its payload predates the field list above.
+    """
+    if payment.status not in RETRYABLE_STATUSES:
+        return None
+    fields = RETRY_FIELDS_BY_KIND.get(payment.kind)
+    if not fields:
+        return None
+
+    payload = payment.payload or {}
+    body = {"kind": payment.kind}
+    for field in fields:
+        value = payload.get(field)
+        # `quotes.py` stores an unused code as null and `CheckoutSerializer`
+        # would refuse that, so an absent code is sent as absent.
+        if value not in (None, "", []):
+            body[field] = value
+
+    # A row written before this kind's payload settled into its present shape
+    # would reopen a checkout the server then rejects as a form error. Better
+    # to offer no button than a broken one.
+    if any(
+        required not in body for required in CheckoutSerializer.REQUIRED_BY_KIND[payment.kind]
+    ):
+        return None
+    return body
+
+
 class PaymentItemSerializer(serializers.ModelSerializer):
     """One line, with the picture of the thing it was.
 
@@ -118,6 +185,9 @@ class PaymentStatusSerializer(serializers.ModelSerializer):
     #: The buyer's own sentence for a payment that did not complete. Stripe's
     #: wording is never shown — it can name our account or an internal id.
     buyer_message = serializers.SerializerMethodField()
+    #: How to start this purchase over, for a payment that did not complete.
+    #: See `retry_checkout_body`.
+    retry = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -137,6 +207,7 @@ class PaymentStatusSerializer(serializers.ModelSerializer):
             "is_fulfilled",
             "is_working",
             "buyer_message",
+            "retry",
             "fulfillment_result",
             "items",
             "created_at",
@@ -146,6 +217,9 @@ class PaymentStatusSerializer(serializers.ModelSerializer):
         if payment.status == Payment.Status.PENDING:
             return True
         return payment.status == Payment.Status.PAID and payment.fulfilled_at is None
+
+    def get_retry(self, payment):
+        return retry_checkout_body(payment)
 
     def get_buyer_message(self, payment):
         if payment.status == Payment.Status.CANCELLED:
