@@ -428,6 +428,34 @@ def apply_session(payment, session):
     return payment
 
 
+def _record_confirm_failure(payment, exc):
+    """Write down *why* a confirm failed, where somebody can read it.
+
+    The log is the full account, but reading it means having shell access to
+    the machine, knowing which log, and the line still being there. This puts
+    the one sentence that identifies the fault on the row itself, so Admin →
+    Payments shows it beside the payment it is stuck on and
+    `manage.py diagnose_payment` prints it without needing Stripe at all.
+
+    It reuses `fulfillment_error` rather than adding a column, and says in the
+    text which half failed — that field already means "this payment is stuck
+    and here is why", which is exactly what this is; the difference is only
+    that the money had not landed yet. It is cleared by the next confirm that
+    gets further, because `apply_session` → `fulfil_payment` sets it to "" on
+    success.
+
+    Guarded, and deliberately the last thing tried: if the database is itself
+    what broke, failing to write the note must not replace one error with a
+    less useful one.
+    """
+    reason = f"{exc.__class__.__name__}: {exc}"[:500] or exc.__class__.__name__
+    try:
+        payment.fulfillment_error = f"Could not confirm with Stripe. {reason}"
+        payment.save(update_fields=["fulfillment_error", "updated_at"])
+    except Exception:  # noqa: BLE001 - nothing better to do with this
+        logger.exception("Could not record why payment %s is stuck", payment.reference)
+
+
 def confirm_payment(payment):
     """Ask Stripe where a payment got to, then act on the answer.
 
@@ -443,7 +471,36 @@ def confirm_payment(payment):
             # through the webhook, so an unreachable Stripe reports the
             # payment exactly as it stands rather than as an error.
             return payment
-        payment = apply_session(payment, session)
+        except Exception as exc:  # noqa: BLE001 - see below
+            logger.exception(
+                "Confirming payment %s could not read the session", payment.reference
+            )
+            _record_confirm_failure(payment, exc)
+            return payment
+
+        try:
+            payment = apply_session(payment, session)
+        except Exception as exc:  # noqa: BLE001 - never a 500 on this endpoint
+            # **This endpoint must not raise, whatever goes wrong here.** It is
+            # the return page's only way to settle a payment on a deployment
+            # with no webhook, so an exception escaping costs the buyer the
+            # thing they were just charged for — and a 500 tells them nothing,
+            # tells the page nothing it can act on, and leaves the money taken
+            # and nothing granted.
+            #
+            # Observed in the wild: this exact call answered 200 on one machine
+            # and 500 on another, for the same payment and the same Stripe
+            # session, so the cause lives in a deployment rather than in this
+            # code — a package version, an unapplied migration, a setting. The
+            # traceback is what names it, which is why it is logged in full
+            # with the reference beside it. `manage.py diagnose_payment` prints
+            # the same thing without needing the log.
+            logger.exception(
+                "Confirming payment %s failed while applying the Stripe session",
+                payment.reference,
+            )
+            _record_confirm_failure(payment, exc)
+            return payment
 
     if payment.status == Payment.Status.PAID and payment.fulfilled_at is None:
         payment = fulfil_payment(payment.pk)
