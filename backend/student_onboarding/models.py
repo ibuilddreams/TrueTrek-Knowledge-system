@@ -287,6 +287,12 @@ class StudentOnboarding(BaseModel):
     identity_match_face_sha256 = models.CharField(max_length=64, blank=True)
     identity_match_at = models.DateTimeField(null=True, blank=True)
 
+    # Didit session for an adult applicant. ID photos and the selfie stay in
+    # Didit; this row keeps the session id and the decision only.
+    didit_session_id = models.CharField(max_length=64, blank=True)
+    didit_status = models.CharField(max_length=32, blank=True)
+    didit_verified_at = models.DateTimeField(null=True, blank=True)
+
     # --- Review ---
     submitted_at = models.DateTimeField(null=True, blank=True)
     reviewed_at = models.DateTimeField(null=True, blank=True)
@@ -461,6 +467,11 @@ class StudentGuardian(BaseModel):
     identity_match_face = models.BooleanField(default=False)
     identity_match_reason = models.TextField(blank=True)
     identity_match_at = models.DateTimeField(null=True, blank=True)
+    # Didit session for this adult. A parent who already passed can cover
+    # another child on the same email without a second paid check.
+    didit_session_id = models.CharField(max_length=64, blank=True)
+    didit_status = models.CharField(max_length=32, blank=True)
+    didit_verified_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         # Who we write to first, first.
@@ -506,6 +517,10 @@ class StudentGuardian(BaseModel):
         still checks that the face and the ID agree; nothing here is matched
         automatically.
         """
+        from .didit import didit_configured
+
+        if didit_configured():
+            return self.identity_confirmed and self.didit_status == "Approved"
         return (
             self.identity_confirmed
             and self.has_id_document

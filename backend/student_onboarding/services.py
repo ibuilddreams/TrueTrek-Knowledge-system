@@ -251,6 +251,9 @@ def missing_requirements(onboarding):
     # for no document at all; an adult carries it themselves and is asked for
     # no guardian. Asking both of either applicant collected paperwork that
     # answered nothing.
+    from .didit import APPROVED, didit_configured
+
+    use_didit = didit_configured()
     if onboarding.is_minor:
         if not onboarding.guardians.exists():
             missing.append(
@@ -259,14 +262,25 @@ def missing_requirements(onboarding):
             )
         elif not verified_guardians(onboarding).exists():
             missing.append(
-                "Ask your parent or guardian to tick the confirmation, upload "
-                "front and back of the same ID, record a face scan that matches "
-                "the ID photo, and pass the identity check."
+                "Ask your parent or guardian to verify their ID with Didit. "
+                "Children are not asked for an ID."
+                if use_didit
+                else (
+                    "Ask your parent or guardian to tick the confirmation, upload "
+                    "front and back of the same ID, record a face scan that matches "
+                    "the ID photo, and pass the identity check."
+                )
             )
         if not onboarding.guardian_consent_accepted:
             missing.append(
                 "Confirm that your parent or guardian has read the commitment and "
                 "agrees to you joining."
+            )
+    elif use_didit:
+        if onboarding.didit_status != APPROVED:
+            missing.append(
+                "Complete ID verification with your phone or webcam. "
+                "Photograph your ID, then take a selfie."
             )
     elif not qualifying_id_documents(onboarding).exists():
         missing.append(
@@ -279,7 +293,7 @@ def missing_requirements(onboarding):
             "and your face scan must match the photo on that ID."
         )
 
-    if not onboarding.verification_video:
+    if not onboarding.verification_video and not (use_didit and not onboarding.is_minor):
         missing.append(
             "Record and upload a short face video of yourself (saying the code "
             "on screen) so it can be checked against your ID."
@@ -318,9 +332,13 @@ def verified_guardians(onboarding):
     string, so both are excluded; a filter that only looked for NULL would
     count a cleared upload as evidence.
     """
+    from .didit import APPROVED, didit_configured
+
+    guardians = onboarding.guardians.filter(identity_confirmed=True)
+    if didit_configured():
+        return guardians.filter(didit_status=APPROVED)
     return (
-        onboarding.guardians.filter(identity_confirmed=True)
-        .exclude(id_document="")
+        guardians.exclude(id_document="")
         .exclude(id_document__isnull=True)
         .exclude(id_document_back="")
         .exclude(id_document_back__isnull=True)

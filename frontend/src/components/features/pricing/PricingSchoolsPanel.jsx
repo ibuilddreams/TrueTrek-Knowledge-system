@@ -27,8 +27,8 @@ export default function PricingSchoolsPanel() {
                 Schools &amp; academies
               </h2>
               <p className="mt-2 text-cn-sm text-cn-ink-2">
-                Per student, per year — Gold, Platinum and Legacy. Volume
-                discounts apply from 250 students.
+                Per student, per year — Gold, Platinum and Legacy. Minimum
+                500 students.
               </p>
             </div>
             <Link
@@ -48,6 +48,11 @@ export default function PricingSchoolsPanel() {
               >
                 <p className="text-cn-base font-bold text-cn-ink">
                   {level.name} ·{" "}
+                  {level.compareAtRate ? (
+                    <span className="mr-1.5 font-medium text-cn-muted line-through tabular-nums">
+                      ${level.compareAtRate}
+                    </span>
+                  ) : null}
                   <span className="tabular-nums">${level.rate}</span>
                 </p>
                 <p className="mt-1.5 text-cn-sm text-cn-ink-2">{level.scope}</p>

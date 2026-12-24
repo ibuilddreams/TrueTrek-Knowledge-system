@@ -8,7 +8,7 @@ from .models import SeasonalSprint, SponsorCode
 from .retention import (
     _drill_payload,
     calendar_payload,
-    diagnostic_question,
+    diagnostic_payload,
     impact_snapshot,
     invite_graduating_families,
     refresher_question,
@@ -219,7 +219,7 @@ class DiagnosticView(APIView):
 
     def get(self, request):
         return success_response(
-            _drill_payload(diagnostic_question()),
+            diagnostic_payload(request.user),
             message="Diagnostic fetched successfully",
         )
 
@@ -227,8 +227,11 @@ class DiagnosticView(APIView):
         plan = submit_diagnostic(request.user, request.data.get("option_id"))
         if plan is None:
             return error_response(message="Choose one diagnostic answer.", status_code=400)
+        payload = diagnostic_payload(request.user) or {}
+        payload["day1_drill_on"] = plan.day1_drill_on
+        payload["weekly_target"] = plan.weekly_target
         return success_response(
-            {"day1_drill_on": plan.day1_drill_on, "weekly_target": plan.weekly_target},
+            payload,
             message="Diagnostic saved. Day 1 Daily Drill is assigned.",
         )
 

@@ -15,7 +15,7 @@ export default function SchoolsCompare({ onEstimate }) {
         <CobaltSectionHead
           headingId="schools-compare-heading"
           heading="Compare licensing levels."
-          lead="Priced per student, per year. White-label theme configuration is quoted separately."
+          lead="Priced per student, per year. Minimum 500 students. White-label theme configuration is quoted separately."
         />
 
         <div
@@ -37,7 +37,12 @@ export default function SchoolsCompare({ onEstimate }) {
                     }`}
                   >
                     <b className="block text-cn-lg">{level.name}</b>
-                    <span className="mt-2 block text-cn-3xl leading-[1.55] font-extrabold tracking-[-0.03em] tabular-nums">
+                    {level.compareAtRate ? (
+                      <span className="mt-2 block text-cn-sm font-medium text-cn-muted line-through tabular-nums">
+                        ${level.compareAtRate}
+                      </span>
+                    ) : null}
+                    <span className="mt-1 block text-cn-3xl leading-[1.55] font-extrabold tracking-[-0.03em] tabular-nums">
                       ${level.rate}
                     </span>
                     <small className="text-cn-xs font-medium text-cn-muted">

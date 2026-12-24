@@ -107,8 +107,15 @@ export default function SchoolsEstimator({
                         <b className="block">{item.name}</b>
                         <span className="text-cn-sm text-cn-ink-2">{item.tiers}</span>
                       </span>
-                      <span className="text-cn-lg leading-[1.55] font-extrabold text-cn-ink tabular-nums">
-                        ${item.rate}
+                      <span className="text-right">
+                        {item.compareAtRate ? (
+                          <span className="block text-cn-sm font-medium text-cn-muted line-through tabular-nums">
+                            ${item.compareAtRate}
+                          </span>
+                        ) : null}
+                        <span className="text-cn-lg leading-[1.55] font-extrabold text-cn-ink tabular-nums">
+                          ${item.rate}
+                        </span>
                       </span>
                     </button>
                   );

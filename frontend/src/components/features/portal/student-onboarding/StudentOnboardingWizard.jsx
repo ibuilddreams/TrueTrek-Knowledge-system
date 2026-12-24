@@ -13,6 +13,7 @@ import {
   submitMyStudentApplication,
   updateMyStudentApplication,
   updateMyStudentApplicationVerification,
+  refreshDiditVerification,
   verifyStudentIdentity,
   verifyStudentIdSides,
 } from "@/services/studentOnboardingService";
@@ -37,6 +38,7 @@ import StudentProfileStep from "./StudentProfileStep";
 import StudentEducationStep from "./StudentEducationStep";
 import StudentGoalsStep from "./StudentGoalsStep";
 import StudentGuardianStep from "./StudentGuardianStep";
+import DiditVerifyPanel from "./DiditVerifyPanel";
 import StudentDocumentsStep from "./StudentDocumentsStep";
 import StudentVerificationStep from "./StudentVerificationStep";
 import StudentReviewSubmitStep from "./StudentReviewSubmitStep";
@@ -178,6 +180,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
   const activeStep = ONBOARDING_STEPS[activeIndex];
 
   const isMinor = readIsMinor(form.date_of_birth, application);
+  const diditEnabled = Boolean(application.didit_enabled);
   const [isCheckingIdSides, setIsCheckingIdSides] = useState(false);
 
   // The two list-backed steps save as they go, so what they are judged on is
@@ -209,15 +212,25 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
   // Adults: camera stays locked until Gemini has confirmed the stored ID
   // front+back are the same physical card.
   const adultCameraLocked =
+    !diditEnabled &&
     !isMinor &&
     (evidence.qualifyingCount < 1 ||
       !application.identity_match_same_card ||
       isCheckingIdSides);
 
+  useEffect(() => {
+    if (!diditEnabled) return;
+    if (typeof window === "undefined") return;
+    if (!window.location.search.includes("didit=return")) return;
+    refreshDiditVerification()
+      .then(() => queryClient.invalidateQueries({ queryKey }))
+      .catch(() => {});
+  }, [diditEnabled, queryClient, queryKey]);
+
   // If they reach verification with a complete ID but no same-card pass yet
   // (refresh, older draft), run phase 1 before the camera can open.
   useEffect(() => {
-    if (activeStep.key !== "VERIFICATION" || isMinor) return;
+    if (diditEnabled || activeStep.key !== "VERIFICATION" || isMinor) return;
     if (evidence.qualifyingCount < 1) return;
     if (application.identity_match_same_card) return;
 
@@ -305,8 +318,9 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
           met: evidence.guardianCount > 0,
         },
         {
-          label:
-            "Their confirmation, ID front and back, and face video — all attached",
+          label: diditEnabled
+            ? "Parent or guardian ID check approved"
+            : "Their confirmation, ID front and back, and face video — all attached",
           met: evidence.verifiedGuardianCount > 0,
         },
         {
@@ -317,6 +331,14 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     }
     if (activeStep.key === "DOCUMENTS") {
       if (isMinor) return [];
+      if (diditEnabled) {
+        return [
+          {
+            label: "ID check approved with a phone or webcam",
+            met: application.didit_status === "Approved",
+          },
+        ];
+      }
       return [
         {
           label:
@@ -330,15 +352,16 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       ];
     }
     if (activeStep.key === "VERIFICATION") {
-      const rows = [
-        {
+      const rows = [];
+      if (!(diditEnabled && !isMinor)) {
+        rows.push({
           label: isMinor
             ? "A video of you reading your code out loud"
             : "A face video of you reading your code — checked against your ID",
           met: hasVerificationVideo,
-        },
-      ];
-      if (!isMinor) {
+        });
+      }
+      if (!isMinor && !diditEnabled) {
         rows.push({
           label:
             "Identity check passed (same ID front/back, face matches photo)",
@@ -475,8 +498,9 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
       } else if (evidence.verifiedGuardianCount === 0) {
         // The half that replaced the student's own documents: a contact row
         // alone is not evidence of who is behind the application.
-        nextErrors.step =
-          "Your parent or guardian still needs to tick their confirmation, attach the front and back of their ID, and record a short face video. Remove the entry and add it again with them, so all of it goes in together.";
+        nextErrors.step = diditEnabled
+          ? "Your parent or guardian still needs to finish the ID check on their phone or webcam."
+          : "Your parent or guardian still needs to tick their confirmation, attach the front and back of their ID, and record a short face video. Remove the entry and add it again with them, so all of it goes in together.";
       } else if (!form.guardian_consent_accepted) {
         nextErrors.guardian_consent_accepted =
           "Tick the box to confirm they've read this and agree.";
@@ -485,7 +509,12 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
 
     // Asked of an adult applicant and of nobody else — a minor has no
     // government ID, and the adult on the step before carries that half.
-    if (activeStep.key === "DOCUMENTS" && !isMinor) {
+    if (activeStep.key === "DOCUMENTS" && !isMinor && diditEnabled) {
+      if (application.didit_status !== "Approved") {
+        nextErrors.step =
+          "Complete the ID check with your phone or webcam before you continue.";
+      }
+    } else if (activeStep.key === "DOCUMENTS" && !isMinor) {
       if (evidence.qualifyingCount === 0) {
         nextErrors.step =
           evidence.documentCount > 0
@@ -498,7 +527,9 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
     }
 
     if (activeStep.key === "VERIFICATION") {
-      if (!isMinor && adultCameraLocked) {
+      if (diditEnabled && !isMinor) {
+        // Adult ID and selfie are collected by Didit on the previous step.
+      } else if (!isMinor && adultCameraLocked) {
         nextErrors.verification_video =
           evidence.qualifyingCount < 1
             ? "Upload the front and back of your ID on the previous step before opening the camera."
@@ -619,7 +650,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
 
       // Adults: Gemini must confirm face matches the ID portrait before
       // leaving this step — every time, never skip on a stale pass alone.
-      if (activeStep.key === "VERIFICATION" && !isMinor) {
+      if (activeStep.key === "VERIFICATION" && !isMinor && !diditEnabled) {
         const failIdentity = (message) => {
           setPendingVideo(null);
           setPendingFaceStill(null);
@@ -780,6 +811,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
               disabled={isBusy}
               isMinor={isMinor}
               studentEmail={application.student?.email}
+              diditEnabled={diditEnabled}
               consentAccepted={form.guardian_consent_accepted}
               consentError={errors.guardian_consent_accepted}
               onConsentChange={(value) =>
@@ -787,7 +819,16 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
               }
             />
           )}
-          {activeStep.key === "DOCUMENTS" && (
+          {activeStep.key === "DOCUMENTS" && diditEnabled && !isMinor && (
+            <DiditVerifyPanel
+              status={application.didit_status}
+              disabled={isBusy}
+              title="Verify your ID"
+              description="Use your phone or webcam. Photograph your government ID, then take a selfie. Children are not asked for an ID."
+              onUpdated={() => queryClient.invalidateQueries({ queryKey })}
+            />
+          )}
+          {activeStep.key === "DOCUMENTS" && !(diditEnabled && !isMinor) && (
             <StudentDocumentsStep
               documents={application.documents}
               queryKey={queryKey}
@@ -810,6 +851,7 @@ export default function StudentOnboardingWizard({ application, queryKey }) {
               studentName={application.student?.name}
               isMinor={isMinor}
               disabled={isBusy}
+              skipFaceScan={diditEnabled && !isMinor}
               cameraLocked={adultCameraLocked}
               cameraLockedHint={
                 isCheckingIdSides

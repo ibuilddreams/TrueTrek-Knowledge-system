@@ -28,19 +28,22 @@ export const BILLING_INTERVALS = {
 
 export const PRICING_PLANS = [
   {
-    id: "one-time",
+    id: "single-course",
     kind: "One-time",
-    name: "Buy a pathway",
-    summary: "Own the courses in that pathway forever.",
-    price: PATHWAY_PRICE_RANGE,
+    name: "Single course",
+    summary: "Buy one course and start there.",
+    price: SINGLE_COURSE_FROM,
     priceSuffix: "once",
-    priceNote: `Single courses from ${SINGLE_COURSE_FROM}`,
+    priceNote: "Includes a free diagnostic and a daily drill preview",
     features: [
-      "Lifetime access to what you buy",
-      "Lessons and assignments anytime",
-      "Cart discount when you buy 2–5 pathways",
+      "One course, paid once",
+      "Free diagnostic",
+      "Daily drill preview",
     ],
-    actionLabel: "Browse pathways",
+    actionLabel: "Browse courses",
+    // `/courses` is only a course's own page (`/courses/<slug>`). The public
+    // catalog lists courses inside each pathway, so this is the shelf a
+    // visitor can actually open.
     href: ROUTES.PATHWAYS,
     isAvailable: true,
     isFeatured: false,

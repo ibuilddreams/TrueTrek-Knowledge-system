@@ -4,6 +4,9 @@ from .views import (
     AdminStudentOnboardingDetailView,
     AdminStudentOnboardingListView,
     AdminStudentOnboardingSummaryView,
+    DiditWebhookView,
+    MyStudentDiditSessionView,
+    MyStudentDiditStatusView,
     MyStudentDocumentDetailView,
     MyStudentDocumentListCreateView,
     MyStudentGuardianDetailView,
@@ -28,6 +31,21 @@ urlpatterns = [
         "me/verify-identity/",
         MyStudentIdentityVerifyView.as_view(),
         name="student-onboarding-verify-identity",
+    ),
+    path(
+        "me/didit/session/",
+        MyStudentDiditSessionView.as_view(),
+        name="student-onboarding-didit-session",
+    ),
+    path(
+        "me/didit/status/",
+        MyStudentDiditStatusView.as_view(),
+        name="student-onboarding-didit-status",
+    ),
+    path(
+        "didit/webhook/",
+        DiditWebhookView.as_view(),
+        name="student-onboarding-didit-webhook",
     ),
     path(
         "me/guardians/",

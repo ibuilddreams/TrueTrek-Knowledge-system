@@ -78,6 +78,7 @@ export default function PathwayCheckoutModal({
   discountPercent = 0,
   discountNote = "",
   total,
+  showLinePrices = true,
   isSubmitting = false,
   onClose,
   onConfirm,
@@ -183,9 +184,11 @@ export default function PathwayCheckoutModal({
                       <span className={`min-w-0 ${styles.lineLabel}`}>
                         {pathway.name}
                       </span>
-                      <span className={`flex-none tabular-nums ${styles.linePrice}`}>
-                        {formatCoursePrice(pathway.base_price)}
-                      </span>
+                      {showLinePrices ? (
+                        <span className={`flex-none tabular-nums ${styles.linePrice}`}>
+                          {formatCoursePrice(pathway.base_price)}
+                        </span>
+                      ) : null}
                     </div>
                   ))}
                   {appliedDiscount > 0 && (
@@ -207,7 +210,7 @@ export default function PathwayCheckoutModal({
                   {discountNote ? (
                     <p className={`text-xs leading-snug ${styles.note}`}>{discountNote}</p>
                   ) : null}
-                  {isBundle && pathways.length <= 5 && (
+                  {showLinePrices && isBundle && pathways.length <= 5 && (
                     <p className={`text-[12px] leading-relaxed ${styles.note}`}>
                       This cart keeps the pathway sticker prices and includes a Founding Advisor Review or a live Q&amp;A seat.
                     </p>

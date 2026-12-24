@@ -58,6 +58,7 @@ export default function StudentGuardianStep({
   disabled,
   isMinor,
   studentEmail,
+  diditEnabled = false,
   consentAccepted,
   consentError,
   onConsentChange,
@@ -150,6 +151,8 @@ export default function StudentGuardianStep({
               onDelete={handleDelete}
               isSaving={savingId === guardian.id}
               isDeleting={deletingId === guardian.id}
+              diditEnabled={diditEnabled && isMinor}
+              onDiditUpdated={invalidate}
             />
           ))}
         </ul>
@@ -180,10 +183,9 @@ export default function StudentGuardianStep({
             <strong className="font-semibold text-cn-p-ink">
               Do this part with your parent or guardian sitting with you.
             </strong>{" "}
-            They tick a confirmation themselves, attach the front and back of
-            their own ID or driver&apos;s license, record a short face video,
-            and write a line to the review team. A reviewer checks that the
-            face and the ID agree — and it means{" "}
+            {diditEnabled
+              ? "They tick a confirmation themselves, verify their ID on a phone or webcam, and write a line to the review team. Children are not asked for an ID — and it means "
+              : "They tick a confirmation themselves, attach the front and back of their own ID or driver's license, record a short face video, and write a line to the review team. A reviewer checks that the face and the ID agree — and it means "}
             <strong className="font-semibold text-cn-p-ink">
               you don&apos;t have to send any documents of your own
             </strong>
@@ -204,6 +206,7 @@ export default function StudentGuardianStep({
           disabled={disabled}
           studentEmail={studentEmail}
           requireIdentity={isMinor}
+          diditEnabled={diditEnabled}
         />
       )}
 

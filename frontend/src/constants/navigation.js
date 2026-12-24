@@ -15,7 +15,7 @@ export const NAV_LINKS = [
     href: ROUTES.CURRICULUM,
     label: "Curriculum",
     mobileLabel: "Curriculum Core",
-    title: `Explore the ${CURRICULUM_TIER_COUNT}-Tier Incubator Life Curriculum`,
+    title: `How we measure success across ${CURRICULUM_TIER_COUNT} tiers`,
   },
   {
     id: "nav-link-audiences",
@@ -60,7 +60,7 @@ export const NAV_LINKS = [
 ];
 
 export const FOOTER_LINKS = [
-  { href: ROUTES.CURRICULUM, label: `The ${CURRICULUM_TIER_COUNT} Tiers Portfolio` },
+  { href: ROUTES.CURRICULUM, label: "How we measure success" },
   { href: ROUTES.PRICING, label: "Pricing & Plans" },
   { href: ROUTES.PARTNERSHIPS, label: "School Licensing cost" },
   { href: ROUTES.STUDENT_PORTAL, label: "Daily Drill Sandbox" },

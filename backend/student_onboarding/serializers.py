@@ -129,6 +129,9 @@ class StudentGuardianSerializer(serializers.ModelSerializer):
             "identity_match_face",
             "identity_match_reason",
             "identity_match_at",
+            "didit_session_id",
+            "didit_status",
+            "didit_verified_at",
             "verification_comment",
             "created_at",
         ]
@@ -322,12 +325,15 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
         id_front = validated_data.get("id_document")
         id_back = validated_data.get("id_document_back")
         face = validated_data.get("face_video")
+        from .didit import didit_configured, reuse_approved_parent
+
         needs_match = bool(
             onboarding.is_minor
             and validated_data.get("identity_confirmed")
             and id_front
             and id_back
             and face
+            and not didit_configured()
         )
         if needs_match and not pending_match_covers(
             onboarding, id_front=id_front, id_back=id_back, face=face
@@ -365,6 +371,8 @@ class StudentGuardianWriteSerializer(serializers.ModelSerializer):
             instance.identity_match_reason = onboarding.identity_match_reason
             instance.identity_match_at = onboarding.identity_match_at
         instance.save()
+        if didit_configured() and onboarding.is_minor:
+            reuse_approved_parent(instance)
         return instance
 
     def update(self, instance, validated_data):
@@ -585,6 +593,7 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
     # rule that screen is built on is that it can never tell somebody they
     # are blocked by something the server is not asking for.
     email_verification_required = serializers.SerializerMethodField()
+    didit_enabled = serializers.SerializerMethodField()
 
     class Meta:
         model = StudentOnboarding
@@ -633,6 +642,10 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
             "identity_match_face",
             "identity_match_reason",
             "identity_match_at",
+            "didit_enabled",
+            "didit_session_id",
+            "didit_status",
+            "didit_verified_at",
             "email_verified",
             "email_verification_required",
             "submitted_at",
@@ -649,6 +662,11 @@ class StudentOnboardingSerializer(serializers.ModelSerializer):
 
     def get_grade_level_display(self, obj):
         return grade_name(obj.grade_level) if obj.grade_level is not None else None
+
+    def get_didit_enabled(self, obj):
+        from .didit import didit_configured
+
+        return didit_configured()
 
     def get_has_verified_guardian(self, obj):
         # Read off the prefetched list rather than re-querying, exactly as

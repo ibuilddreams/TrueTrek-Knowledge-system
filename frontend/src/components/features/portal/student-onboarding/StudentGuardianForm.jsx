@@ -75,6 +75,7 @@ export default function StudentGuardianForm({
   disabled,
   studentEmail,
   requireIdentity = false,
+  diditEnabled = false,
 }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [idFile, setIdFile] = useState(null);
@@ -227,14 +228,14 @@ export default function StudentGuardianForm({
         nextErrors.identity_confirmed =
           "Your parent or guardian needs to tick this themselves.";
       }
-      if (!idFile) {
+      if (!diditEnabled && !idFile) {
         nextErrors.id_document = "Attach a photo of the front of their ID.";
       }
-      if (!idBackFile) {
+      if (!diditEnabled && !idBackFile) {
         nextErrors.id_document_back =
           "Attach a photo of the back of their ID.";
       }
-      if (!faceFile) {
+      if (!diditEnabled && !faceFile) {
         nextErrors.face_video =
           "Scan your parent or guardian's face with the camera.";
       }
@@ -249,7 +250,7 @@ export default function StudentGuardianForm({
       return;
     }
 
-    if (requireIdentity) {
+    if (requireIdentity && !diditEnabled) {
       if (!sameCardPassed) {
         setErrors({
           id_document_back:
@@ -430,7 +431,9 @@ export default function StudentGuardianForm({
         </div>
         <p className="text-[13px] leading-relaxed font-light text-cn-p-ink-2">
           {requireIdentity
-            ? "This part is yours rather than theirs. We need the front and back of your ID, plus a short face video, so a reviewer can check that the person on the card is the person in the room — and so nobody can put a child's name on an application without a real, contactable adult standing behind it."
+            ? diditEnabled
+              ? "This part is yours rather than theirs. After this entry is saved, verify your ID on your phone or webcam: photograph the ID, then take a selfie. Children are not asked for an ID."
+              : "This part is yours rather than theirs. We need the front and back of your ID, plus a short face video, so a reviewer can check that the person on the card is the person in the room — and so nobody can put a child's name on an application without a real, contactable adult standing behind it."
             : "Optional. If you'd like to confirm who you are and leave a note for the review team, this is where."}
         </p>
 
@@ -448,6 +451,8 @@ export default function StudentGuardianForm({
           <p className={ERROR_CLASS}>{errors.identity_confirmed}</p>
         )}
 
+        {!diditEnabled && (
+        <>
         <div>
           <span className={LABEL_CLASS}>
             Front of your ID or driver&apos;s license
@@ -547,6 +552,8 @@ export default function StudentGuardianForm({
           maxSeconds={8}
           hint="Live camera — this face must match the photograph on the front of your ID."
         />
+        </>
+        )}
 
         <div>
           <label htmlFor="student-guardian-comment" className={LABEL_CLASS}>

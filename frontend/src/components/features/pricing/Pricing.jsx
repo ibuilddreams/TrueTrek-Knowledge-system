@@ -8,6 +8,7 @@ import { getPublicPathways } from "@/services/pathwaysService";
 import { BILLING_INTERVALS, PRICING_PLANS } from "@/data/pricingPlans";
 import CobaltPageHeader from "@/components/ui/CobaltPageHeader";
 import PricingPlanCard from "./PricingPlanCard";
+import PricingBundleSection from "./PricingBundleSection";
 import PricingPathwayTable from "./PricingPathwayTable";
 import PricingSchoolsPanel from "./PricingSchoolsPanel";
 
@@ -39,7 +40,7 @@ export default function Pricing() {
         icon={Tag}
         eyebrow="Pricing"
         title="Choose how you learn."
-        lead="Buy a pathway and keep it for life, or subscribe monthly or yearly. Personal covers Tiers 1–4. All Access opens every pathway."
+        lead="Start with one course, the Personal Plan, or All Access, monthly or yearly. Pathway bundles sit below those plans."
       />
 
       <section id="pricing-plans" className="cn-section">
@@ -83,6 +84,8 @@ export default function Pricing() {
           </div>
         </div>
       </section>
+
+      <PricingBundleSection pathways={pathways} />
 
       <PricingPathwayTable
         pathways={pathways}

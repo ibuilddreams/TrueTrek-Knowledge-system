@@ -193,6 +193,57 @@ def quote_courses(user, course_ids, referral_code=None):
 # --- Pathways --------------------------------------------------------------
 
 
+def quote_pricing_bundle(user, bundle_id):
+    """Core, Pro or Flagship at the price named for that bundle.
+
+    The browser sends the bundle id only. Pathway ids and the charge both
+    come from `pathways.pricing_bundles`, so a hand-edited request cannot
+    swap in a cheaper set or name its own price. Pathways the student
+    already bought stay in the unlock list and are skipped at fulfilment;
+    the bundle price itself does not change, because that is the offer.
+    """
+    from pathways.pricing_bundles import bundle_entry, pathways_in_pricing_bundle
+
+    entry = bundle_entry(bundle_id)
+    if entry is None:
+        raise QuoteError("That pathway bundle is not available for purchase.")
+
+    pathways = pathways_in_pricing_bundle(bundle_id)
+    if not pathways:
+        raise QuoteError("That pathway bundle has nothing to unlock yet.")
+
+    owned = set(
+        PathwayEnrollment.objects.filter(
+            user=user,
+            pathway__in=pathways,
+            status=PathwayEnrollment.EnrollmentStatus.ACTIVE,
+            source=PathwayEnrollment.AccessSource.PURCHASE,
+        ).values_list("pathway_id", flat=True)
+    )
+    if pathways and all(pathway.id in owned for pathway in pathways):
+        raise QuoteError("You already have access to that pathway bundle.")
+
+    price = entry["price"]
+    quote = Quote(
+        kind=Payment.Kind.PATHWAY,
+        description=f"{entry['name']} pathway bundle",
+        lines=[
+            QuoteLine(
+                label=f"{entry['name']} pathway bundle",
+                amount=price,
+                reference_type="pricing_bundle",
+            )
+        ],
+        payload={
+            "bundle": bundle_id,
+            "pathway_ids": [pathway.id for pathway in pathways],
+            "voucher_code": None,
+        },
+    )
+    quote.credit_applied = _credit_against(user, quote.subtotal)
+    return quote
+
+
 def quote_pathways(user, pathway_ids, voucher_code=None):
     """A bundle, or several.
 

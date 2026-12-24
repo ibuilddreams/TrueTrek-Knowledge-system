@@ -29,6 +29,17 @@ from .identity_verify import (
     verify_id_and_face,
     verify_id_same_card,
 )
+from .didit import (
+    DiditError,
+    apply_status,
+    create_session,
+    decision_status,
+    didit_configured,
+    fetch_decision,
+    find_target_for_session,
+    reuse_approved_parent,
+    webhook_signature_valid,
+)
 from .services import (
     MAX_DOCUMENTS,
     MAX_GUARDIANS,
@@ -506,14 +517,21 @@ class AdminStudentOnboardingListView(generics.ListAPIView):
             # empty string.
             verified_guardians_count=Count(
                 "guardians",
-                filter=Q(guardians__identity_confirmed=True)
-                & ~Q(guardians__id_document="")
-                & Q(guardians__id_document__isnull=False)
-                & ~Q(guardians__id_document_back="")
-                & Q(guardians__id_document_back__isnull=False)
-                & ~Q(guardians__face_video="")
-                & Q(guardians__face_video__isnull=False)
-                & Q(guardians__identity_match_passed=True),
+                filter=(
+                    Q(guardians__identity_confirmed=True)
+                    & Q(guardians__didit_status="Approved")
+                    if didit_configured()
+                    else (
+                        Q(guardians__identity_confirmed=True)
+                        & ~Q(guardians__id_document="")
+                        & Q(guardians__id_document__isnull=False)
+                        & ~Q(guardians__id_document_back="")
+                        & Q(guardians__id_document_back__isnull=False)
+                        & ~Q(guardians__face_video="")
+                        & Q(guardians__face_video__isnull=False)
+                        & Q(guardians__identity_match_passed=True)
+                    )
+                ),
                 distinct=True,
             ),
         )
@@ -644,3 +662,169 @@ class AdminStudentOnboardingDetailView(generics.GenericAPIView):
             StudentOnboardingSerializer(reviewed, context=self.get_serializer_context()).data,
             message="Application updated successfully",
         )
+
+
+def _didit_callback():
+    from django.conf import settings
+
+    return f"{settings.FRONTEND_URL.rstrip('/')}/onboarding?didit=return"
+
+
+def _refresh_didit_target(target):
+    if not target.didit_session_id:
+        return target
+    payload = fetch_decision(target.didit_session_id)
+    status = decision_status(payload)
+    if status:
+        apply_status(target, status)
+    return target
+
+
+class MyStudentDiditSessionView(generics.GenericAPIView):
+    """Start or resume a Didit check for an adult applicant or a guardian."""
+
+    permission_classes = [IsStudent]
+
+    def post(self, request):
+        if not didit_configured():
+            return error_response(
+                message="ID verification is not configured yet.",
+                status_code=503,
+            )
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+        if not onboarding.is_editable:
+            return error_response(message=NOT_EDITABLE_MESSAGE, status_code=400)
+
+        guardian_id = request.data.get("guardian_id")
+        if onboarding.is_minor:
+            if not guardian_id:
+                return error_response(
+                    message="Choose the parent or guardian who will verify their ID.",
+                    status_code=400,
+                )
+            guardian = onboarding.guardians.filter(pk=guardian_id).first()
+            if guardian is None:
+                return error_response(message="Guardian not found.", status_code=404)
+            if not guardian.identity_confirmed:
+                return error_response(
+                    message="The parent or guardian needs to tick the confirmation first.",
+                    status_code=400,
+                )
+            guardian = reuse_approved_parent(guardian)
+            if guardian.didit_status == "Approved":
+                return success_response(
+                    {
+                        "status": guardian.didit_status,
+                        "url": "",
+                        "already_verified": True,
+                    },
+                    message="This parent is already verified.",
+                )
+            target = guardian
+            vendor_data = f"guardian-{guardian.pk}"
+            email = guardian.email
+            metadata = {"guardian_id": guardian.pk, "onboarding_id": onboarding.pk}
+        else:
+            if onboarding.is_minor:
+                return error_response(message="A child is not asked for an ID.", status_code=400)
+            target = onboarding
+            vendor_data = f"student-{onboarding.pk}"
+            email = request.user.email
+            metadata = {"onboarding_id": onboarding.pk}
+
+        try:
+            session = create_session(
+                vendor_data=vendor_data,
+                callback=_didit_callback(),
+                email=email,
+                metadata=metadata,
+            )
+        except DiditError as exc:
+            return error_response(message=str(exc), status_code=502)
+
+        target.didit_session_id = session["session_id"]
+        target.didit_status = session.get("status") or "Not Started"
+        target.save(update_fields=["didit_session_id", "didit_status", "updated_at"])
+        return success_response(
+            {
+                "session_id": session["session_id"],
+                "url": session["url"],
+                "status": target.didit_status,
+                "already_verified": False,
+            },
+            message="Open the verification link and finish the ID check.",
+        )
+
+
+class MyStudentDiditStatusView(generics.GenericAPIView):
+    """Refresh the Didit decision after the person returns from the hosted check."""
+
+    permission_classes = [IsStudent]
+
+    def post(self, request):
+        if not didit_configured():
+            return error_response(
+                message="ID verification is not configured yet.",
+                status_code=503,
+            )
+        onboarding = get_onboarding(request.user)
+        if onboarding is None:
+            return _no_application()
+
+        guardian_id = request.data.get("guardian_id")
+        try:
+            if guardian_id:
+                target = onboarding.guardians.filter(pk=guardian_id).first()
+                if target is None:
+                    return error_response(message="Guardian not found.", status_code=404)
+                target = _refresh_didit_target(target)
+            elif onboarding.is_minor:
+                target = None
+                for guardian in onboarding.guardians.all():
+                    if guardian.didit_session_id:
+                        target = _refresh_didit_target(guardian)
+                if target is None:
+                    target = onboarding
+            else:
+                target = _refresh_didit_target(onboarding)
+        except DiditError as exc:
+            return error_response(message=str(exc), status_code=502)
+        return success_response(
+            {
+                "status": target.didit_status,
+                "verified": target.didit_status == "Approved",
+            },
+            message="Verification status updated.",
+        )
+
+
+class DiditWebhookView(generics.GenericAPIView):
+    """Receive Didit status updates. Signature is checked before any write."""
+
+    authentication_classes = []
+    permission_classes = []
+
+    def post(self, request):
+        payload = request.data if isinstance(request.data, dict) else {}
+        signature = request.headers.get("X-Signature-V2", "")
+        previous = request.headers.get("X-Signature-V2-Previous", "")
+        timestamp = request.headers.get("X-Timestamp", "")
+        if not webhook_signature_valid(payload, signature, timestamp, previous):
+            return error_response(message="Invalid webhook signature.", status_code=401)
+        session_id = str(payload.get("session_id") or "")
+        target = find_target_for_session(session_id)
+        if target is None:
+            return success_response({"ignored": True}, message="No matching verification.")
+        status = decision_status(payload)
+        if status:
+            apply_status(target, status)
+            if getattr(target, "email", None) and status == "Approved":
+                from .models import StudentGuardian
+
+                for other in StudentGuardian.objects.filter(email__iexact=target.email).exclude(
+                    pk=target.pk
+                ):
+                    reuse_approved_parent(other)
+        return success_response({"status": status}, message="Verification updated.")

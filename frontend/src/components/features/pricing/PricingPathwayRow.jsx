@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
+import { costPerCourse } from "@/data/pathwayBundles";
 import { pathwayImage } from "@/data/pathwayImages";
 import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
 import { usePathwayPurchase } from "@/components/features/pathways/detail/usePathwayPurchase";
@@ -35,6 +36,7 @@ export default function PricingPathwayRow({ pathway }) {
   const purchase = usePathwayPurchase(pathway);
 
   const courseCount = pathway.course_count ?? 0;
+  const perCourse = costPerCourse(pathway.base_price, courseCount);
   const image = pathwayImage(pathway.slug);
 
   // One wrapping element per pathway, so the card and its dialogs stay
@@ -66,6 +68,7 @@ export default function PricingPathwayRow({ pathway }) {
           </Link>
           <p className="mt-1 text-cn-sm text-cn-muted">
             {courseCount} course{courseCount === 1 ? "" : "s"}
+            {perCourse ? ` · about ${formatCoursePrice(perCourse)} a course` : ""}
           </p>
         </div>
 
