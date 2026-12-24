@@ -192,10 +192,9 @@ def checkout_membership(user, plan, interval, sponsor_code=None):
 
     record_sponsor_redemption(user, sponsor, price)
     note_paid_conversion(user, "MEMBERSHIP")
-    from marketing.retention import enroll_active_sprint, start_activation
+    from marketing.retention import after_membership_checkout
 
-    enroll_active_sprint(user)
-    start_activation(user, None)
+    after_membership_checkout(user)
     return membership
 
 

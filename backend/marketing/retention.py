@@ -6,12 +6,15 @@ and a 30-day sprint. The abandoned-cart follow-up runs on the same daily
 command as the other notices, because this codebase has no separate scheduler.
 """
 
+import functools
+import logging
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import quote
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.utils import timezone
 
 from common.mail import send_branded_mail_in_background
@@ -48,6 +51,8 @@ from .services import (
     pathway_completion_percent,
     recommend_next_pathway,
 )
+
+logger = logging.getLogger(__name__)
 
 SPRINT_DAYS = 30
 MID_WINDOW_START = 14
@@ -503,6 +508,48 @@ def send_term_digest(user, pathway):
     return True
 
 
+def _never_undoes_a_purchase(follow_up):
+    """Make a post-purchase follow-up unable to cost somebody what they bought.
+
+    These three hooks run **inside the transaction that grants a purchase** —
+    `payments.services.fulfil_payment` calls the checkout service, which calls
+    one of these on its way out — and what they do is the lifecycle work around
+    a sale rather than the sale itself: a cart marked recovered, a mentor
+    add-on, a sprint enrolment, an activation plan and the welcome mail. None
+    of it is what the buyer paid for.
+
+    Left to raise, any of them takes the enrolment down with it. The buyer is
+    charged by Stripe, the grant is rolled back, and the payment is filed as a
+    fulfilment failure waiting on an admin — the most expensive possible
+    outcome for a mentor add-on that could not be written. So a failure here is
+    logged and swallowed, the rule `rewards.points.maybe_award_quiz_score_points`
+    already follows for the same reason: a rewards outage must not be what
+    makes a student's marks fail.
+
+    The savepoint is what makes swallowing *safe* rather than merely quiet.
+    Inside an outer `atomic()` block a database error marks the whole
+    transaction as unusable, so catching the exception without one would leave
+    the grant unable to commit anyway and raise `TransactionManagementError` on
+    the next query — the enrolment would still be lost, just further from the
+    cause.
+    """
+
+    @functools.wraps(follow_up)
+    def _guarded(*args, **kwargs):
+        try:
+            with transaction.atomic():
+                return follow_up(*args, **kwargs)
+        except Exception:  # noqa: BLE001 - never the reason a purchase is lost
+            logger.exception(
+                "The %s follow-up failed. The purchase itself stands.",
+                follow_up.__name__,
+            )
+            return None
+
+    return _guarded
+
+
+@_never_undoes_a_purchase
 def after_pathway_checkout(user, enrolled_pathways):
     if not enrolled_pathways:
         return
@@ -515,6 +562,7 @@ def after_pathway_checkout(user, enrolled_pathways):
     start_activation(user, pathway)
 
 
+@_never_undoes_a_purchase
 def after_course_checkout(user, enrolled):
     if not enrolled:
         return
@@ -524,6 +572,19 @@ def after_course_checkout(user, enrolled):
     note_single_course_purchase(user, course)
     pathway = parent_pathway_for_course(course)
     start_activation(user, pathway)
+
+
+@_never_undoes_a_purchase
+def after_membership_checkout(user):
+    """The membership half of the pair above.
+
+    It exists so `memberships.services.checkout_membership` reaches its
+    follow-up through the same guard its two siblings do, rather than calling
+    `enroll_active_sprint` and `start_activation` itself and being the one
+    checkout a failed welcome mail can still roll back.
+    """
+    enroll_active_sprint(user)
+    start_activation(user, None)
 
 
 def send_abandoned_cart_notices():

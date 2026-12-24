@@ -332,6 +332,19 @@ export default function CheckoutResultScreen() {
         <Title>You&apos;re all set</Title>
         <Body>{destination.done}</Body>
         <Summary payment={payment} />
+        {/* The purchase does not depend on the email, and this says so.
+            Mail goes out on a background queue after the grant has committed
+            (`common.mail.send_branded_mail_in_background`), so it can arrive
+            minutes later or — if our mail server is having a bad day — not at
+            all, while the access itself is already open. Without this line a
+            buyer whose confirmation never lands reads that silence as a
+            failed purchase and pays twice. The receipt button beside it is
+            Stripe's own and does not go through our mailbox. */}
+        <p className="text-cn-sm leading-relaxed text-cn-muted">
+          Your access is open now — it doesn&apos;t depend on email. A
+          confirmation can take a few minutes to arrive, and everything you
+          bought is already in your account.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2">
           <Link href={destination.href} className={CN_BTN_PRIMARY}>
             {destination.label}
