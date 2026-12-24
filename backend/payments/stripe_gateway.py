@@ -62,6 +62,55 @@ def is_configured():
 _http_client = None
 
 
+def _is_stripe_error(exc):
+    """Whether `exc` is one of Stripe's own, without risking a second failure.
+
+    **An `except` clause that looks an attribute up on a third-party module can
+    itself raise, and nothing then catches it.** `except stripe.StripeError:`
+    reads that attribute at the moment an exception is already being handled;
+    on a build where the name is missing or moved, the `AttributeError` that
+    produces replaces the real error *and skips every later handler on the same
+    `try`* — so a function whose last clause is `except Exception` still raises,
+    and the view above it returns a 500 that says nothing about the real cause.
+
+    That is not hypothetical here: this endpoint answered 200 on one machine
+    and 500 on another, for the same payment and the same Stripe session, with
+    `stripe` unpinned in `requirements.txt` so two builds could hold different
+    major versions. The name has lived in both `stripe.StripeError` and
+    `stripe.error.StripeError` across the library's life.
+
+    So the classes are looked up **defensively, inside the handler** instead,
+    where a miss is just `False` and the generic branch takes over.
+    """
+    classes = tuple(
+        found
+        for found in (
+            getattr(stripe, "StripeError", None),
+            getattr(getattr(stripe, "error", None), "StripeError", None),
+        )
+        if isinstance(found, type)
+    )
+    return bool(classes) and isinstance(exc, classes)
+
+
+def _is_signature_error(exc):
+    """`verify_webhook`'s half of the rule above.
+
+    This one is worth more than it looks: a webhook that 500s is a webhook
+    Stripe keeps retrying and we keep refusing, which on a deployment with no
+    other settlement path means every purchase stays unsettled.
+    """
+    classes = tuple(
+        found
+        for found in (
+            getattr(stripe, "SignatureVerificationError", None),
+            getattr(getattr(stripe, "error", None), "SignatureVerificationError", None),
+        )
+        if isinstance(found, type)
+    )
+    return bool(classes) and isinstance(exc, classes)
+
+
 def _configure():
     """Set the request timeout once, on Stripe's shared HTTP client.
 
@@ -193,7 +242,12 @@ def create_checkout_session(
             # purchase.
             idempotency_key=f"checkout:{client_reference_id}",
         )
-    except stripe.StripeError as exc:
+    except Exception as exc:
+        if not _is_stripe_error(exc):
+            logger.exception("Could not reach Stripe to open a checkout: %s", exc)
+            raise PaymentGatewayError(
+                "We could not reach the payment provider. Please try again in a moment."
+            ) from exc
         # Stripe's own message can name our account, our keys or an internal
         # id, so it is logged and never returned to the browser.
         logger.exception("Stripe refused a checkout session: %s", exc)
@@ -224,10 +278,10 @@ def retrieve_session(session_id):
             api_key=_secret_key(),
             expand=["payment_intent", "payment_intent.latest_charge"],
         )
-    except stripe.StripeError as exc:
-        logger.exception("Stripe would not return session %s: %s", session_id, exc)
-        raise PaymentGatewayError("We could not confirm that payment.") from exc
-    except Exception as exc:  # pragma: no cover - transport failures
+    except Exception as exc:
+        if _is_stripe_error(exc):
+            logger.exception("Stripe would not return session %s: %s", session_id, exc)
+            raise PaymentGatewayError("We could not confirm that payment.") from exc
         logger.exception("Could not reach Stripe for session %s: %s", session_id, exc)
         raise PaymentGatewayError("We could not reach the payment provider.") from exc
 
@@ -247,6 +301,9 @@ def verify_webhook(payload, signature_header):
         raise PaymentGatewayError("Webhooks are not configured.")
     try:
         return stripe.Webhook.construct_event(payload, signature_header, secret)
-    except (ValueError, stripe.SignatureVerificationError) as exc:
+    except Exception as exc:
+        if not (isinstance(exc, ValueError) or _is_signature_error(exc)):
+            logger.exception("Could not verify a Stripe webhook: %s", exc)
+            raise PaymentGatewayError("That webhook could not be verified.") from exc
         logger.warning("Rejected a Stripe webhook: %s", exc)
         raise PaymentGatewayError("That webhook could not be verified.") from exc

@@ -13,4 +13,11 @@ openpyxl
 nh3
 python-docx
 reportlab
-stripe
+# Pinned, unlike most of this file, because it is the one dependency whose
+# version changes behaviour that costs money. The same payment and the same
+# Stripe session answered 200 on a developer's machine and 500 on the deployed
+# one, which is what an unpinned library across two builds looks like: the
+# server installed whatever was current the day it was built. 13.2.1 is the
+# version the checkout, confirm, fulfilment and webhook paths are verified
+# against.
+stripe==13.2.1
