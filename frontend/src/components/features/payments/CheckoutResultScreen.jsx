@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   ArrowRight,
@@ -13,7 +13,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
-import { confirmPayment } from "@/services/paymentsService";
+import { confirmPayment, getPayment } from "@/services/paymentsService";
 import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { formatCoursePrice } from "@/lib/store";
 import { formatPaymentMethod } from "@/lib/payments";
@@ -35,16 +35,37 @@ import { destinationFor } from "./checkoutDestinations";
  * stops the buyer watching a spinner for it. Both run through one lock
  * server-side, so whichever gets there first does the work.
  *
- * Polling therefore calls it rather than a plain read, and stops the moment
- * the server says the payment is no longer `is_working` — the one flag this
- * screen branches on, true while the money has yet to settle *or* has settled
- * and what was bought is still being handed over.
+ * **Settling and watching are two different jobs, and this screen keeps them
+ * apart.** It used to do both with the same request: poll `confirmPayment`,
+ * and show whatever it returned. That made the slowest thing the server does
+ * the only thing this page could learn anything from — a confirm that takes
+ * thirty seconds is thirty seconds of bare spinner, and one that takes longer
+ * than the client's abort is a spinner that never resolves at all, because
+ * every answer arrives too late to be believed.
+ *
+ * So `confirmPayment` is fired **once, in the background**, purely to settle,
+ * and the display polls `getPayment` — a plain read, measured at well under a
+ * second. Whichever path actually settles the row (this confirm, or Stripe's
+ * webhook arriving from the other side) the next read picks it up within one
+ * poll, so the buyer sees "You're all set" the moment the grant commits
+ * rather than when the slowest request happens to return. It also means the
+ * summary — what they bought, what they paid — is on screen immediately
+ * instead of behind the settle.
+ *
+ * Polling stops the moment the server says the payment is no longer
+ * `is_working` — the one flag this screen branches on, true while the money
+ * has yet to settle *or* has settled and what was bought is still being
+ * handed over.
  */
 
 /** Between polls. Short enough not to feel stuck, long enough not to hammer. */
 const POLL_MS = 2500;
 /** ~100 seconds. Past this the buyer is told to check back rather than wait. */
 const MAX_POLLS = 40;
+/** Tries at settling before leaving it to the webhook. */
+const SETTLE_ATTEMPTS = 3;
+/** Between those tries. */
+const SETTLE_RETRY_MS = 4000;
 
 /**
  * Whether a failed request is the server's settled answer or just a bad moment.
@@ -207,16 +228,49 @@ export default function CheckoutResultScreen() {
   // because a session can be paid and the browser still land here.
   const wasCancelled = searchParams.get("cancelled") === "1";
   const polls = useRef(0);
+  const settling = useRef(false);
+  const queryClient = useQueryClient();
+
+  // Settle once, off to one side. Nothing on screen waits for this: the poll
+  // below is what notices it worked, and Stripe's webhook settles the same
+  // row from the other side, so a confirm that is slow, aborted or outright
+  // refused costs the buyer nothing but a few more seconds of "Finishing up".
+  // A 404 is the one answer worth stopping on — there is nothing here to
+  // settle, and asking again cannot change that.
+  useEffect(() => {
+    if (!reference || settling.current) return undefined;
+    settling.current = true;
+    let abandoned = false;
+
+    (async () => {
+      for (let attempt = 0; attempt < SETTLE_ATTEMPTS; attempt += 1) {
+        try {
+          await confirmPayment(reference);
+          break;
+        } catch (settleError) {
+          if (abandoned || isFinalError(settleError)) return;
+          await new Promise((resolve) => setTimeout(resolve, SETTLE_RETRY_MS));
+          if (abandoned) return;
+        }
+      }
+      // Don't make the buyer wait out the poll interval for news we have.
+      queryClient.invalidateQueries({ queryKey: ["payment", reference] });
+    })();
+
+    return () => {
+      abandoned = true;
+    };
+  }, [reference, queryClient]);
 
   const { data: payment, isLoading, isError, error } = useQuery({
     queryKey: ["payment", reference],
     queryFn: async () => {
       polls.current += 1;
-      return (await confirmPayment(reference))?.data || null;
+      return (await getPayment(reference))?.data || null;
     },
     enabled: Boolean(reference),
     // One attempt is enough: the query itself retries on a schedule below,
-    // and a failed confirm leaves the payment exactly where it was.
+    // and reading a payment never changes it.
     retry: 1,
     refetchInterval: (query) => {
       if (polls.current >= MAX_POLLS) return false;
@@ -259,11 +313,14 @@ export default function CheckoutResultScreen() {
   }
 
   // Still asking, or asking again after a reply we had no reason to believe.
-  if (
-    isLoading ||
-    (!payment && !isError) ||
-    (!payment && !isFinalError(error) && polls.current < MAX_POLLS)
-  ) {
+  //
+  // The poll cap bounds *every* way of having no payment yet, not just the
+  // failures. Written as "no payment and no error" alone it could never end:
+  // a 200 carrying an empty body is neither, so the page would sit on this
+  // spinner for the rest of the session with nothing left to change its mind.
+  // Past the cap the buyer gets the screen below, which at least names the
+  // reference and tells them what to do with it.
+  if (polls.current < MAX_POLLS && (isLoading || (!payment && !isFinalError(error)))) {
     return (
       <Shell>
         <Badge tone="working" icon={Loader2} spin />
