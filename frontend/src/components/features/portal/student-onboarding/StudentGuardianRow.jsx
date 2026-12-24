@@ -15,6 +15,7 @@ import {
   UserRound,
 } from "lucide-react";
 import CredentialPreview from "@/components/features/teachers/onboarding/CredentialPreview";
+import DiditVerifyPanel from "./DiditVerifyPanel";
 
 /**
  * One parent or guardian on a student's application.
@@ -46,6 +47,8 @@ export default function StudentGuardianRow({
   isSaving = false,
   isDeleting = false,
   readOnly = false,
+  diditEnabled = false,
+  onDiditUpdated,
 }) {
   // Closed until asked for — rendering a PDF costs a fetch and a canvas per
   // page, and an application may carry four adults.
@@ -104,7 +107,9 @@ export default function StudentGuardianRow({
             <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
           )}
           {guardian.is_verified_adult
-            ? "Confirmed — ID front & back and face video attached"
+            ? diditEnabled
+              ? "Confirmed — ID check approved"
+              : "Confirmed — ID front & back and face video attached"
             : guardian.has_id_document ||
                 guardian.has_id_document_back ||
                 guardian.has_face_video ||
@@ -120,6 +125,18 @@ export default function StudentGuardianRow({
               {guardian.verification_comment}
             </span>
           </p>
+        )}
+
+        {diditEnabled && !readOnly && !guardian.is_verified_adult && (
+          <div className="mt-3">
+            <DiditVerifyPanel
+              guardianId={guardian.id}
+              status={guardian.didit_status}
+              title="Parent or guardian ID check"
+              description="The adult verifies on their phone or webcam: photograph the ID, then take a selfie."
+              onUpdated={onDiditUpdated}
+            />
+          </div>
         )}
 
         {(guardian.id_document_url ||

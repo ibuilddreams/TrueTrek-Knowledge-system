@@ -57,14 +57,15 @@ export default function Curriculum() {
         <div className="cn-container grid items-center gap-10 lg:grid-cols-2 lg:gap-16">
           <div>
             <h1 className="cn-enter max-w-[14ch] text-cn-display-s font-extrabold tracking-[-0.035em] text-cn-ink">
-              The 9-tier curriculum.
+              How we measure success.
             </h1>
             <p
               className="cn-enter mt-6 max-w-[40ch] text-cn-lg leading-[1.5] text-cn-ink-2"
               style={{ "--cn-delay": "90ms" }}
             >
-              Nine tiers, from the first plan to a lasting legacy. Every course
-              sits in a tier and belongs to one or more pathways.
+              Nine success tiers, grouped as Core, Pro and Flagship. Advisors
+              use them with students, parents and coaches. Pathways are how
+              the courses are bought.
             </p>
           </div>
           <figure

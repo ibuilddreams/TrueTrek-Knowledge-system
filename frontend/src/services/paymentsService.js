@@ -27,7 +27,7 @@ export const PAYMENT_KINDS = {
  *
  * `payload` is `{ kind, ...fields for that kind }`:
  *   COURSE         → `course_ids`, optional `referral_code`
- *   PATHWAY        → `pathway_ids`, optional `voucher_code`
+ *   PATHWAY        → `pathway_ids`, optional `voucher_code`, or `bundle` (`core` | `pro` | `flagship`)
  *   MEMBERSHIP     → `plan`, `interval`, optional `sponsor_code`
  *   PRODUCT_ORDER  → `order_id`
  */

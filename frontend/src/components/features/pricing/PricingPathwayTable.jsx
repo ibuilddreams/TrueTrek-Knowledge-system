@@ -17,7 +17,7 @@ export default function PricingPathwayTable({ pathways = [], isLoading = false }
         <CobaltSectionHead
           headingId="pricing-pathway-table-heading"
           heading="Every pathway, priced."
-          lead="One payment opens every course in the bundle, for life. Buy two to five in one cart and the discount comes off at checkout."
+          lead="Each pathway has its own price and its own cost per course, which works out cheaper than Udemy. One payment opens every course in that pathway, for life."
         />
 
         {isLoading ? (

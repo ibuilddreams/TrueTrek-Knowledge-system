@@ -46,9 +46,12 @@ export default function StudentVerificationStep({
   /** Adults: camera stays closed until ID front+back are confirmed same card. */
   cameraLocked = false,
   cameraLockedHint = "",
+  skipFaceScan = false,
 }) {
   return (
     <div className="space-y-6">
+      {!skipFaceScan && (
+      <>
       <div className="flex items-start gap-3 rounded-xl border border-cn-p-soft bg-cn-p-soft p-4">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-cn-p-soft-ink" />
         <p className="text-sm leading-relaxed font-light text-cn-p-ink">
@@ -165,6 +168,8 @@ export default function StudentVerificationStep({
           }
         />
       </div>
+      </>
+      )}
 
       <div className="rounded-cn-p border border-cn-p-line bg-cn-p-card p-5">
         <span className={LABEL_CLASS}>

@@ -22,7 +22,8 @@ from pathways.models import Pathway, PathwayCourse, PathwayEnrollment
 from products.models import Product, ProductCategory, ProductOrder, ProductOrderItem
 
 from ..models import Payment, PaymentItem
-from ..quotes import QuoteError, quote_courses, quote_pathways
+from ..quotes import QuoteError, quote_courses, quote_pathways, quote_pricing_bundle
+from ..serializers import retry_checkout_body
 
 UserModel = get_user_model()
 
@@ -695,6 +696,92 @@ class PathwayAndMembershipTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 400, response.data)
+
+    def _core_pathways(self):
+        pathways = []
+        for name, slug, price in (
+            ("The Coaching Pathway", "the-coaching-pathway", "99.00"),
+            ("The Cool Nerds Pathway", "the-cool-nerds-pathway", "99.00"),
+            ("The Entrepreneur Pathway", "the-entrepreneur-pathway", "99.00"),
+        ):
+            pathways.append(
+                Pathway.objects.create(
+                    name=name,
+                    slug=slug,
+                    status=Status.PUBLISHED,
+                    base_price=Decimal(price),
+                )
+            )
+        return pathways
+
+    def test_a_core_bundle_is_charged_the_bundle_price(self):
+        pathways = self._core_pathways()
+        unnamed = Pathway.objects.create(
+            name="Parent Pathway",
+            slug="the-parent-pathway",
+            status=Status.PUBLISHED,
+            base_price=Decimal("199.00"),
+        )
+        payment = self._pay({"kind": "PATHWAY", "bundle": "core"}, 19900)
+        self.assertEqual(payment.amount, Decimal("199.00"))
+        self.assertEqual(payment.payload.get("bundle"), "core")
+        paid = list(
+            PathwayEnrollment.objects.filter(
+                user=self.student, pathway__in=pathways
+            ).values_list("price_paid", flat=True)
+        )
+        self.assertEqual(len(paid), 3)
+        self.assertEqual(sum(paid, Decimal("0.00")), Decimal("199.00"))
+        self.assertFalse(
+            PathwayEnrollment.objects.filter(user=self.student, pathway=unnamed).exists()
+        )
+
+    def test_naming_pathways_and_a_bundle_together_is_refused(self):
+        pathways = self._core_pathways()
+        response = self.client.post(
+            reverse("payment-checkout"),
+            {
+                "kind": "PATHWAY",
+                "bundle": "core",
+                "pathway_ids": [pathway.id for pathway in pathways],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400, response.data)
+
+    def test_a_bundle_retry_sends_the_bundle_alone(self):
+        self._core_pathways()
+        with patch("payments.stripe_gateway.create_checkout_session") as create:
+            create.return_value = FakeSession(
+                {
+                    "id": "cs_test_c",
+                    "client_secret": "cs_test_c_secret",
+                    "url": "https://checkout.stripe.com/c/pay/cs_test_c",
+                }
+            )
+            response = self.client.post(
+                reverse("payment-checkout"),
+                {"kind": "PATHWAY", "bundle": "core"},
+                format="json",
+            )
+        self.assertEqual(response.status_code, 201, response.data)
+        payment = Payment.objects.get(reference=response.data["data"]["reference"])
+        self.assertEqual(
+            retry_checkout_body(payment),
+            {"kind": "PATHWAY", "bundle": "core"},
+        )
+
+    def test_flagship_opens_every_published_catalog_pathway(self):
+        self._core_pathways()
+        extra = Pathway.objects.create(
+            name="The Parent Pathway",
+            slug="the-parent-pathway",
+            status=Status.PUBLISHED,
+            base_price=Decimal("80.00"),
+        )
+        quote = quote_pricing_bundle(self.student, "flagship")
+        self.assertEqual(quote.subtotal, Decimal("549.00"))
+        self.assertIn(extra.id, quote.payload["pathway_ids"])
 
 
 @override_settings(**STRIPE_SETTINGS)

@@ -77,6 +77,10 @@ export default function SiteShell({ children }) {
     ROUTES.AUDIENCES,
     // Covers /pathways and every pathway's own page.
     ROUTES.PATHWAYS,
+    // Stripe returns the buyer to /checkout/complete. That screen is already
+    // drawn in cobalt; without this the shell painted the old porcelain
+    // gradient behind it.
+    "/checkout",
   ];
   // Nothing is excepted any more: the custom-bundle builder, the last page
   // under /pathways still on porcelain, moved across on 2026-11-25. The list

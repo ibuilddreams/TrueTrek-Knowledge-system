@@ -48,6 +48,7 @@ from products.models import ProductOrder
 from . import checkout_summary, stripe_gateway
 from .models import Payment, PaymentItem
 from .quotes import (
+    quote_pricing_bundle,
     QuoteError,
     quote_courses,
     quote_membership,
@@ -89,8 +90,10 @@ _QUOTE_BUILDERS = {
     Payment.Kind.COURSE: lambda user, data: quote_courses(
         user, data["course_ids"], data.get("referral_code")
     ),
-    Payment.Kind.PATHWAY: lambda user, data: quote_pathways(
-        user, data["pathway_ids"], data.get("voucher_code")
+    Payment.Kind.PATHWAY: lambda user, data: (
+        quote_pricing_bundle(user, data["bundle"])
+        if data.get("bundle")
+        else quote_pathways(user, data["pathway_ids"], data.get("voucher_code"))
     ),
     Payment.Kind.MEMBERSHIP: lambda user, data: quote_membership(
         user, data["plan"], data["interval"], data.get("sponsor_code")
@@ -482,10 +485,21 @@ def _fulfil_course(payment):
 def _fulfil_pathway(payment):
     from pathways.services import checkout_pathways
 
+    bundle_id = payment.payload.get("bundle")
+    bundle_price = None
+    if bundle_id:
+        from pathways.pricing_bundles import bundle_entry
+
+        entry = bundle_entry(bundle_id)
+        if entry is None:
+            raise FulfilmentError("That pathway bundle is no longer available.")
+        bundle_price = entry["price"]
+
     result = checkout_pathways(
         _require_buyer(payment),
         payment.payload.get("pathway_ids") or [],
-        voucher_code=payment.payload.get("voucher_code"),
+        voucher_code=None if bundle_id else payment.payload.get("voucher_code"),
+        bundle_price=bundle_price,
     )
     if not result["enrolled_pathways"] and not result["already_enrolled_pathways"]:
         reason = (

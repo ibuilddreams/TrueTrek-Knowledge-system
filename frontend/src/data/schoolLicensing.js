@@ -9,7 +9,8 @@ export const LICENCE_LEVELS = [
   {
     id: "gold",
     name: "Gold",
-    rate: 12,
+    rate: 25,
+    compareAtRate: 45,
     tiers: "Tiers 1 to 4",
     scope:
       "Tiers 1 to 4: the core modules for athletic and scholastic readiness.",
@@ -17,7 +18,8 @@ export const LICENCE_LEVELS = [
   {
     id: "platinum",
     name: "Platinum",
-    rate: 22,
+    rate: 50,
+    compareAtRate: 75,
     tiers: "Tiers 1 to 8",
     popular: true,
     scope:
@@ -26,7 +28,8 @@ export const LICENCE_LEVELS = [
   {
     id: "legacy",
     name: "Legacy",
-    rate: 38,
+    rate: 75,
+    compareAtRate: 100,
     tiers: "Every tier",
     scope:
       "Every tier, plus Trust Office guidance and live advisory webinars.",
@@ -68,8 +71,10 @@ export const COMPARE_ROWS = [
  */
 export const VOLUME_DISCOUNTS = [
   { minSeats: 0, percent: 0, label: "List rate" },
-  { minSeats: 250, percent: 5, label: "5% volume discount" },
-  { minSeats: 500, percent: 10, label: "10% volume discount" },
+  // A school licence now starts at 500 students, and Gold $25, Platinum $50
+  // and Legacy $75 are the rates named for that offer. The old 250- and
+  // 500-student bands sat at or below that minimum and would quote those
+  // rates down. Later bands stay, because they still apply above the minimum.
   { minSeats: 1000, percent: 15, label: "15% volume discount" },
   { minSeats: 2000, percent: 20, label: "20% volume discount" },
 ];
@@ -109,7 +114,7 @@ export function listFee(rate, seats) {
 export const COUNSELOR_RATIOS = [50, 200, 250, 500];
 export const DEFAULT_COUNSELOR_RATIO = 200;
 
-export const SEATS_MIN = 50;
+export const SEATS_MIN = 500;
 export const SEATS_MAX = 3000;
 export const SEATS_STEP = 50;
 export const DEFAULT_SEATS = 500;
@@ -126,7 +131,7 @@ export const DEFAULT_SEATS = 500;
  * sent as no figure at all rather than as a guess.
  */
 export const BRIEFING_SEAT_OPTIONS = [
-  50, 100, 150, 200, 250, 300, 400, 500, 750, 1000, 1500, 2000, 2500, 3000,
+  500, 750, 1000, 1500, 2000, 2500, 3000,
 ];
 
 export const LICENSING_FAQS = [
@@ -144,7 +149,7 @@ export const LICENSING_FAQS = [
   },
   {
     q: "Does the price per student come down for a larger school?",
-    a: "Yes. The rates quoted are list rates for a small roster; the estimator applies a volume discount as the student body grows, and the figure it shows is what that discount works out to. Your final quote comes from the briefing.",
+    a: "A school licence starts at 500 students. The estimator applies a volume discount as the student body grows, and the figure it shows is what that discount works out to. Your final quote comes from the briefing.",
   },
   {
     q: "How do we request a licensing briefing?",

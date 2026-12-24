@@ -435,6 +435,14 @@ AI_COURSE_PREFER_GEMINI = os.getenv(
 AI_COURSE_PROMPT_PROVIDER = os.getenv('AI_COURSE_PROMPT_PROVIDER', 'nvidia').strip().lower()
 
 NVIDIA_API_KEY = os.getenv('NVIDIA_API_KEY', '').strip()
+
+# Didit hosted ID verification. Used for parents and adult applicants once
+# the client account keys are in `.env`. Empty values leave the existing
+# local ID check in place so a missing key cannot lock every application.
+DIDIT_API_KEY = os.getenv('DIDIT_API_KEY', '').strip()
+DIDIT_WORKFLOW_ID = os.getenv('DIDIT_WORKFLOW_ID', '').strip()
+DIDIT_WEBHOOK_SECRET = os.getenv('DIDIT_WEBHOOK_SECRET', '').strip()
+DIDIT_API_BASE = os.getenv('DIDIT_API_BASE', 'https://verification.didit.me').strip().rstrip('/')
 # Nemotron 3.5 Super VL — generative chat model. Not the systemone
 # decision-8b endpoint (that API only answers yes/no safety questions).
 # Bolt currently times out even on tiny JSON from this network. Super VL can

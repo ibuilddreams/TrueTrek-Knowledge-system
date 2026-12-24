@@ -162,7 +162,7 @@ def _enroll_user_in_pathway_courses(user, pathway, *, from_membership=False):
     return courses_without_instructor
 
 
-def checkout_pathways(user, pathway_ids, voucher_code=None):
+def checkout_pathways(user, pathway_ids, voucher_code=None, bundle_price=None):
     """Dummy-payment checkout for one or more pathways (the bundle counterpart
     of enrollments.services.purchase_courses).
 
@@ -215,7 +215,20 @@ def checkout_pathways(user, pathway_ids, voucher_code=None):
         )
 
     purchasable = [pathway for pathway in pathways if not _is_active_purchase(pathway)]
-    if purchasable:
+    bundle_shares = {}
+    if bundle_price is not None:
+        # A Core/Pro/Flagship sale is one offer at one price. The count
+        # ladder, a completion voucher and a course-upgrade credit are the
+        # rules for buying pathways by name, and none of them was named for
+        # these bundles — so the shares below add up to the bundle price
+        # and nothing else.
+        from .pricing_bundles import allocate_bundle_price
+
+        bundle_shares = {
+            pathway.id: share
+            for pathway, share in allocate_bundle_price(purchasable, bundle_price)
+        }
+    elif purchasable:
         _, discount_percent = compute_bundle_total(purchasable)
         voucher = voucher_discount_for_checkout(user, purchasable, voucher_code)
         if voucher is not None:
@@ -230,9 +243,12 @@ def checkout_pathways(user, pathway_ids, voucher_code=None):
     priced = []
     for pathway in pathways:
         if pathway in purchasable:
-            discounted_price = (
-                pathway.base_price * (1 - discount_percent / Decimal("100"))
-            ).quantize(Decimal("0.01"))
+            if bundle_price is not None:
+                discounted_price = bundle_shares[pathway.id]
+            else:
+                discounted_price = (
+                    pathway.base_price * (1 - discount_percent / Decimal("100"))
+                ).quantize(Decimal("0.01"))
         else:
             discounted_price = pathway.base_price
         priced.append((pathway, discounted_price))

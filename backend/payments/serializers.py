@@ -29,6 +29,9 @@ class CheckoutSerializer(serializers.Serializer):
     pathway_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=False
     )
+    bundle = serializers.ChoiceField(
+        choices=["core", "pro", "flagship"], required=False
+    )
     voucher_code = serializers.CharField(required=False, allow_blank=True)
 
     plan = serializers.CharField(required=False)
@@ -42,7 +45,7 @@ class CheckoutSerializer(serializers.Serializer):
     #: not as "that is not available for purchase".
     REQUIRED_BY_KIND = {
         Payment.Kind.COURSE: ["course_ids"],
-        Payment.Kind.PATHWAY: ["pathway_ids"],
+        Payment.Kind.PATHWAY: [],
         Payment.Kind.MEMBERSHIP: ["plan", "interval"],
         Payment.Kind.PRODUCT_ORDER: ["order_id"],
     }
@@ -60,7 +63,18 @@ class CheckoutSerializer(serializers.Serializer):
         if attrs["kind"] == Payment.Kind.COURSE:
             attrs["course_ids"] = list(dict.fromkeys(attrs["course_ids"]))
         if attrs["kind"] == Payment.Kind.PATHWAY:
-            attrs["pathway_ids"] = list(dict.fromkeys(attrs["pathway_ids"]))
+            bundle = attrs.get("bundle")
+            pathway_ids = attrs.get("pathway_ids") or []
+            if bundle and pathway_ids:
+                raise serializers.ValidationError(
+                    "Buy a pathway bundle or named pathways, not both."
+                )
+            if not bundle and not pathway_ids:
+                raise serializers.ValidationError(
+                    {"pathway_ids": "This field is required for this purchase."}
+                )
+            if pathway_ids:
+                attrs["pathway_ids"] = list(dict.fromkeys(pathway_ids))
         return attrs
 
 
@@ -70,7 +84,7 @@ class CheckoutSerializer(serializers.Serializer):
 #: starts storing there later cannot silently become a checkout input.
 RETRY_FIELDS_BY_KIND = {
     Payment.Kind.COURSE: ("course_ids", "referral_code"),
-    Payment.Kind.PATHWAY: ("pathway_ids", "voucher_code"),
+    Payment.Kind.PATHWAY: ("pathway_ids", "voucher_code", "bundle"),
     Payment.Kind.MEMBERSHIP: ("plan", "interval", "sponsor_code"),
     # Deliberately not `order_reference`, which is on the payload for the
     # receipt's sake and is not something a checkout is started from.
@@ -128,6 +142,15 @@ def retry_checkout_body(payment):
         required not in body for required in CheckoutSerializer.REQUIRED_BY_KIND[payment.kind]
     ):
         return None
+    if payment.kind == Payment.Kind.PATHWAY:
+        if body.get("bundle"):
+            # The quote stores the pathways a bundle opens so fulfilment
+            # knows what to unlock. A retry must send the bundle id alone:
+            # the serializer refuses a request that names both.
+            body.pop("pathway_ids", None)
+            body.pop("voucher_code", None)
+        elif not body.get("pathway_ids"):
+            return None
     return body
 
 

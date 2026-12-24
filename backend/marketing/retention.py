@@ -239,6 +239,44 @@ def diagnostic_question():
     return DrillQuestion.objects.filter(status=Status.PUBLISHED).order_by("id").first()
 
 
+def diagnostic_payload(user):
+    """The diagnostic question, plus this student's saved answer once they have one.
+
+    Scores stay off the unanswered question, the same way a drill keeps its
+    answer key until the attempt is in. After that the selected option and
+    the strongest option travel with the question, so a reload still shows
+    which move was picked.
+    """
+    from .models import ActivationPlan
+
+    question = diagnostic_question()
+    payload = _drill_payload(question)
+    if payload is None or user is None or not getattr(user, "is_authenticated", False):
+        return payload
+
+    plan = ActivationPlan.objects.filter(user=user).first()
+    if (
+        plan is None
+        or not plan.diagnostic_completed_at
+        or not plan.diagnostic_option_id
+        or plan.diagnostic_question_id != question.id
+    ):
+        return payload
+
+    options = list(question.options.all())
+    selected = next((option for option in options if option.id == plan.diagnostic_option_id), None)
+    best = max(options, key=lambda option: option.score) if options else None
+    payload["selected_option_id"] = plan.diagnostic_option_id
+    payload["day1_drill_on"] = plan.day1_drill_on
+    if best is not None:
+        payload["best_option_id"] = best.id
+    if selected is not None:
+        payload["selected_score"] = selected.score
+        payload["selected_impact"] = selected.impact
+        payload["selected_rationale"] = selected.rationale
+    return payload
+
+
 def refresher_question():
     questions = list(DrillQuestion.objects.filter(status=Status.PUBLISHED).order_by("id"))
     if not questions:

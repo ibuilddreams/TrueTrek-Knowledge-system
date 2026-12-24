@@ -164,6 +164,18 @@ export async function verifyStudentIdentity({
   return backendClient.post("/student-onboarding/me/verify-identity/", formData);
 }
 
+export async function startDiditVerification(guardianId = null) {
+  return backendClient.post("/student-onboarding/me/didit/session/", {
+    ...(guardianId ? { guardian_id: guardianId } : {}),
+  });
+}
+
+export async function refreshDiditVerification(guardianId = null) {
+  return backendClient.post("/student-onboarding/me/didit/status/", {
+    ...(guardianId ? { guardian_id: guardianId } : {}),
+  });
+}
+
 export async function updateStudentGuardian(id, payload) {
   return backendClient.patch(`/student-onboarding/me/guardians/${id}/`, payload);
 }
