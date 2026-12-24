@@ -2,6 +2,32 @@
 
 @theme {
   /* ======================================================================
+     The width at which the site navbar collapses into the hamburger.
+
+     Its own breakpoint rather than `lg`, and a measurement rather than a
+     preference: the seven links render at **621px** wide, while `lg`
+     (1024px) leaves the list only **521px** between the wordmark and the
+     bag — so at `lg` the bar wrapped the links onto three rows that spilled
+     out of a fixed-height bar and over the page beneath it. It first fits at
+     1152px exactly; 1200 is that with enough slack that a font rendering a
+     hair wider on another platform cannot push it over.
+
+     Read by `Navbar` (the link list, the Apply link and the hamburger) and
+     by `MobileMenu`. They must switch together — two of them on `lg` and one
+     on this would show the drawer and the bar at once, or neither — which is
+     the whole reason it is a token and not a number written four times.
+
+     Measured signed out, which is the wider of the two states: signing in
+     drops the Apply link (64px) and grows the button from "Log in" to "My
+     portal" (+24px), so the bar a signed-in visitor sees is 40px narrower.
+
+     **Adding an eighth link means measuring again**, not assuming: at 1200px
+     there are exactly 60px of free space left between the wordmark and the
+     first link.
+     ====================================================================== */
+  --breakpoint-navbar: 1200px;
+
+  /* ======================================================================
      Type — one family, everywhere.
 
      `--font-inter` is the Next-hosted Inter that `app/layout.jsx` puts on
@@ -819,50 +845,6 @@ body {
   .cn-float,
   .cn-livedot {
     animation: none !important;
-  }
-}
-
-/* --------------------------------------------------------------------------
-   The pathway marquee under the hero.
-
-   The track carries the chip list twice and travels exactly -50%, so the
-   second copy lands where the first started and the loop has no seam. The
-   two belong together: duplicating a third time, or changing this distance,
-   makes the jump visible.
-   -------------------------------------------------------------------------- */
-
-.cn-marquee-mask {
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 6%,
-    #000 94%,
-    transparent
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent,
-    #000 6%,
-    #000 94%,
-    transparent
-  );
-}
-
-@keyframes cn-marquee {
-  to {
-    transform: translateX(-50%);
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cn-marquee-track {
-    animation: cn-marquee 55s linear infinite;
-  }
-
-  /* Hovering or tabbing into the strip stops it, so a chip can be read. */
-  .group:hover .cn-marquee-track,
-  .group:focus-within .cn-marquee-track {
-    animation-play-state: paused;
   }
 }
 

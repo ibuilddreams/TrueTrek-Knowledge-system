@@ -50,6 +50,14 @@ export const NAV_LINKS = [
     title: "License the curriculum and portal for your whole school",
   },
   {
+    id: "nav-link-join-team",
+    key: ROUTE_KEYS.JOIN_TEAM,
+    href: ROUTES.JOIN_TEAM,
+    label: "Join our team",
+    mobileLabel: "Join Our Team",
+    title: "Teach a course or join the advisory council",
+  },
+  {
     id: "nav-link-faq",
     key: ROUTE_KEYS.FAQ,
     href: ROUTES.FAQ,
@@ -63,6 +71,11 @@ export const FOOTER_LINKS = [
   { href: ROUTES.CURRICULUM, label: `The ${CURRICULUM_TIER_COUNT} Tiers Portfolio` },
   { href: ROUTES.PRICING, label: "Pricing & Plans" },
   { href: ROUTES.PARTNERSHIPS, label: "School Licensing cost" },
+  // Also in NAV_LINKS, and in the footer as well on purpose: somebody
+  // deciding whether to apply reads to the bottom of a page first, and the
+  // footer is where a "work here" link is looked for. `highlight` is what
+  // the Footer renders in accent-soft, so it is findable in a column of six.
+  { href: ROUTES.JOIN_TEAM, label: "Join Our Team", highlight: true },
   { href: ROUTES.STUDENT_PORTAL, label: "Daily Drill Sandbox" },
   { href: ROUTES.STORE, label: "The Cool Nerdz Shop" },
   { href: ROUTES.FAQ, label: "Frequently Asked Questions" },

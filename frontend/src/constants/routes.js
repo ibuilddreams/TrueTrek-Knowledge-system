@@ -11,6 +11,11 @@ export const ROUTES = {
   // another thing in the bag.
   COURSES: "/courses",
   PARTNERSHIPS: "/partnerships",
+  // "Join our team" — the recruiting page for the two kinds of adult who
+  // work here, a teacher and an advisor. Separate from /signup on purpose:
+  // that page creates an account, while this one is what somebody reads
+  // before deciding they want one.
+  JOIN_TEAM: "/join-our-team",
   STORE: "/store",
   INSTRUCTORS: "/instructors",
   ONBOARDING: "/onboarding",
@@ -53,6 +58,7 @@ export const ROUTE_KEYS = {
   HOME: "home",
   CURRICULUM: "curriculum",
   PARTNERSHIPS: "partnerships",
+  JOIN_TEAM: "joinTeam",
   STORE: "store",
   ONBOARDING: "onboarding",
   PATHWAYS: "pathways",
@@ -115,6 +121,9 @@ export function getSectionFromPathname(pathname) {
   // linked from — the Store no longer carries courses at all.
   if (pathname.startsWith(ROUTES.COURSES)) return ROUTE_KEYS.CURRICULUM;
   if (pathname.startsWith(ROUTES.PARTNERSHIPS)) return ROUTE_KEYS.PARTNERSHIPS;
+  // Its own section rather than the dashboard's: this is a public page, and
+  // lighting a portal nav item on it would be wrong on both counts.
+  if (pathname.startsWith(ROUTES.JOIN_TEAM)) return ROUTE_KEYS.JOIN_TEAM;
   if (pathname.startsWith(ROUTES.STORE)) return ROUTE_KEYS.STORE;
   if (pathname.startsWith(ROUTES.ONBOARDING)) return ROUTE_KEYS.ONBOARDING;
   if (pathname.startsWith(ROUTES.PATHWAYS)) return ROUTE_KEYS.PATHWAYS;

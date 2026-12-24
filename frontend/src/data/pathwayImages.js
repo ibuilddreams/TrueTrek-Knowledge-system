@@ -7,7 +7,7 @@
 // rather than a broken image — a pathway an admin adds by hand has no
 // photograph of ours, and that is the correct outcome, not a bug.
 //
-// Every seeded pathway now has one. Those that did not come out of the design
+// Every seeded pathway has one. Those that did not come out of the design
 // file were added after it was cut, and are smaller than their neighbours —
 // which costs nothing, because the cards crop to 4:3 with `object-cover` and
 // they are the 3:2 the rest of the set is. Emotional Intelligence is the
@@ -44,6 +44,41 @@ const PATHWAY_IMAGES = {
   "the-college-preparatory-pathway": "/images/design/path-college-prep.webp",
   "the-coaches-talent-development-long-term-athlete-growth-pathway":
     "/images/design/path-developing-talent.webp",
+  // The seventeen the client named on its suggested-pathway list, published
+  // ahead of their curriculum. Each is a 3:2 crop of a CC0 photograph already
+  // shipped for the course thumbnails, so these cost no new asset and their
+  // provenance is in the same CREDITS.md as the rest.
+  "the-trades-certifications-non-college-careers-pathway":
+    "/images/design/path-trades-certifications.webp",
+  "the-nonprofit-foundation-community-impact-leadership-pathway":
+    "/images/design/path-nonprofit-impact.webp",
+  "the-real-estate-cash-flow-property-stewardship-pathway":
+    "/images/design/path-real-estate.webp",
+  "the-high-stakes-negotiation-contract-mastery-pathway":
+    "/images/design/path-negotiation-contracts.webp",
+  "the-executive-operations-scaling-a-small-business-pathway":
+    "/images/design/path-executive-operations.webp",
+  "the-public-speaking-media-leadership-presence-pathway":
+    "/images/design/path-public-speaking.webp",
+  "the-international-global-opportunities-pathway":
+    "/images/design/path-international-opportunities.webp",
+  "the-solo-living-independence-life-admin-mastery-pathway":
+    "/images/design/path-solo-living.webp",
+  "the-grandparents-empowerment-wellness-legacy-pathway":
+    "/images/design/path-grandparents-legacy.webp",
+  "the-assistant-coaching-mastery-pathway":
+    "/images/design/path-assistant-coaching.webp",
+  "the-single-parent-empowerment-family-leadership-pathway":
+    "/images/design/path-single-parent.webp",
+  "the-health-wellness-pathway": "/images/design/path-health-wellness.webp",
+  "the-influencer-digital-creator-pathway":
+    "/images/design/path-influencer-creator.webp",
+  "the-new-parent-mastery-pathway": "/images/design/path-new-parent.webp",
+  "the-life-after-50-mastery-pathway":
+    "/images/design/path-life-after-fifty.webp",
+  "the-good-spouse-marriage-mastery-pathway":
+    "/images/design/path-marriage-mastery.webp",
+  "the-self-improvement-pathway": "/images/design/path-self-improvement.webp",
 };
 
 export function pathwayImage(slug) {

@@ -28,9 +28,10 @@ A seed is a plain dict:
 | `category` | The `courses.Category` every course in the pathway sits in. Also chooses the card-photograph pool (`_assets/course_images/<category slug>-1..4.jpg`). |
 | `grade_segment` | The description's grade segment, e.g. `"Grades 9–12"`, which `courses.grades.parse_grade_range` reads back into `grade_min`/`grade_max`. |
 | `price_seed` | Seed for the per-course price draw. Give each pathway its own, and never change one: it is what makes the prices reproducible across reruns and environments. |
-| `card_image` | The file under `frontend/public/images/design/` this pathway's card uses. Documentation only — the frontend owns that map — but kept here so the two are findable from each other. |
+| `card_image` | The file under `frontend/public/images/design/` this pathway's card uses, or `None` while no artwork has been cut. Documentation only — the frontend owns that map — but kept here so the two are findable from each other. |
 | `tiers` | The sheet's bands in its own order: `name`, `focus_area`, `difficulty`. |
 | `courses` | The courses, **grouped by band**: `code`, `name`, `tier` (1-based index into `tiers`), `core`, and `audience` where the sheet has a Target Audience column. |
+| `status` | Optional, `"PUBLISHED"` (the default) or `"DRAFT"`. A pathway with no courses yet has to spell it out either way — see below. |
 | `adopt` | Optional. Courses that already exist in **another** pathway and are being moved into this one — see below. Leave it out entirely unless a pathway is replacing an older one. |
 
 Two rules the validator enforces and that are easy to get wrong:
@@ -40,6 +41,69 @@ Two rules the validator enforces and that are easy to get wrong:
   the pathway outline.
 * **A course code belongs to exactly one seed.** Two pathways claiming one code
   would each think they owned the row and fight over its copy on every run.
+
+## A pathway whose sheet has not arrived
+
+The client names a pathway long before it sends the curriculum for it, and
+naming one here is worth doing early: the slug, the audience cards, the ladder
+rungs and the copy are all decisions, and a seed carrying them is the place
+the eventual sheet gets poured into. Such a seed has **empty `tiers` and empty
+`courses`**, and the validator holds it to two rules:
+
+* **`status` is spelled out**, either way, rather than left to the default.
+  The seventeen here say `"PUBLISHED"`: **the client asked for these cards to
+  be on the site while their curriculum is written**, and that is a decision
+  worth reading in the file rather than inheriting from an omitted key.
+* **No bands.** A band with nothing in it reads as a broken outline on the
+  pathway page, so `tiers` stays empty until there are courses to file under
+  it.
+
+**What publishing an empty bundle actually means**, because it is not obvious
+from the row: its card advertises "0 courses" beside a price, its page lists
+nothing, and it is **buyable** — `pathways.services.checkout_pathways` filters
+on PUBLISHED and asks nothing about how many courses a bundle holds, so a
+visitor can pay for one and open nothing. The Emotional Intelligence Pathway
+has been in exactly that state since it was seeded, at the client's request,
+which is the precedent these follow.
+`AwaitingCurriculumTests.test_one_can_still_be_bought` pins it, so it stays a
+decision rather than becoming a surprise; if the catalog should refuse a
+bundle with nothing in it, `checkout_pathways` is the one place that goes and
+that test is what changes with it.
+
+When the sheet lands, one edit does the whole thing: fill in `tiers` and
+`courses` in the shape `financial_literacy.py` documents. Every assertion in
+`pathways/tests/test_seed_pathways.py` that the finished pathways are held to
+then applies to it as well, because those tests read the registry rather than
+a list of their own.
+
+An empty seed's **status is written when the row is created and never
+re-asserted**. Whether a bundle with nothing in it belongs in the catalog is a
+live decision while it is being written, so taking one back out in Admin →
+Pathways holds across a rerun — unlike a finished sheet, whose PUBLISHED is
+refreshed on every run. The moment the courses land, the seed stops being
+empty and its status goes back to being the sheet's.
+
+## Audiences the sheet names that have no card
+
+The client's lists name audiences this catalog has no `pathways.Audience` row
+for — "Senior Citizens" most often, and "Students", which is the Cool Nerdz
+card under another name. There are seven rows (`student-athletes`,
+`cool-nerds`, `parents`, `institutions-academies`, `coaches`, `entrepreneurs`
+and `everyone`), each paired with hand-authored copy and artwork in
+`frontend/src/data/audiences.js`, which is why `seed_pathways` never creates
+one: a row with no profile there would have no page. So a seed maps the
+sheet's wording onto the cards that exist and says in a comment what it
+dropped — never onto `everyone`, which is the build-your-own prompt
+(`AudienceDetail`'s `isEveryone` branch) and lists no pathways at all.
+
+Adding a Senior Citizens card is a real piece of work rather than a row: a
+profile, a short code, copy and a photograph in `audiences.js`, plus a
+migration creating the `Audience` row the way `0008_seed_audience_mappings`
+does. Until that happens, a pathway *written for* that reader (Grandparents,
+Life After 50, Single Parent, Good Spouse) is led by Parents, which is the
+nearest honest claim; one that merely *also* names them (Nonprofit, Real
+Estate, Solo Living) simply loses that audience rather than gaining a card it
+cannot honestly claim.
 
 ## Adopting another pathway's courses
 
@@ -100,13 +164,30 @@ from django.utils.text import slugify
 
 from . import (
     ai_fluency,
+    assistant_coaching,
     college_prep,
     developing_talent,
+    executive_operations,
     financial_literacy,
     gaming,
+    grandparents_legacy,
+    health_wellness,
     high_school_prep,
+    influencer_creator,
+    international_opportunities,
+    life_after_fifty,
+    marriage_mastery,
+    negotiation_contracts,
+    new_parent,
+    nonprofit_impact,
     post_sport_career,
+    public_speaking,
+    real_estate,
     recruiting_nil_agent,
+    self_improvement,
+    single_parent,
+    solo_living,
+    trades_certifications,
 )
 
 # In the order they are seeded, which is also the order a fresh database ends
@@ -122,11 +203,33 @@ PATHWAY_SEEDS = [
     high_school_prep.SEED,
     college_prep.SEED,
     developing_talent.SEED,
+    # The rest of the client's suggested-pathway list, in its own row order.
+    # Each is named, priced, carded and filed, and **awaiting its curriculum
+    # sheet** — no tiers and no courses, published anyway at the client's
+    # request. See "A pathway whose sheet has not arrived" above for what that
+    # means for somebody who tries to buy one.
+    trades_certifications.SEED,
+    nonprofit_impact.SEED,
+    real_estate.SEED,
+    negotiation_contracts.SEED,
+    executive_operations.SEED,
+    public_speaking.SEED,
+    international_opportunities.SEED,
+    solo_living.SEED,
+    grandparents_legacy.SEED,
+    assistant_coaching.SEED,
+    single_parent.SEED,
+    health_wellness.SEED,
+    influencer_creator.SEED,
+    new_parent.SEED,
+    life_after_fifty.SEED,
+    marriage_mastery.SEED,
+    self_improvement.SEED,
 ]
 
 # A seed is rejected unless it carries exactly these keys, so a typo is a
 # message naming the key rather than a field silently never applied.
-OPTIONAL_KEYS = {"adopt"}
+OPTIONAL_KEYS = {"adopt", "status"}
 REQUIRED_KEYS = {
     "key",
     "name",
@@ -150,6 +253,17 @@ REQUIRED_COURSE_KEYS = {"code", "name", "tier", "core"}
 OPTIONAL_COURSE_KEYS = {"audience"}
 
 DIFFICULTIES = {"BEGINNER", "INTERMEDIATE", "ADVANCED"}
+
+# The two `common.models.Status` values a seed may ask for, spelled rather than
+# imported so this registry stays importable without Django's app registry.
+# Omitted means PUBLISHED, which is what every finished sheet is.
+STATUSES = {"DRAFT", "PUBLISHED"}
+DEFAULT_STATUS = "PUBLISHED"
+
+
+def seed_status(seed):
+    """The `common.models.Status` name a seed asks its pathway to be."""
+    return seed.get("status", DEFAULT_STATUS)
 
 
 class SeedError(ValueError):
@@ -200,11 +314,51 @@ def validate(seeds=None):
                 "\"Who it's for\" page and lead none."
             )
 
-        _validate_tiers(where, seed)
-        _validate_courses(where, seed, seen_codes)
+        _validate_status(where, seed)
+        if seed["courses"]:
+            _validate_tiers(where, seed)
+            _validate_courses(where, seed, seen_codes)
+        else:
+            _validate_awaiting_curriculum(where, seed)
         _validate_adopt(where, seed, seen_codes, seen_slugs)
 
     return True
+
+
+def _validate_status(where, seed):
+    status = seed_status(seed)
+    if status not in STATUSES:
+        raise SeedError(
+            f"{where}: status is {status!r}, which is not one of "
+            f"{', '.join(sorted(STATUSES))}."
+        )
+
+
+def _validate_awaiting_curriculum(where, seed):
+    """A seed with no courses: the sheet has not arrived yet.
+
+    It must have **no bands**, because a band with nothing in it reads as a
+    broken outline on the pathway page. And it must **say what its status is**:
+    an empty published bundle is a priced product in the catalog that opens
+    nothing and that `checkout_pathways` will happily sell, which is a thing to
+    decide in the file rather than inherit from an omitted key. "A pathway
+    whose sheet has not arrived" at the top of this file is the long version,
+    and says what the seventeen in this registry chose and why.
+    """
+    if seed["tiers"]:
+        raise SeedError(
+            f"{where}: has {len(seed['tiers'])} tier(s) but no courses. A band "
+            "with nothing in it reads as a broken outline — list the courses, "
+            "or leave `tiers` empty until the sheet arrives."
+        )
+    if "status" not in seed:
+        raise SeedError(
+            f"{where}: has no courses, so it must say what its status is "
+            "rather than leave it to the default. A published pathway with no "
+            "courses is a priced bundle in the catalog advertising \"0 "
+            "courses\", and `checkout_pathways` will sell it — which is a "
+            "decision to write down, not one to inherit from an omitted key."
+        )
 
 
 def _validate_adopt(where, seed, seen_codes, seen_slugs):
@@ -322,4 +476,11 @@ def _validate_courses(where, seed, seen_codes):
             opened.append(course["tier"])
 
 
-__all__ = ["PATHWAY_SEEDS", "SeedError", "validate"]
+__all__ = [
+    "DEFAULT_STATUS",
+    "PATHWAY_SEEDS",
+    "STATUSES",
+    "SeedError",
+    "seed_status",
+    "validate",
+]

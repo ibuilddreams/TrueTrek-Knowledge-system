@@ -130,6 +130,50 @@ made, because that is the only shipped pool whose subject is screens and code.
 | `gaming-3.jpg` | Coding Programming | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/coding-programming-SCC00WCQ3I) |
 | `gaming-4.jpg` | Woman Working | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/woman-working-HIOJW30YKD) |
 
+## Vocational
+
+Carries The Trades, Certifications & Non-College Careers Pathway and The Solo
+Living, Independence & Life-Admin Mastery Pathway. These four are the files the
+retired `seeddata` command shipped for the Vocational category, recovered from
+history rather than re-sourced — the same way the pools above were.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `vocational-1.jpg` | Carpenter Workshop | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/carpenter-workshop-YPM6VH3FCW) |
+| `vocational-2.jpg` | Carpenter Working | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/carpenter-working-ZMQNOXQMZO) |
+| `vocational-3.jpg` | Craftsman Drill | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/craftsman-drill-L8IBQZYEAL) |
+| `vocational-4.jpg` | Calipers Carpenter | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/calipers-carpenter-GWIDWSKJJJ) |
+
+## Foundation
+
+Carries The Single Parent Empowerment & Family Leadership Pathway, The Health &
+Wellness Pathway, The New Parent Mastery Pathway, The Life After 50 Mastery
+Pathway, The Good Spouse & Marriage Mastery Pathway and The Self-Improvement
+Pathway. Recovered from history, as above.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `foundation-1.jpg` | Student School | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/student-school-KBTSP7FFIY) |
+| `foundation-2.jpg` | Child Home | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/child-home-NIUIDH2GSG) |
+| `foundation-3.jpg` | People Girls | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/people-girls-Y2AHVPYB51) |
+| `foundation-4.jpg` | Mother Child | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/mother-child-1QSVAPCGK5) |
+
+## Legacy
+
+**No seed names this category**, and the pool is shipped for two other reasons.
+Three of its photographs are a pathway's card below — it holds the only
+pictures in this set of a grandparent, of a newborn and of a couple with their
+children, which the Foundation pool does not — and `Legacy` is a real
+`courses.Category` in this catalog, so a pathway filed there later cards its
+courses with no further work. Recovered from history, as above.
+
+| File | Title | Licence | Source |
+| --- | --- | --- | --- |
+| `legacy-1.jpg` | Mother Child | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/mother-child-BNAI6KA86B) |
+| `legacy-2.jpg` | Family Playing | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/family-playing-CKT87YHJH0) |
+| `legacy-3.jpg` | Father Son | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/father-son-OJYJ8OE9OA) |
+| `legacy-4.jpg` | Grandmother Child | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | [StockSnap](https://stocksnap.io/photo/grandmother-child-ZK25PFAY2G) |
+
 ## Pathway card photographs
 
 Some of the files above are **also** a pathway's own card photograph, cropped to
@@ -149,3 +193,47 @@ one thing is the point.
 | `academic-1.jpg` | `path-high-school-prep.webp` |
 | `academic-4.jpg` | `path-college-prep.webp` |
 | `coaches-mentors-1.jpg` | `path-developing-talent.webp` |
+| `vocational-3.jpg` | `path-trades-certifications.webp` |
+| `coaches-mentors-4.jpg` | `path-nonprofit-impact.webp` |
+| `legacy-family-offices-4.jpg` | `path-real-estate.webp` |
+| `professional-4.jpg` | `path-negotiation-contracts.webp` |
+| `professional-2.jpg` | `path-executive-operations.webp` |
+| `professional-3.jpg` | `path-public-speaking.webp` |
+| `ai-digital-skills-4.jpg` | `path-international-opportunities.webp` |
+| `legacy-family-offices-3.jpg` | `path-solo-living.webp` |
+| `legacy-4.jpg` | `path-grandparents-legacy.webp` |
+| `coaches-mentors-2.jpg` | `path-assistant-coaching.webp` |
+| `foundation-4.jpg` | `path-single-parent.webp` |
+| `athletic-2.jpg` | `path-health-wellness.webp` |
+| `ai-digital-skills-1.jpg` | `path-influencer-creator.webp` |
+| `legacy-1.jpg` | `path-new-parent.webp` |
+| `athletic-3.jpg` | `path-life-after-fifty.webp` |
+| `legacy-2.jpg` | `path-marriage-mastery.webp` |
+| `foundation-1.jpg` | `path-self-improvement.webp` |
+
+The seventeen below the line are the pathways the client named on its
+suggested-pathway list and has not yet sent curriculum for. Two things about
+them differ from the eight above and are worth knowing.
+
+They are **750x500** rather than 800x533. Both are the 3:2 these cards are cut
+to; the eight above were cropped from the full-resolution originals, while
+these are cropped from the 800x500 JPGs in this folder, and upscaling to match
+the larger number would be inventing pixels for nothing — every surface
+renders these with `object-cover` into a fixed box.
+
+And a card is **not always from its pathway's own category pool**. Where it is,
+that is the rule the eight above follow: a bundle and the courses inside it
+look like one thing. Where it is not, subject matter won — the Legacy & Family
+Offices pool is accountants' desks and a nonprofit is not, the Vocational pool
+is carpentry and living alone is not, and the only photographs here of a
+grandparent, a newborn and an older adult training are in pools those pathways
+do not sit in. Nothing is lost by it today, because none of these bundles has
+any courses to match yet; when their sheets arrive, their courses card from
+their own category's pool as usual.
+
+One to replace first when the client sends artwork:
+`path-grandparents-legacy.webp` is unmistakably a grandmother and
+grandchild, which is why it was chosen, but the kitchen behind them is
+decorated for Christmas — a seasonal card on a catalog that is read all year.
+It is the only photograph in this set with a grandparent in it, so the
+alternative was no picture at all.

@@ -13,7 +13,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from common.mail import send_branded_mail
+from common.mail import send_branded_mail_in_background
 from common.models import Status
 from memberships.catalog import plan_price
 from memberships.models import Membership
@@ -305,9 +305,21 @@ def _student_name(user):
 
 
 def _send(user, subject, heading, paragraphs, action_url, action_label):
+    """One lifecycle email to one learner, and never on the caller's clock.
+
+    Every retention and offer mail in this app goes through here, and several
+    of the callers are reached from a checkout — `start_activation` is called
+    by all three of `pathways.services.checkout_pathways`,
+    `enrollments.services.purchase_courses` and
+    `memberships.services.checkout_membership`, which in turn run inside
+    `payments.services.fulfil_payment`, inside the transaction that grants
+    what somebody just paid for. An SMTP round trip there is ~10 seconds of a
+    buyer's own request; a worker killed in the middle of one loses the
+    purchase. See `common.mail.send_branded_mail_in_background`.
+    """
     if not user.email:
         return
-    send_branded_mail(
+    send_branded_mail_in_background(
         subject=subject,
         recipient_list=[user.email],
         heading=heading,

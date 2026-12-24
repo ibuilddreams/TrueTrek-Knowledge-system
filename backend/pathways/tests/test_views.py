@@ -399,6 +399,13 @@ class AudienceMappingTests(PathwayTestCase):
 
     def test_the_unfiltered_list_is_still_newest_first(self):
         """No card is asking, so there is nothing to be written for."""
+        # Both bundles have to hold a course for this to be about age at all:
+        # an empty one sorts last however new it is, which is a different rule
+        # and is pinned by `EmptyBundleOrderingTests`. `second_pathway` is the
+        # fixture's empty one, and that is incidental here.
+        PathwayCourse.objects.create(
+            pathway=self.second_pathway, course=self.course_a, order=1
+        )
         self.pathway.primary_audience = self.parents
         self.pathway.save(update_fields=["primary_audience"])
         response = self.client.get(reverse("pathway-public-list"))
@@ -406,6 +413,11 @@ class AudienceMappingTests(PathwayTestCase):
         self.assertEqual(names, ["Athlete Pathway", "Parent Pathway"])
 
     def test_pathways_written_for_no_one_keep_their_order(self):
+        # As above: both need a course, or this measures the empty-last rule
+        # rather than the newest-first one it is named for.
+        PathwayCourse.objects.create(
+            pathway=self.second_pathway, course=self.course_a, order=1
+        )
         self.second_pathway.audiences.add(self.parents)
         response = self.client.get(reverse("pathway-public-list"), {"audience": "parents"})
         names = [row["name"] for row in response.data["data"]["results"]]
@@ -513,6 +525,105 @@ class AudienceMappingTests(PathwayTestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         created = Pathway.objects.get(name="NIL Branding")
         self.assertEqual([a.slug for a in created.audiences.all()], ["student-athletes"])
+
+
+class EmptyBundleOrderingTests(PathwayTestCase):
+    """A pathway with nothing in it yet sorts last on the public lists.
+
+    The catalog deliberately carries bundles the client has named before
+    sending their curriculum (`_pathway_seeds/__init__.py`, "A pathway whose
+    sheet has not arrived"), published so their cards are on the site while
+    the courses are written. They are also the newest rows, and every ordering
+    here falls back to `-created_at` — so without this rule seventeen cards
+    reading "0 courses" sat above every bundle a visitor could actually buy,
+    on /pathways, on /curriculum and at the top of each audience page.
+
+    `second_pathway` is the fixture's empty one and is created *after*
+    `pathway`, which holds two courses, so each test below would fail on
+    newest-first alone.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.parents = Audience.objects.get(slug="parents")
+
+    def names(self, **params):
+        response = self.client.get(reverse("pathway-public-list"), params)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return [row["name"] for row in response.data["data"]["results"]]
+
+    def test_a_bundle_with_courses_leads_a_newer_empty_one(self):
+        names = self.names()
+
+        self.assertEqual(names[0], self.pathway.name)
+        self.assertEqual(names[-1], self.second_pathway.name)
+
+    def test_an_empty_bundle_is_listed_rather_than_hidden(self):
+        """Last, not gone: the client wants these cards on the site."""
+        self.assertIn(self.second_pathway.name, self.names())
+
+    def test_an_empty_bundle_does_not_lead_the_card_it_was_written_for(self):
+        """The rule sits *ahead* of `-is_written_for_audience`. A card whose
+        own bundle has no courses yet still opens on something a visitor can
+        read, with the empty one below it."""
+        self.second_pathway.audiences.set([self.parents])
+        self.second_pathway.primary_audience = self.parents
+        self.second_pathway.save(update_fields=["primary_audience"])
+        self.pathway.audiences.set([self.parents])
+
+        names = self.names(audience="parents")
+
+        self.assertEqual(names, [self.pathway.name, self.second_pathway.name])
+
+    def test_written_for_still_wins_between_two_bundles_that_have_courses(self):
+        """The original rule is untouched where both can be opened: a bundle
+        addressed to this card still outranks one that merely also serves it."""
+        PathwayCourse.objects.create(
+            pathway=self.second_pathway, course=self.course_a, order=1
+        )
+        self.second_pathway.audiences.set([self.parents])
+        self.second_pathway.primary_audience = self.parents
+        self.second_pathway.save(update_fields=["primary_audience"])
+        self.pathway.audiences.set([self.parents])
+
+        names = self.names(audience="parents")
+
+        self.assertEqual(names, [self.second_pathway.name, self.pathway.name])
+
+    def test_a_bundle_with_no_lead_does_not_outrank_the_one_written_for_the_card(self):
+        """`primary_audience` is nullable — a bundle built for several cards at
+        once leads none — and a wrapped `Q` made that NULL rather than false,
+        which Postgres sorts *first* on a DESC order. The page then opened on
+        the one bundle that was written for nobody."""
+        PathwayCourse.objects.create(
+            pathway=self.second_pathway, course=self.course_a, order=1
+        )
+        self.second_pathway.audiences.set([self.parents])
+        self.second_pathway.primary_audience = self.parents
+        self.second_pathway.save(update_fields=["primary_audience"])
+        # `self.pathway` is older, has more courses, and leads nothing.
+        self.pathway.audiences.set([self.parents])
+        self.assertIsNone(self.pathway.primary_audience)
+
+        names = self.names(audience="parents")
+
+        self.assertEqual(names[0], self.second_pathway.name)
+
+    def test_a_bundle_whose_only_courses_are_drafts_counts_as_empty(self):
+        """`published_course_count` is what the card advertises, so the sort
+        has to ask the same question — otherwise a bundle reading "0 courses"
+        leads the page on the strength of rows nobody can reach."""
+        draft = Course.objects.create(
+            title="Draft course", code="DR101", category=self.category,
+            status=Status.DRAFT, amount=10,
+        )
+        PathwayCourse.objects.create(
+            pathway=self.second_pathway, course=draft, order=1
+        )
+
+        names = self.names()
+
+        self.assertEqual(names[-1], self.second_pathway.name)
 
 
 class AudienceCourseListTests(PathwayTestCase):

@@ -14,7 +14,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from common.mail import send_branded_mail
+from common.mail import send_branded_mail_in_background
 from common.models import Status
 from courses.models import Course
 from lessons.models import Lesson
@@ -488,7 +488,7 @@ def send_term_digest(user, pathway):
     )
     frontend = settings.FRONTEND_URL.rstrip("/")
     for address in digest_recipients(user):
-        send_branded_mail(
+        send_branded_mail_in_background(
             subject=f"Progress digest: {pathway.name}",
             recipient_list=[address],
             heading="End-of-term progress",
@@ -718,7 +718,7 @@ def invite_graduating_families():
         if AllAccessInvite.objects.filter(user=user).exists():
             continue
         for address in digest_recipients(user):
-            send_branded_mail(
+            send_branded_mail_in_background(
                 subject="Continue with Cool Nerds All Access",
                 recipient_list=[address],
                 heading="All Access for the next step",

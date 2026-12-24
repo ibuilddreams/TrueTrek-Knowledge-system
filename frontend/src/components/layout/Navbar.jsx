@@ -88,7 +88,7 @@ export default function Navbar() {
 
         <ul
           id="desktop-nav-links"
-          className="ml-auto hidden list-none items-center gap-1 p-0 lg:flex"
+          className="ml-auto hidden list-none items-center gap-1 p-0 navbar:flex"
         >
           {NAV_LINKS.map((link) => (
             <li key={link.id}>
@@ -108,7 +108,7 @@ export default function Navbar() {
 
         <div
           id="nav-cta-segment"
-          className="ml-auto flex items-center gap-1 lg:ml-2"
+          className="ml-auto flex items-center gap-1 navbar:ml-2"
         >
           {/* The store's bag. It sits before the account action at every
               width — a shopper who has put something in it needs it from
@@ -123,7 +123,7 @@ export default function Navbar() {
             <Link
               id="nav-apply-link"
               href={ROUTES.SIGNUP}
-              className="ml-2 hidden rounded-cn-sm px-3 py-2 text-cn-sm font-semibold text-cn-ink no-underline transition-colors duration-150 hover:bg-cn-paper-2 lg:block"
+              className="ml-2 hidden rounded-cn-sm px-3 py-2 text-cn-sm font-semibold text-cn-ink no-underline transition-colors duration-150 hover:bg-cn-paper-2 navbar:block"
               title="Apply for a Cool Nerdz account"
             >
               Apply
@@ -143,7 +143,7 @@ export default function Navbar() {
             id="mobile-menu-trigger"
             type="button"
             onClick={() => dispatch(toggleMobileMenu())}
-            className="grid h-11 w-11 place-items-center rounded-cn-sm text-cn-ink transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent lg:hidden"
+            className="grid h-11 w-11 place-items-center rounded-cn-sm text-cn-ink transition-[background-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:bg-cn-paper-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent navbar:hidden"
             title="Toggle mobile navigation menu"
             aria-label="Toggle mobile navigation menu"
             aria-expanded={mobileMenuOpen}

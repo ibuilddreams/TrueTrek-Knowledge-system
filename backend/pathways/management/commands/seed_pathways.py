@@ -49,6 +49,16 @@ an upsert on a natural key and **nothing is ever deleted**:
   course would attach it to a second bundle under the wrong title. The check
   runs before anything is written and names what it found;
   `--allow-shared-courses` is the override.
+* **A pathway whose curriculum sheet has not arrived yet is seeded with no
+  courses**, its copy, its price, its audience cards and its ladder rungs all
+  written. Each such seed says its own status out loud, and the seventeen in
+  this registry say PUBLISHED at the client's request — which puts a card in
+  the catalog advertising "0 courses" beside a price, and which
+  `checkout_pathways` will sell. `_pathway_seeds/__init__.py` documents that
+  in full. **An empty seed's status is written once, when the row is
+  created, and never re-asserted**, so taking one back out of the catalog in
+  Admin → Pathways holds across a rerun; a finished sheet's PUBLISHED is
+  refreshed on every run exactly as it always was.
 * **The card photographs are shipped in the repository**
   (`_pathway_seeds/_assets/course_images/`) and copied into
   `MEDIA_ROOT/course_thumbnails/seed/`, so this works on a server with no
@@ -80,7 +90,7 @@ from courses.staffing import staff_courses
 from pathways.models import Audience, Pathway, PathwayCourse, PathwayTier
 from tiers.models import Tier, TierPathway
 
-from ._pathway_seeds import PATHWAY_SEEDS, SeedError, validate
+from ._pathway_seeds import PATHWAY_SEEDS, SeedError, seed_status, validate
 
 # A price per course, drawn from the ladder `seeddata` drew the rest of the
 # catalog from ($20…$290 in tens). Each seed carries its own `price_seed` and
@@ -259,10 +269,12 @@ class Command(BaseCommand):
 
         if options["list"]:
             for seed in PATHWAY_SEEDS:
-                self.stdout.write(
-                    f"  {seed['key']:<24} {seed['name']} "
-                    f"({len(seed['courses'])} courses, {len(seed['tiers'])} tiers)"
+                shape = (
+                    f"awaiting its curriculum sheet — {seed_status(seed).lower()}"
+                    if not seed["courses"]
+                    else f"{len(seed['courses'])} courses, {len(seed['tiers'])} tiers"
                 )
+                self.stdout.write(f"  {seed['key']:<28} {seed['name']} ({shape})")
             return
 
         self._assert_codes_are_free(seeds)
@@ -392,7 +404,13 @@ class Command(BaseCommand):
         copied = present = 0
         missing = []
 
-        for stem in sorted({slugify(seed["category"]) for seed in seeds}):
+        # Only the pools this run will actually hand out. A seed still
+        # awaiting its curriculum sheet has no courses to card, and warning
+        # that its category ships no photographs would be a complaint about a
+        # file nothing is going to ask for.
+        for stem in sorted(
+            {slugify(seed["category"]) for seed in seeds if seed["courses"]}
+        ):
             for index in range(THUMBNAILS_PER_CATEGORY):
                 name = f"{stem}-{index + 1}.jpg"
                 if not (ASSET_DIR / name).exists():
@@ -600,6 +618,15 @@ class Command(BaseCommand):
     # ---------------------------------------------------------------- courses
 
     def _seed_courses(self, seed, category):
+        if not seed["courses"]:
+            # Awaiting its curriculum sheet. Nothing is created, and in
+            # particular no photograph pool is read: there is nothing to card.
+            self.stdout.write(
+                "  Courses: none yet — this pathway is awaiting its curriculum "
+                "sheet."
+            )
+            return {}
+
         tiers_by_index = {index: t for index, t in enumerate(seed["tiers"], start=1)}
         thumbnails = self._thumbnail_names(seed, category)
         # Fixed seed, consumed in list order, so prices are reproducible.
@@ -764,7 +791,7 @@ class Command(BaseCommand):
             "name": seed["name"],
             "summary": seed["summary"],
             "description": seed["description"],
-            "status": Status.PUBLISHED,
+            "status": self._status_for(seed, pathway),
             "base_price": Decimal(seed["base_price"]),
         }
 
@@ -772,7 +799,9 @@ class Command(BaseCommand):
             pathway = Pathway.objects.create(
                 is_custom=False, slug=seed["slug"], **fields
             )
-            self.stdout.write(self.style.SUCCESS("  + pathway created"))
+            self.stdout.write(
+                self.style.SUCCESS(f"  + pathway created ({fields['status']})")
+            )
             self._set_audiences(seed, pathway)
             return pathway
 
@@ -792,6 +821,32 @@ class Command(BaseCommand):
         if not pathway.audiences.exists():
             self._set_audiences(seed, pathway)
         return pathway
+
+    def _status_for(self, seed, pathway):
+        """The status to write.
+
+        A finished sheet behaves exactly as it always has: its status is the
+        seed's and is refreshed on every run, so a pathway archived by mistake
+        comes back with the next one.
+
+        A seed **awaiting its curriculum sheet** is the exception, and only
+        while it is empty. Whether a bundle with nothing in it belongs in the
+        catalog is a live decision while the courses are being written — it
+        advertises "0 courses" beside a price and `checkout_pathways` will
+        sell it — so the seed's status creates the row and is never asserted
+        over it again. Taking one back out in Admin → Pathways therefore
+        holds, which it would not if this re-published it every run; the
+        retired `seeddata` did exactly that to The Emotional Intelligence
+        Pathway and there was no way to pull it from the catalog at all. The
+        moment the sheet lands the seed stops being empty and its status is
+        the sheet's again.
+        """
+        wanted = (
+            Status.PUBLISHED if seed_status(seed) == "PUBLISHED" else Status.DRAFT
+        )
+        if pathway is None or seed["courses"]:
+            return wanted
+        return pathway.status
 
     def _set_audiences(self, seed, pathway):
         wanted = seed["audience_slugs"]
@@ -848,10 +903,13 @@ class Command(BaseCommand):
                 tier.focus_area = tier_def["focus_area"]
                 tier.save(update_fields=["focus_area", "updated_at"])
             tiers_by_index[index] = tier
-        self.stdout.write(
-            f"  Tiers: {created_count} created, "
-            f"{len(seed['tiers']) - created_count} already there."
-        )
+        # A pathway awaiting its curriculum sheet has no bands, and saying so
+        # in a line of zeroes adds nothing to what `_seed_courses` just said.
+        if seed["tiers"]:
+            self.stdout.write(
+                f"  Tiers: {created_count} created, "
+                f"{len(seed['tiers']) - created_count} already there."
+            )
         return tiers_by_index
 
     def _free_tier_order(self, pathway, wanted):
@@ -946,10 +1004,15 @@ class Command(BaseCommand):
                 filed += 1
 
         adopted_note = f" ({newly_adopted} adopted)" if newly_adopted else ""
-        self.stdout.write(
-            f"  Pathway courses: {len(attached) - before} attached{adopted_note}, "
-            f"{filed} filed under a tier, {len(attached)} in the bundle."
-        )
+        # Nothing to attach and nothing already attached is a pathway awaiting
+        # its curriculum sheet; a line of zeroes repeats what `_seed_courses`
+        # said. A course an admin attached by hand still counts, so it is still
+        # reported.
+        if plan or attached:
+            self.stdout.write(
+                f"  Pathway courses: {len(attached) - before} attached{adopted_note}, "
+                f"{filed} filed under a tier, {len(attached)} in the bundle."
+            )
 
         # The sheet's running order is written once: on the run that first
         # files this pathway, and only when the plan accounts for every course

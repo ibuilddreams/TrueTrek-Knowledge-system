@@ -47,7 +47,7 @@ export default function MobileMenu() {
           transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
           // Sits directly under the bar, which is why it reads the same
           // height token the bar itself is sized from.
-          className="fixed top-[var(--cn-nav-h)] left-0 z-40 flex w-full flex-col border-b border-cn-rule bg-white shadow-cn-2 lg:hidden"
+          className="fixed top-[var(--cn-nav-h)] left-0 z-40 flex w-full flex-col border-b border-cn-rule bg-white shadow-cn-2 navbar:hidden"
         >
           <div className="cn-container flex flex-col py-4">
             {NAV_LINKS.map((link) => (

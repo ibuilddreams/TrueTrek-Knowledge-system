@@ -296,8 +296,27 @@ export default function SignupForm() {
   const [referralCode, setReferralCode] = useState("");
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get("ref");
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get("ref");
     if (code) setReferralCode(code.trim().toUpperCase());
+
+    // `?role=` preselects one of the three. It is what `/join-our-team`
+    // links with, so somebody who has just read a page about advising is not
+    // asked to find "Advisor" again on this one.
+    //
+    // Read after mount with `window.location.search` rather than through
+    // `useSearchParams`, the rule `useNextPath` documents: this page is
+    // statically rendered, and the hook would demand a Suspense boundary
+    // around it and make the server and client markup differ.
+    //
+    // Checked against `SIGNUP_ROLES` rather than trusted: the value lands in
+    // a radio group and travels to the API, and anybody can type a URL. An
+    // unknown one is ignored, which leaves the default — never an empty
+    // selection somebody has to notice.
+    const role = params.get("role")?.trim().toUpperCase();
+    if (role && Object.hasOwn(SIGNUP_ROLES, role)) {
+      setForm((prev) => ({ ...prev, role: SIGNUP_ROLES[role] }));
+    }
   }, []);
 
   if (shouldBlock && !isSubmitting) {
@@ -570,6 +589,23 @@ export default function SignupForm() {
                 );
               })}
             </div>
+            {/* Faculty only: a student has the whole public site to read
+                before applying, while what a teacher or an advisor is
+                actually signing up to — the two jobs, the evidence each
+                application asks for, and a form they can send instead — is
+                all on one page they have no other way of finding from here. */}
+            {form.role !== SIGNUP_ROLES.STUDENT && (
+              <p className="mt-2 text-cn-xs text-cn-muted">
+                Not sure yet?{" "}
+                <Link
+                  href={ROUTES.JOIN_TEAM}
+                  className="font-semibold text-cn-accent underline underline-offset-4"
+                >
+                  Read about joining the Cool Nerd Teachers
+                </Link>{" "}
+                — you can ask us a question there without creating an account.
+              </p>
+            )}
           </fieldset>
 
           <div className="grid gap-4 sm:grid-cols-2">

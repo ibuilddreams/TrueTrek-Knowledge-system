@@ -7,11 +7,26 @@ sent as the fallback body for clients that strip HTML. Attachments use the
 same HTML via `EmailMessage`.
 """
 
+import logging
+import threading
 from datetime import datetime
 
 from django.conf import settings
 from django.core.mail import EmailMessage, send_mail
+from django.db import transaction
 from django.template.loader import render_to_string
+
+logger = logging.getLogger(__name__)
+
+#: Mail backends with nothing to wait for. `locmem` is what the test suite
+#: reads `mail.outbox` from and `console`/`dummy` write to stdout or nowhere,
+#: so handing one of them to a thread would buy no speed and would make what
+#: a test asserts depend on a race.
+IN_PROCESS_EMAIL_BACKENDS = (
+    "django.core.mail.backends.locmem.EmailBackend",
+    "django.core.mail.backends.console.EmailBackend",
+    "django.core.mail.backends.dummy.EmailBackend",
+)
 
 
 def render_branded_bodies(
@@ -114,3 +129,44 @@ def send_branded_mail(
             if not fail_silently:
                 raise
     return sent
+
+
+def send_branded_mail_in_background(**kwargs):
+    """Send a branded mail without making the caller wait for SMTP.
+
+    **Outbound mail must never be on the critical path of a request that took
+    somebody's money.** Opening an SMTP session is a third-party round trip
+    with a handshake and a login in front of it: measured against the live
+    mailbox, one lifecycle email cost **~10 seconds** inside
+    `payments.services.fulfil_payment` — which runs inside the buyer's own
+    `POST /payments/<reference>/`, inside the transaction that grants what
+    they bought. A gunicorn worker killed on its timeout part-way through that
+    rolls the whole grant back, so the buyer is charged by Stripe, told we
+    could not check their payment, and enrolled in nothing. A mail server that
+    is merely slow should cost a notification, never a purchase.
+
+    So the send is handed to a daemon thread — the no-Celery pattern
+    `ai_courses`, `brand_validator` and `class_sessions` already use — and
+    only once the surrounding transaction has committed, so nothing is
+    announced that was then rolled back. Outside a transaction `on_commit`
+    runs the callback immediately, which is what every caller outside a
+    checkout gets.
+
+    Failures are logged and swallowed: the caller has already returned, and
+    there is nobody left to tell.
+    """
+    if settings.EMAIL_BACKEND in IN_PROCESS_EMAIL_BACKENDS:
+        return send_branded_mail(**kwargs)
+
+    def _send():
+        try:
+            send_branded_mail(**kwargs)
+        except Exception:  # noqa: BLE001 - nobody is waiting on this
+            logger.exception(
+                "Could not send the %r mail in the background", kwargs.get("subject")
+            )
+
+    transaction.on_commit(
+        lambda: threading.Thread(target=_send, name="branded-mail", daemon=True).start()
+    )
+    return None
