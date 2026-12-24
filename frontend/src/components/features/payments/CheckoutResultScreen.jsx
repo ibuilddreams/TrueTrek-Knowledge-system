@@ -46,6 +46,21 @@ const POLL_MS = 2500;
 /** ~100 seconds. Past this the buyer is told to check back rather than wait. */
 const MAX_POLLS = 40;
 
+/**
+ * Whether a failed request is the server's settled answer or just a bad moment.
+ *
+ * A 404 is settled: there is no such payment, or it is not this account's, and
+ * asking again for a hundred seconds changes neither. Everything else — a 502
+ * from a worker that ran out of time, a gateway timeout, a dropped connection,
+ * a throttle — says nothing about the payment itself, which by this point has
+ * already been taken at Stripe. Those are worth asking again, because the
+ * webhook settles the same row from the other side and the next poll simply
+ * reads the answer.
+ */
+function isFinalError(error) {
+  return error?.status === 404;
+}
+
 function Shell({ children }) {
   return (
     <section className="py-16">
@@ -193,7 +208,7 @@ export default function CheckoutResultScreen() {
   const wasCancelled = searchParams.get("cancelled") === "1";
   const polls = useRef(0);
 
-  const { data: payment, isLoading, isError } = useQuery({
+  const { data: payment, isLoading, isError, error } = useQuery({
     queryKey: ["payment", reference],
     queryFn: async () => {
       polls.current += 1;
@@ -204,16 +219,23 @@ export default function CheckoutResultScreen() {
     // and a failed confirm leaves the payment exactly where it was.
     retry: 1,
     refetchInterval: (query) => {
-      const current = query.state.data;
-      if (!current?.is_working) return false;
       if (polls.current >= MAX_POLLS) return false;
+      const current = query.state.data;
+      // No answer at all yet. A request that *failed* is not a payment that
+      // failed — the money has already moved at Stripe and the webhook may be
+      // settling it underneath us — so this keeps asking rather than giving
+      // up on the first bad reply, which is what used to put "We couldn't
+      // check that payment" in front of somebody who had just been charged.
+      // `isFinalError` below is the one answer worth believing first time.
+      if (!current) return isFinalError(query.state.error) ? false : POLL_MS;
+      if (!current.is_working) return false;
       // Stripe's cancel URL means the buyer pressed Back on its page, and a
       // session they walked away from stays `open` at Stripe until it expires
       // — hours later. Polling that is a hundred seconds of spinner in front
       // of somebody who has already decided. One check still runs, because
       // this is only ever a hint about which button was pressed and the
       // server has the last word; it just isn't repeated.
-      if (wasCancelled && current?.status === "PENDING") return false;
+      if (wasCancelled && current.status === "PENDING") return false;
       return POLL_MS;
     },
     refetchOnWindowFocus: false,
@@ -236,7 +258,12 @@ export default function CheckoutResultScreen() {
     );
   }
 
-  if (isLoading || (!payment && !isError)) {
+  // Still asking, or asking again after a reply we had no reason to believe.
+  if (
+    isLoading ||
+    (!payment && !isError) ||
+    (!payment && !isFinalError(error) && polls.current < MAX_POLLS)
+  ) {
     return (
       <Shell>
         <Badge tone="working" icon={Loader2} spin />

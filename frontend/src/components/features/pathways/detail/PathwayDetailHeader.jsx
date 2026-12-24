@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BarChart3, Infinity as InfinityIcon, Layers, Timer } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
+import PathwayQuickJump from "../PathwayQuickJump";
 
 // The design's `.cdh`: the ink band a detail page opens on. Its right-hand
 // column is deliberately empty — the buy card in the body below is pulled up
@@ -81,6 +82,17 @@ export default function PathwayDetailHeader({ pathway }) {
               ))}
             </ul>
           )}
+
+          {/* The same jump menu the index carries, read here as a switcher
+              between bundles — the breadcrumb above goes back to the grid,
+              which is two pages deep, and this goes straight to any other
+              pathway. It sits in the left column because the right one is
+              left empty for the buy card to pull up into. */}
+          <PathwayQuickJump
+            tone="ink"
+            currentSlug={pathway.slug}
+            className="mt-2 w-full max-w-sm"
+          />
         </div>
       </div>
     </header>

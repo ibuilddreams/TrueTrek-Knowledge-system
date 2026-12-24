@@ -48,9 +48,16 @@ export async function getPayment(reference) {
  * grant nothing, and a webhook that is merely slow would leave the buyer on a
  * spinner. The server runs both paths through one lock, so whichever lands
  * first does the work.
+ *
+ * The timeout is the point at which waiting stops being useful rather than a
+ * verdict on the payment: this call settles the money *and* hands over what
+ * was bought, so a request still open after this long is one the buyer should
+ * stop staring at — the return page simply asks again, and a server that was
+ * merely slow has finished by then. Dropping the connection costs nothing,
+ * because the work is idempotent and whoever gets there first does it.
  */
 export async function confirmPayment(reference) {
-  return backendClient.post(`/payments/${reference}/`, {});
+  return backendClient.post(`/payments/${reference}/`, {}, { timeoutMs: 25000 });
 }
 
 /**

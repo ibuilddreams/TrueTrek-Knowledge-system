@@ -48,6 +48,8 @@ export default function SiteShell({ children }) {
     ROUTES.PATHWAYS,
     ROUTES.TIERS,
     ROUTES.PARTNERSHIPS,
+    // The recruiting page, which shares the For schools page's recipe.
+    ROUTES.JOIN_TEAM,
     ROUTES.PRICING,
     ROUTES.LOGIN,
     ROUTES.SIGNUP,

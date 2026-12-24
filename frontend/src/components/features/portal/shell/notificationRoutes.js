@@ -74,6 +74,12 @@ const DESTINATIONS = {
     // address, student body and the estimate they were looking at — so
     // there is nothing an admin would come here to read. The notification
     // exists to say one arrived. Give it a row the day there is a tab.
+    //
+    // `team_enquiry` is absent for exactly the same reason: somebody asking
+    // about teaching or advising here (`join_team`) is answered by a person
+    // writing back, and the email carries the whole enquiry — the track, the
+    // speciality, every profile link and what they wrote. The notification
+    // exists to say one arrived.
   },
 };
 

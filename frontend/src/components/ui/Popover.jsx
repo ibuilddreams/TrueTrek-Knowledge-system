@@ -20,6 +20,11 @@ export default function Popover({
   // The design's `.pop` insets its rows by 8px; the menus that were here
   // first inset only vertically, so the default is theirs.
   contentClassName = "py-1.5",
+  // The panel's own skin. The default is the portal's (`cn-p-*`), which is
+  // what every caller here wanted before this prop existed; the public
+  // cobalt pages pass their own `cn-*` set rather than borrowing the
+  // portal's, which reads a shade off beside a marketing page's own cards.
+  panelClassName = "rounded-[14px] border border-cn-p-line bg-cn-p-card shadow-cn-p",
 }) {
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const [mounted, setMounted] = useState(false);
@@ -98,7 +103,7 @@ export default function Popover({
     <div
       ref={popoverRef}
       style={{ position: "fixed", top: position.top, left: position.left, width }}
-      className={`z-50 rounded-[14px] border border-cn-p-line bg-cn-p-card shadow-cn-p ${contentClassName}`}
+      className={`z-50 ${panelClassName} ${contentClassName}`}
     >
       {children}
     </div>,

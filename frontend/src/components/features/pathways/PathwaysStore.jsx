@@ -30,6 +30,7 @@ import Loader from "@/components/ui/Loader";
 import Pagination from "@/components/ui/Pagination";
 import BuildYourOwnPathwayBanner from "./BuildYourOwnPathwayBanner";
 import PathwayCard from "./PathwayCard";
+import PathwayQuickJump from "./PathwayQuickJump";
 import SignInToSelectModal from "./SignInToSelectModal";
 import PathwayCheckoutModal from "./PathwayCheckoutModal";
 
@@ -216,7 +217,12 @@ export default function PathwaysStore() {
             ? `${activeSprint.name} is open. Pathway prices stay the same, and a purchase during the sprint includes the 30-day ${String(activeSprint.bundle || "").replaceAll("_", " ").toLowerCase()}.`
             : "Each pathway bundles several courses into a single purchase and auto-enrolls you in every course it contains."
         }
-      />
+      >
+        {/* The grid below is paginated, so the header carries a jump menu
+            listing every published pathway — a visitor who came for one in
+            particular shouldn't have to page through the cards to reach it. */}
+        <PathwayQuickJump id="pathway-quick-jump-trigger" />
+      </CobaltPageHeader>
 
       <div className="cn-container pt-12 md:pt-16">
         {/* Role-aware status banner */}

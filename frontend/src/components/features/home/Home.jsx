@@ -59,7 +59,7 @@ import { toPathwayParagraphs } from "@/lib/pathwayDescription";
 import { usePathwayPricing } from "@/hooks/usePathwayPricing";
 import SignInModal from "@/components/features/auth/SignInModal";
 import SectionHeading from "@/components/ui/SectionHeading";
-import PathwayMarquee from "./PathwayMarquee";
+import PathwayCarousel from "./PathwayCarousel";
 import { pathwayImage, shortPathwayName } from "@/data/pathwayImages";
 import CobaltSectionHead from "./CobaltSectionHead";
 import BriefingRoom from "./BriefingRoom";
@@ -922,7 +922,7 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
       {/* The pathway strip, directly under the hero as the design places it.
           Driven by the same `pathways` query the sections below use, so it
           shows the real catalog rather than a fixed list. */}
-      <PathwayMarquee pathways={pathways} />
+      <PathwayCarousel pathways={pathways} />
 
       {/* Audience Role Map Section. scroll-mt clears the sticky navbar when an
           audience page links back here by anchor (ROUTES.HOME_AUDIENCES). */}

@@ -1,10 +1,11 @@
 from django.db.models import (
     BooleanField,
+    Case,
     Count,
     Exists,
-    ExpressionWrapper,
     OuterRef,
     Q,
+    When,
 )
 from rest_framework import generics
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -94,15 +95,42 @@ class PublicPathwayListView(generics.ListAPIView):
         #
         # Only applied when a card is actually asking: the unfiltered list has
         # no audience to be written for and stays newest-first.
-        ordering = ["-created_at", "-pk"]
+        #
+        # Ahead of all of it, a bundle with nothing in it yet sorts **last**.
+        # The catalog carries pathways the client has named and not yet sent
+        # the curriculum for (`_pathway_seeds/__init__.py`, "A pathway whose
+        # sheet has not arrived"), and they are published on purpose so their
+        # cards are on the site while the courses are written. But they are
+        # also the newest rows in the table, so every list here is ordered by
+        # `-created_at` underneath — which put all of them above every real
+        # bundle at once: /pathways and /curriculum opened on seventeen cards
+        # reading "0 courses" and the first buyable bundle was eighteenth, and
+        # each audience page led with one. Newest-first is still right among
+        # bundles somebody can actually open; it is only "newest" that an
+        # empty one wins on, and being empty is the one thing that should
+        # cost it the top of the page.
+        ordering = ["-has_published_courses", "-created_at", "-pk"]
         audience = self.request.query_params.get("audience")
         if audience:
             queryset = queryset.filter(audiences__slug=audience).annotate(
-                is_written_for_audience=ExpressionWrapper(
-                    Q(primary_audience__slug=audience), output_field=BooleanField()
+                # `Case`/`When` rather than a wrapped `Q`: a pathway with no
+                # lead at all joins to nothing, so `primary_audience__slug =
+                # <audience>` evaluates to **NULL** rather than false — and
+                # Postgres sorts nulls *first* on a DESC order, which put a
+                # bundle written for nobody above the one written for the
+                # visitor reading the page. `primary_audience` is nullable by
+                # design (a bundle built for several cards at once leads
+                # none), so that is an ordinary row rather than a broken one.
+                is_written_for_audience=Case(
+                    When(primary_audience__slug=audience, then=True),
+                    default=False,
+                    output_field=BooleanField(),
                 )
             )
-            ordering = ["-is_written_for_audience", *ordering]
+            # After the empty-last rule above, not before it: a card whose
+            # own bundle has no courses yet still should not be the first
+            # thing a visitor to that page sees.
+            ordering = [ordering[0], "-is_written_for_audience", *ordering[1:]]
 
         search = self.request.query_params.get("search", "").strip()
         if search:
@@ -115,7 +143,17 @@ class PublicPathwayListView(generics.ListAPIView):
                 "pathway_courses",
                 filter=Q(pathway_courses__course__status=Status.PUBLISHED),
                 distinct=True,
-            )
+            ),
+            # An `Exists` subquery rather than a test on the count beside it:
+            # the count is an aggregate over a join this queryset already
+            # carries, and ordering on a comparison against one is a HAVING
+            # clause rather than an ORDER BY term. This is the same question
+            # asked in a way the database can sort on directly.
+            has_published_courses=Exists(
+                PathwayCourse.objects.filter(
+                    pathway=OuterRef("pk"), course__status=Status.PUBLISHED
+                )
+            ),
         ).order_by(*ordering)
 
     def list(self, request, *args, **kwargs):

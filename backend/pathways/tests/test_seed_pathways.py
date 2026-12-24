@@ -12,6 +12,7 @@ writing logic apart. `SeedRegistryTests` holds the data itself to the shape the
 validator promises, and the rest use one pathway as a worked example of
 behaviour that is the same for all of them.
 """
+import re
 import shutil
 import tempfile
 from io import StringIO
@@ -31,6 +32,7 @@ from enrollments.models import Enrollment
 from pathways.management.commands._pathway_seeds import (
     PATHWAY_SEEDS,
     SeedError,
+    seed_status,
     validate,
 )
 from pathways.management.commands.seed_pathways import (
@@ -47,7 +49,7 @@ from pathways.models import (
     PathwayEnrollment,
     PathwayTier,
 )
-from pathways.services import PATHWAY_COURSE_ORDERING
+from pathways.services import PATHWAY_COURSE_ORDERING, checkout_pathways
 from tiers.models import Tier, TierPathway
 
 FINANCIAL = next(s for s in PATHWAY_SEEDS if s["key"] == "financial_literacy")
@@ -58,6 +60,16 @@ RECRUITING = next(s for s in PATHWAY_SEEDS if s["key"] == "recruiting_nil_agent"
 # registry rather than the two pathways that exist today.
 LADDER_NAMES = sorted({n for s in PATHWAY_SEEDS for n in s["ladder_tier_names"]})
 AUDIENCE_SLUGS = sorted({a for s in PATHWAY_SEEDS for a in s["audience_slugs"]})
+
+# A seed is in one of two states, and most assertions below are about one of
+# them: a finished sheet, or a pathway the client has named and not yet sent
+# the curriculum for (no tiers and no courses — see "A pathway whose sheet has
+# not arrived" in `_pathway_seeds/__init__.py`). Both lists are read off the
+# registry rather than written out, so a sheet that lands moves its pathway
+# from the second set of assertions to the first on the edit that fills
+# `courses` in.
+WRITTEN = [s for s in PATHWAY_SEEDS if s["courses"]]
+AWAITING = [s for s in PATHWAY_SEEDS if not s["courses"]]
 
 
 def seed(*args):
@@ -106,9 +118,15 @@ class SeedRegistryTests(TestCase):
         self.assertTrue(validate())
 
     def test_every_seed_has_a_distinct_key_slug_and_card_image(self):
-        for field in ("key", "slug", "name", "card_image", "price_seed"):
+        for field in ("key", "slug", "name", "price_seed"):
             values = [s[field] for s in PATHWAY_SEEDS]
             self.assertEqual(len(values), len(set(values)), field)
+
+        # `card_image` is None until a pathway's artwork has been cut, and
+        # several share that; what must not be shared is one filename, which
+        # would put the same photograph on two cards.
+        named = [s["card_image"] for s in PATHWAY_SEEDS if s["card_image"]]
+        self.assertEqual(len(named), len(set(named)))
 
     def test_no_two_seeds_claim_one_course_code(self):
         codes = [c["code"] for s in PATHWAY_SEEDS for c in s["courses"]]
@@ -165,7 +183,7 @@ class EverySeedTests(SeedingTestCase):
             with self.subTest(seed_def["key"]):
                 pathway = self.pathway(seed_def)
                 self.assertEqual(pathway.name, seed_def["name"])
-                self.assertEqual(pathway.status, Status.PUBLISHED)
+                self.assertEqual(pathway.status, seed_status(seed_def))
                 self.assertFalse(pathway.is_custom)
 
                 codes = [c["code"] for c in seed_def["courses"]]
@@ -270,7 +288,7 @@ class EverySeedTests(SeedingTestCase):
     def test_every_course_is_carded_from_its_category_s_pool(self):
         seed()
 
-        for seed_def in PATHWAY_SEEDS:
+        for seed_def in WRITTEN:
             with self.subTest(seed_def["key"]):
                 codes = [c["code"] for c in seed_def["courses"]]
                 thumbnails = set(
@@ -295,6 +313,178 @@ class EverySeedTests(SeedingTestCase):
         seed()
         for model, count in counts.items():
             self.assertEqual(model.objects.count(), count, model.__name__)
+
+
+class AwaitingCurriculumTests(SeedingTestCase):
+    """A pathway the client has named and not yet sent the curriculum for.
+
+    `EverySeedTests` already holds these to everything the finished pathways
+    are held to that still applies — their row exists, their audience cards and
+    their ladder rungs are written. What is pinned here is what is only true
+    while they are empty, including the part that is a decision rather than a
+    property: the client asked for these cards to be on the site while the
+    curriculum is written, so they are published with nothing in them, and
+    `test_one_can_still_be_bought` is what keeps that visible.
+    """
+
+    def test_there_is_at_least_one(self):
+        """Otherwise every assertion below passes over an empty list."""
+        self.assertTrue(AWAITING)
+
+    def test_each_is_seeded_published_with_no_courses_and_no_bands(self):
+        seed()
+
+        for seed_def in AWAITING:
+            with self.subTest(seed_def["key"]):
+                pathway = self.pathway(seed_def)
+                self.assertEqual(pathway.status, Status.PUBLISHED)
+                self.assertEqual(
+                    PathwayCourse.objects.filter(pathway=pathway).count(), 0
+                )
+                self.assertEqual(
+                    PathwayTier.objects.filter(pathway=pathway).count(), 0
+                )
+
+    def test_each_of_them_is_on_the_public_catalog(self):
+        """Which is the whole point of publishing them empty: the client wants
+        the card up while the curriculum is written."""
+        seed()
+
+        rows = {
+            row["name"]: row
+            for row in APIClient().get("/api/pathways/public/?page_size=200").json()[
+                "data"
+            ]["results"]
+        }
+        for seed_def in PATHWAY_SEEDS:
+            with self.subTest(seed_def["key"]):
+                self.assertIn(seed_def["name"], rows)
+
+    def test_one_can_still_be_bought(self):
+        """The cost of publishing them empty, pinned so that it stays a
+        decision rather than becoming a surprise.
+
+        `checkout_pathways` filters on PUBLISHED and asks nothing about how
+        many courses a bundle holds, so a visitor can pay $499 for one of
+        these and open nothing — the state The Emotional Intelligence Pathway
+        has been in since it was seeded. If the catalog should refuse a bundle
+        with nothing in it, `checkout_pathways` is the one place that goes,
+        and this test is what changes with it.
+        """
+        seed()
+        student = get_user_model().objects.create_user(
+            username="buyer", email="buyer@example.com", password="pw"
+        )
+        pathway = self.pathway(AWAITING[0])
+
+        result = checkout_pathways(student, [pathway.id])
+
+        self.assertEqual(result["failed_pathways"], [])
+        self.assertEqual(len(result["enrolled_pathways"]), 1)
+        self.assertTrue(
+            PathwayEnrollment.objects.filter(user=student, pathway=pathway).exists()
+        )
+        # ...and it opened nothing, which is the half worth seeing.
+        self.assertEqual(Enrollment.objects.filter(student=student).count(), 0)
+
+    def test_a_rerun_leaves_one_taken_out_of_the_catalog_alone(self):
+        """An empty bundle's place in the catalog is a live decision while its
+        courses are being written, so pulling one is not undone on the next
+        run — which is exactly what the retired `seeddata` did to The
+        Emotional Intelligence Pathway, leaving no way to take it out at all.
+        """
+        for pulled in (Status.ARCHIVED, Status.DRAFT):
+            with self.subTest(pulled):
+                seed()
+                pathway = self.pathway(AWAITING[0])
+                pathway.status = pulled
+                pathway.save(update_fields=["status"])
+
+                seed()
+
+                pathway.refresh_from_db()
+                self.assertEqual(pathway.status, pulled)
+
+    def test_a_finished_sheet_is_still_re_published_on_every_run(self):
+        """The exception above is only for a bundle with nothing in it."""
+        seed()
+        pathway = self.pathway(WRITTEN[0])
+        pathway.status = Status.ARCHIVED
+        pathway.save(update_fields=["status"])
+
+        seed()
+
+        pathway.refresh_from_db()
+        self.assertEqual(pathway.status, Status.PUBLISHED)
+
+    def test_its_copy_price_and_lead_are_still_kept_in_step(self):
+        """Everything but the status behaves exactly as it does for a finished
+        sheet, so the pathway is ready to publish rather than a placeholder."""
+        seed_def = AWAITING[0]
+        seed()
+        pathway = self.pathway(seed_def)
+
+        self.assertEqual(pathway.summary, seed_def["summary"])
+        self.assertEqual(pathway.description, seed_def["description"])
+        self.assertEqual(str(pathway.base_price), f"{seed_def['base_price']}.00")
+        self.assertEqual(
+            pathway.primary_audience.slug, seed_def["audience_slugs"][0]
+        )
+        self.assertEqual(
+            set(
+                TierPathway.objects.filter(pathway=pathway).values_list(
+                    "tier__name", flat=True
+                )
+            ),
+            set(seed_def["ladder_tier_names"]),
+        )
+
+    def test_no_photograph_pool_is_copied_for_one(self):
+        """It cards nothing, so a category that ships no photographs is not a
+        complaint worth making about it."""
+        output = seed("--pathway", AWAITING[0]["key"])
+
+        self.assertNotIn("not shipped in", output)
+        self.assertFalse((self.media_root / SEED_THUMBNAIL_DIR).exists())
+
+    def test_the_list_says_which_ones_are_waiting(self):
+        output = seed("--list")
+
+        for seed_def in AWAITING:
+            line = next(l for l in output.splitlines() if seed_def["key"] in l)
+            self.assertIn("awaiting its curriculum sheet", line)
+            self.assertIn(seed_status(seed_def).lower(), line)
+
+
+class AwaitingCurriculumRegistryTests(TestCase):
+    """The two rules the validator holds an empty seed to, with no database."""
+
+    EMPTY = {**(AWAITING[0] if AWAITING else PATHWAY_SEEDS[0]), "tiers": [], "courses": []}
+
+    def test_a_seed_with_no_courses_may_say_either_status(self):
+        for status in ("PUBLISHED", "DRAFT"):
+            with self.subTest(status):
+                self.assertTrue(validate([{**self.EMPTY, "status": status}]))
+
+    def test_a_seed_with_no_courses_must_say_which(self):
+        """Omitting it means PUBLISHED, and putting a priced bundle with
+        nothing in it into the catalog is not something to inherit from an
+        absent key."""
+        without = {k: v for k, v in self.EMPTY.items() if k != "status"}
+        with self.assertRaisesMessage(SeedError, "must say what its status is"):
+            validate([without])
+
+    def test_a_seed_with_bands_but_no_courses_is_rejected(self):
+        with self.assertRaisesMessage(SeedError, "but no courses"):
+            validate([{**self.EMPTY, "tiers": FINANCIAL["tiers"]}])
+
+    def test_an_unknown_status_is_rejected(self):
+        with self.assertRaisesMessage(SeedError, "which is not one of"):
+            validate([{**FINANCIAL, "status": "LIVE"}])
+
+    def test_a_finished_seed_needs_no_status(self):
+        self.assertNotIn("status", FINANCIAL)
+        self.assertEqual(seed_status(FINANCIAL), "PUBLISHED")
 
 
 class SelectionTests(SeedingTestCase):
@@ -852,7 +1042,7 @@ class PhotographTests(SeedingTestCase):
 
         copied = sorted(p.name for p in (self.media_root / SEED_THUMBNAIL_DIR).iterdir())
         self.assertEqual(
-            len(copied), THUMBNAILS_PER_CATEGORY * len({s["category"] for s in PATHWAY_SEEDS})
+            len(copied), THUMBNAILS_PER_CATEGORY * len({s["category"] for s in WRITTEN})
         )
         for name in copied:
             self.assertEqual(
@@ -881,13 +1071,81 @@ class PhotographTests(SeedingTestCase):
     def test_every_seed_s_category_has_a_shipped_pool(self):
         """A seed naming a category with no photographs would create fifty
         courses with blank cards — which the command survives, but is almost
-        always an oversight in a new seed rather than a decision."""
+        always an oversight in a new seed rather than a decision.
+
+        Every seed, including the ones still awaiting their curriculum: they
+        card nothing today, but the pool is what their courses will be carded
+        from the day their sheet lands, and finding it missing then is finding
+        it late.
+        """
         for seed_def in PATHWAY_SEEDS:
             # The stem the command derives the pool's filenames from.
             stem = slugify(seed_def["category"])
             with self.subTest(seed_def["key"]):
                 found = sorted(ASSET_DIR.glob(f"{stem}-*.jpg"))
                 self.assertEqual(len(found), THUMBNAILS_PER_CATEGORY, stem)
+
+
+class CardPhotographTests(TestCase):
+    """A pathway's own card photograph, which is three files agreeing.
+
+    `card_image` on the seed is documentation — the frontend owns the map that
+    actually renders it — so nothing fails at runtime when the two disagree.
+    The card just quietly falls back to its gradient placeholder, which is also
+    what a pathway with no artwork correctly does, so the two are
+    indistinguishable by looking at the site. Hence this.
+    """
+
+    # ASSET_DIR is <repo>/backend/pathways/management/commands/_pathway_seeds/
+    # _assets/course_images.
+    REPO = ASSET_DIR.parents[6]
+    DESIGN = REPO / "frontend" / "public" / "images" / "design"
+    IMAGE_MAP = REPO / "frontend" / "src" / "data" / "pathwayImages.js"
+
+    def setUp(self):
+        if not self.DESIGN.is_dir() or not self.IMAGE_MAP.is_file():
+            self.skipTest("the frontend is not checked out beside this backend")
+
+    def mapped(self):
+        """`{slug: card file}` as `pathwayImages.js` has it."""
+        return dict(
+            re.findall(
+                r'"(the-[a-z0-9-]+)":\s*\n?\s*"/images/design/(path-[a-z0-9-]+\.webp)"',
+                self.IMAGE_MAP.read_text(),
+            )
+        )
+
+    def test_every_seed_names_a_card_and_no_two_share_one(self):
+        cards = [s["card_image"] for s in PATHWAY_SEEDS]
+        self.assertTrue(all(cards), "a seed is missing its card_image")
+        self.assertEqual(len(cards), len(set(cards)))
+
+    def test_every_card_is_a_file_that_exists(self):
+        for seed_def in PATHWAY_SEEDS:
+            with self.subTest(seed_def["key"]):
+                self.assertTrue((self.DESIGN / seed_def["card_image"]).is_file())
+
+    def test_the_frontend_map_names_the_same_file_under_the_same_slug(self):
+        """The seed's `card_image` is a note; this map is what the site reads.
+        A slug missing here renders the placeholder and nothing says why."""
+        mapped = self.mapped()
+        for seed_def in PATHWAY_SEEDS:
+            with self.subTest(seed_def["key"]):
+                self.assertEqual(mapped.get(seed_def["slug"]), seed_def["card_image"])
+
+    def test_the_map_points_at_nothing_that_is_missing(self):
+        """Including the entries for pathways this registry does not seed."""
+        for slug, card in self.mapped().items():
+            with self.subTest(slug):
+                self.assertTrue((self.DESIGN / card).is_file())
+
+    def test_every_card_is_recorded_in_credits(self):
+        """These are CC0 photographs and the provenance of anything the
+        product ships has to stay checkable."""
+        credits = (ASSET_DIR / "CREDITS.md").read_text()
+        for seed_def in PATHWAY_SEEDS:
+            with self.subTest(seed_def["key"]):
+                self.assertIn(f"`{seed_def['card_image']}`", credits)
 
 
 class MissingPiecesTests(SeedingTestCase):

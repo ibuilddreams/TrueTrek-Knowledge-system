@@ -95,6 +95,7 @@ INSTALLED_APPS = [
     'student_onboarding',
     'products',
     'partnerships',
+    'join_team',
     'payments',
 ]
 
@@ -221,6 +222,13 @@ REST_FRAMEWORK = {
         # district office is one IP address and two colleagues sending the
         # same enquiry is ordinary rather than abuse.
         'licensing-briefing': '30/hour',
+        # Somebody putting themselves forward to teach or advise, from
+        # the public "Join our team" page. Shaped like licensing-briefing
+        # above and for the same reason — each request writes a row and
+        # emails every admin — and kept just as loose, because a
+        # university department or a school staffroom is one address and
+        # two colleagues enquiring the same afternoon is ordinary.
+        'join-team': '30/hour',
         'ai-grading': '20/hour',
         'room-message-send': '60/minute',
         'ai-quiz-regeneration': '10/hour',
