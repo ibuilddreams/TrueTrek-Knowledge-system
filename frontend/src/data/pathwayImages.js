@@ -1,6 +1,6 @@
 // Photographs for the seeded pathways, extracted from the design file
 // into `public/images/design/`. Keyed by the pathway's slug, which is stable
-// (`seeddata` upserts these in place and keeps their primary keys) and is
+// (a pathway keeps its slug and its primary key across its whole life) and is
 // what the API already sends, so nothing has to match on a display name.
 //
 // A slug with no entry here simply renders the card's gradient placeholder
@@ -13,9 +13,9 @@
 // they are the 3:2 the rest of the set is. Emotional Intelligence is the
 // client's own supplied image; the later fifty-course pathways are each the
 // CC0 photograph that pathway's courses are also carded with, cropped to 3:2
-// and converted to WebP. Provenance is in
-// `backend/pathways/management/commands/_pathway_seeds/_assets/course_images/CREDITS.md`,
-// which names the card each one becomes.
+// and converted to WebP. Provenance for those photographs was recorded in the
+// retired seed command's `_assets/course_images/CREDITS.md`; read it with
+// `git log --diff-filter=D -- '*_assets/course_images/CREDITS.md'`.
 const PATHWAY_IMAGES = {
   "the-coaching-pathway": "/images/design/path-coaching.webp",
   "the-entrepreneur-pathway": "/images/design/path-entrepreneur.webp",

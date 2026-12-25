@@ -135,7 +135,7 @@ export default function LessonViewScreen({
         ]}
       />
 
-      <div className="grid grid-cols-[minmax(0,2.4fr)_minmax(280px,1fr)] items-start gap-5 max-[72rem]:grid-cols-1">
+      <div className="grid grid-cols-[minmax(0,2.4fr)_minmax(330px,1fr)] items-start gap-5 max-[72rem]:grid-cols-1">
         <div className="min-w-0">
           <ContentPlayerPanel
             activeItem={activeItem}

@@ -32,11 +32,11 @@
  * `onHomeRail` is the one reason an advisor on the roster may be absent from
  * the public homepage: the rail is a *topic* picker, so an advisor whose
  * category the client has not confirmed yet has no chip to sit in. They are
- * still seeded, and still appear in the student portal's advisor picker, which
- * lists people rather than topics. The backend half of this list is
- * `backend/courses/management/commands/_advisor_defs.py`, duplicated on
- * purpose for the reason `pathways/audience_defaults.py` is duplicated against
- * its migrations — the homepage is static and never reads the database — and
+ * still on the roster, and still appear in the student portal's advisor
+ * picker, which lists people rather than topics. The backend half of this list
+ * is `backend/advisor/council.py`, duplicated on purpose for the reason
+ * `pathways/audience_defaults.py` is duplicated against its migrations — the
+ * homepage is static and never reads the database — and
  * `backend/courses/tests/test_advisor_seed.py` is what keeps the two honest.
  */
 
