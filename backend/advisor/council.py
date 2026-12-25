@@ -1,12 +1,12 @@
 """The Cool Nerdz advisory council — the roster itself, owned by the live app.
 
 This is the client's real advisory roster from the 26 November 2026 product
-review, and it lives here rather than beside the seed command because two
-things that are not the seed need it: `AdvisorInquiryCreateView` resolves the
-slug a homepage visitor sent to the account the question is delivered to, and
-`courses.management.commands._advisor_defs` seeds the accounts from it. Held in
-one place so a slug can never mean one advisor to the homepage and another to
-the inbox.
+review, and it lives here, in the live app, because the app itself needs it:
+`AdvisorInquiryCreateView` resolves the slug a homepage visitor sent to the
+account the question is delivered to. Held in one place so a slug can never
+mean one advisor to the homepage and another to the inbox. The command that
+once created these accounts from it has been removed; the accounts now live in
+the database.
 
 **Nothing here may be invented.** Each entry is a claim about a real person, so
 it carries their name, the advisor category the client gave them, and the file
