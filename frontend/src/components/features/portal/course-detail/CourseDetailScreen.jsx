@@ -22,6 +22,11 @@ import CourseFeedSection from "@/components/features/portal/course-detail/Course
 import CourseIntroVideoCard from "@/components/features/portal/course-detail/CourseIntroVideoCard";
 import DeliveryModeBadge from "@/components/ui/DeliveryModeBadge";
 import VideoLessonPlayer from "./VideoLessonPlayer";
+import {
+  CurriculumRow,
+  RowTile,
+  describeLesson,
+} from "../curriculum/CurriculumRow";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { parseCourseDescription } from "@/lib/courseDescription";
 import {
@@ -46,7 +51,6 @@ import {
   PortalPill,
   PortalRing,
   PortalSectionLabel,
-  PortalTick,
 } from "../shell/PortalUI";
 import { portalHref } from "../shell/portalNav";
 import LessonViewScreen from "../lesson-view/LessonViewScreen";
@@ -75,20 +79,6 @@ function initials(name) {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-}
-
-/** `.accrow` — one clickable line inside an open module. */
-function AccordionRow({ onClick, disabled, children }) {
-  return (
-    <button
-      type="button"
-      onClick={disabled ? undefined : onClick}
-      disabled={disabled}
-      className="flex w-full items-center gap-3 rounded-cn-p-sm border-0 bg-transparent px-2 py-3 text-left transition-colors duration-150 hover:bg-cn-p-page disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
-    >
-      {children}
-    </button>
-  );
 }
 
 /** `.acc` — one module, closed to a header and opened to its contents. */
@@ -178,90 +168,93 @@ function ModuleAccordionItem({
               {lessons.length > 0 && (
                 <>
                   <PortalSectionLabel>Lessons</PortalSectionLabel>
-                  {lessons.map((lesson) => (
-                    <AccordionRow
-                      key={lesson.id}
-                      disabled={rowsDisabled}
-                      onClick={() => onOpenLesson(lesson)}
-                    >
-                      <PortalTick isOn={lesson.is_completed} />
-                      <span className="min-w-0 flex-1 truncate text-cn-p-ink">
-                        {lesson.title}
-                      </span>
-                      {lesson.duration_minutes ? (
-                        <span className="flex-none text-xs text-cn-p-ink-2">
-                          {lesson.duration_minutes} min
-                        </span>
-                      ) : null}
-                    </AccordionRow>
-                  ))}
+                  <div className="flex flex-col gap-1.5 pt-1 pb-2">
+                    {lessons.map((lesson) => {
+                      const kind = describeLesson(lesson);
+                      const isCompleted = Boolean(lesson.is_completed);
+                      return (
+                        <CurriculumRow
+                          key={lesson.id}
+                          isCompleted={isCompleted}
+                          isDisabled={rowsDisabled}
+                          onClick={() => onOpenLesson(lesson)}
+                          tile={
+                            <RowTile
+                              tone={kind.tone}
+                              icon={kind.icon}
+                              isCompleted={isCompleted}
+                            />
+                          }
+                          title={lesson.title}
+                          meta={kind.meta}
+                        />
+                      );
+                    })}
+                  </div>
                 </>
               )}
 
               {moduleAssignments.length > 0 && (
                 <>
                   <PortalSectionLabel>Assignment</PortalSectionLabel>
-                  {moduleAssignments.map((assignment) => {
-                    const status = getPortalAssignmentStatus({
-                      ...assignment,
-                      is_locked: assignment.is_locked || isLocked,
-                    });
-                    return (
-                      <AccordionRow
-                        key={assignment.id}
-                        disabled={rowsDisabled}
-                        onClick={() => onOpenAssignment(assignment)}
-                      >
-                        <PortalIcon icon={ClipboardList} />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-cn-p-ink">{assignment.title}</span>
-                          <span className="truncate text-xs text-cn-p-ink-2">
-                            {assignment.due_date
+                  <div className="flex flex-col gap-1.5 pt-1 pb-2">
+                    {moduleAssignments.map((assignment) => {
+                      const status = getPortalAssignmentStatus({
+                        ...assignment,
+                        is_locked: assignment.is_locked || isLocked,
+                      });
+                      return (
+                        <CurriculumRow
+                          key={assignment.id}
+                          isDisabled={rowsDisabled}
+                          onClick={() => onOpenAssignment(assignment)}
+                          tile={<RowTile tone="task" icon={ClipboardList} />}
+                          title={assignment.title}
+                          meta={[
+                            assignment.due_date
                               ? `Due ${formatDueDate(assignment.due_date)}`
-                              : "No due date"}
-                            {assignment.total_marks ? ` · ${assignment.total_marks} marks` : ""}
-                          </span>
-                        </span>
-                        <PortalPill tone={status.tone}>{status.label}</PortalPill>
-                      </AccordionRow>
-                    );
-                  })}
+                              : "No due date",
+                            assignment.total_marks ? `${assignment.total_marks} marks` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          trailing={<PortalPill tone={status.tone}>{status.label}</PortalPill>}
+                        />
+                      );
+                    })}
+                  </div>
                 </>
               )}
 
               {moduleQuizzes.length > 0 && (
                 <>
                   <PortalSectionLabel>Quiz</PortalSectionLabel>
-                  {moduleQuizzes.map((quiz) => {
-                    const status = getPortalQuizStatus({
-                      ...quiz,
-                      is_locked: quiz.is_locked || isLocked,
-                    });
-                    return (
-                      <AccordionRow
-                        key={quiz.id}
-                        disabled={rowsDisabled}
-                        onClick={() => onOpenQuiz(quiz)}
-                      >
-                        <PortalIcon icon={CircleHelp} />
-                        <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-cn-p-ink">{quiz.title}</span>
-                          <span className="truncate text-xs text-cn-p-ink-2">
-                            {[
-                              `${getQuizQuestionCount(quiz)} question${
-                                getQuizQuestionCount(quiz) === 1 ? "" : "s"
-                              }`,
-                              quiz.time_limit_minutes ? `${quiz.time_limit_minutes} min` : null,
-                              quiz.passing_score ? `pass ${quiz.passing_score}%` : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </span>
-                        <PortalPill tone={status.tone}>{status.label}</PortalPill>
-                      </AccordionRow>
-                    );
-                  })}
+                  <div className="flex flex-col gap-1.5 pt-1 pb-2">
+                    {moduleQuizzes.map((quiz) => {
+                      const status = getPortalQuizStatus({
+                        ...quiz,
+                        is_locked: quiz.is_locked || isLocked,
+                      });
+                      const questions = getQuizQuestionCount(quiz);
+                      return (
+                        <CurriculumRow
+                          key={quiz.id}
+                          isDisabled={rowsDisabled}
+                          onClick={() => onOpenQuiz(quiz)}
+                          tile={<RowTile tone="task" icon={CircleHelp} />}
+                          title={quiz.title}
+                          meta={[
+                            `${questions} question${questions === 1 ? "" : "s"}`,
+                            quiz.time_limit_minutes ? `${quiz.time_limit_minutes} min` : null,
+                            quiz.passing_score ? `pass ${quiz.passing_score}%` : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                          trailing={<PortalPill tone={status.tone}>{status.label}</PortalPill>}
+                        />
+                      );
+                    })}
+                  </div>
                 </>
               )}
 
@@ -659,35 +652,47 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
           {(courseLevelAssignments.length > 0 || courseLevelQuizzes.length > 0) && (
             <PortalCard className="p-5">
               <PortalKicker>Course-wide</PortalKicker>
-              <div className="mt-2">
+              <div className="mt-2.5 flex flex-col gap-1.5">
                 {courseLevelAssignments.map((assignment) => {
                   const status = getPortalAssignmentStatus(assignment);
                   return (
-                    <AccordionRow
+                    <CurriculumRow
                       key={assignment.id}
-                      disabled={!canInteract}
+                      isDisabled={!canInteract}
                       onClick={() => openContent("assignment", assignment.id)}
-                    >
-                      <PortalIcon icon={ClipboardList} />
-                      <span className="min-w-0 flex-1 truncate text-cn-p-ink">
-                        {assignment.title}
-                      </span>
-                      <PortalPill tone={status.tone}>{status.label}</PortalPill>
-                    </AccordionRow>
+                      tile={<RowTile tone="task" icon={ClipboardList} />}
+                      title={assignment.title}
+                      meta={[
+                        assignment.due_date
+                          ? `Due ${formatDueDate(assignment.due_date)}`
+                          : "No due date",
+                        assignment.total_marks ? `${assignment.total_marks} marks` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      trailing={<PortalPill tone={status.tone}>{status.label}</PortalPill>}
+                    />
                   );
                 })}
                 {courseLevelQuizzes.map((quiz) => {
                   const status = getPortalQuizStatus(quiz);
+                  const questions = getQuizQuestionCount(quiz);
                   return (
-                    <AccordionRow
+                    <CurriculumRow
                       key={quiz.id}
-                      disabled={!canInteract}
+                      isDisabled={!canInteract}
                       onClick={() => openContent("quiz", quiz.id)}
-                    >
-                      <PortalIcon icon={CircleHelp} />
-                      <span className="min-w-0 flex-1 truncate text-cn-p-ink">{quiz.title}</span>
-                      <PortalPill tone={status.tone}>{status.label}</PortalPill>
-                    </AccordionRow>
+                      tile={<RowTile tone="task" icon={CircleHelp} />}
+                      title={quiz.title}
+                      meta={[
+                        `${questions} question${questions === 1 ? "" : "s"}`,
+                        quiz.time_limit_minutes ? `${quiz.time_limit_minutes} min` : null,
+                        quiz.passing_score ? `pass ${quiz.passing_score}%` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                      trailing={<PortalPill tone={status.tone}>{status.label}</PortalPill>}
+                    />
                   );
                 })}
               </div>

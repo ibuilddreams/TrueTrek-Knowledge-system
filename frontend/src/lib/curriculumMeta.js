@@ -5,6 +5,10 @@ export const LESSON_TYPE_META = {
   PDF: { icon: FileText, label: "PDF", badge: "bg-rose-50 text-rose-600 border-rose-100", badgeVault: "bg-rose-500/10 text-rose-400 border-rose-500/20" },
   DOCUMENT: { icon: FileText, label: "Document", badge: "bg-blue-50 text-blue-600 border-blue-100", badgeVault: "bg-blue-500/10 text-blue-400 border-blue-500/20" },
   IMAGE: { icon: ImageIcon, label: "Image", badge: "bg-violet-50 text-violet-600 border-violet-100", badgeVault: "bg-violet-500/10 text-violet-400 border-violet-500/20" },
+  // Markdown prose, which is what the hand-authored catalog is almost entirely
+  // made of (`_course_content`) — without a row of its own it fell through to
+  // DEFAULT and every written lesson read "Lesson" under a question mark.
+  TEXT: { icon: FileText, label: "Reading", badge: "bg-emerald-50 text-emerald-600 border-emerald-100", badgeVault: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" },
   DEFAULT: { icon: FileQuestion, label: "Lesson", badge: "bg-stone-50 text-stone-500 border-stone-200", badgeVault: "bg-white/5 text-stone-400 border-stone-700" },
 };
 

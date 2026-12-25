@@ -82,12 +82,15 @@ export function PortalStat({ label, value, hint, icon: Icon, tone = "accent" }) 
  * The thin progress rail the design uses beside a percentage.
  *
  * `size="lg"` is the design's own `.bar.lg` (8px rather than 6px), used where
- * the rail is the card's closing statement rather than a detail in a row. The
+ * the rail is the card's closing statement rather than a detail in a row, and
+ * `size="xs"` (4px) is the opposite end — a rail that belongs to a line of
+ * small print rather than to the block it sits in, such as one module's share
+ * of a course inside the lesson screen's playlist. The
  * height is a prop rather than something a caller appends through `className`,
  * because Tailwind resolves two conflicting `h-*` utilities by the order they
  * are emitted in the stylesheet, not by their order in the class string.
  */
-const BAR_HEIGHTS = { sm: "h-1.5", lg: "h-2" };
+const BAR_HEIGHTS = { xs: "h-1", sm: "h-1.5", lg: "h-2" };
 
 export function PortalBar({ value = 0, size = "sm", className = "" }) {
   const pct = Math.max(0, Math.min(100, Number(value) || 0));
