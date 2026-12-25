@@ -26,12 +26,14 @@ export default function GoogleSignInButton({ onSuccess, disabled = false }) {
         const data = await loginGoogle(response.credential);
         onSuccess?.(data);
       } catch (error) {
-        toastError(getApiErrorMessage(error, "Google sign-in failed. Please try again."));
+        toastError(
+          getApiErrorMessage(error, "Google sign-in failed. Please try again."),
+        );
       } finally {
         setIsVerifying(false);
       }
     },
-    [loginGoogle, onSuccess]
+    [loginGoogle, onSuccess],
   );
 
   // `onSuccess` (and therefore `handleCredentialResponse`) gets a new identity
@@ -44,7 +46,8 @@ export default function GoogleSignInButton({ onSuccess, disabled = false }) {
   handleCredentialResponseRef.current = handleCredentialResponse;
 
   useEffect(() => {
-    if (!isScriptReady || !containerRef.current || !window.google?.accounts?.id) return;
+    if (!isScriptReady || !containerRef.current || !window.google?.accounts?.id)
+      return;
 
     window.google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
