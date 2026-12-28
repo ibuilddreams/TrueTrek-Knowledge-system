@@ -275,9 +275,11 @@ export default function CurriculumPanel({
    *
    * The row's offset is measured with `getBoundingClientRect`, not
    * `offsetTop`: that one is relative to the nearest *positioned* ancestor,
-   * which on the wide layout is the sticky wrapper around the whole card
-   * rather than this box — so it reads the header's height too high and
-   * lands the row short of where it was asked for.
+   * which is a box this code does not choose — it was the sticky wrapper
+   * around the whole card until this scroller was given `position: relative`
+   * (see the note on that element), and reading it meant the header's height
+   * landed the row short of where it was asked for. A rect is measured
+   * against the viewport whatever is positioned around it.
    */
   const scrollRef = useRef(null);
   const activeRowRef = useRef(null);
@@ -349,9 +351,24 @@ export default function CurriculumPanel({
           child shrinks to fit a box with a definite height instead of
           overflowing it, which crushed every module to a third of its height
           and left the rail with nothing to scroll. */}
+      {/* `relative` is load-bearing, not decoration. An absolutely positioned
+          descendant is clipped by an ancestor's `overflow` only when that
+          ancestor is also its containing block, and neither this box nor the
+          card around it was positioned — so the nearest positioned ancestor
+          was the *sticky wrapper outside the card*. The `sr-only` "Module N:"
+          span on every section heading (Tailwind's `sr-only` is
+          `position: absolute`) therefore escaped both this scroller and the
+          card's `overflow-hidden` and sat at its static position hundreds of
+          pixels down the unscrolled rail, adding that whole distance to the
+          *document's* scrollable height: a course with eight modules gave the
+          page ~1100px of empty scroll below its own content, and because the
+          sidebar and top bar are sticky inside a grid area only as tall as the
+          real content, scrolling into that emptiness dragged the whole frame
+          off screen. Positioning this box makes it the containing block, so
+          anything absolute inside the rail is clipped by the rail. */}
       <div
         ref={scrollRef}
-        className="cn-p-scroll flex-1 overflow-y-auto overscroll-contain"
+        className="cn-p-scroll relative flex-1 overflow-y-auto overscroll-contain"
       >
         {sections.map((section, sectionIndex) => {
           const isOpen = !closedKeys.has(section.key);
