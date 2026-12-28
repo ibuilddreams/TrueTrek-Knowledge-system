@@ -63,3 +63,8 @@ Thumbs.db
 
 
 /mobile
+
+# Local video production tooling — not project source
+/coolnerdz-lesson-video
+/video-production
+/outputs
