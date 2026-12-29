@@ -63,7 +63,6 @@ import PathwayCarousel from "./PathwayCarousel";
 import { pathwayImage, shortPathwayName } from "@/data/pathwayImages";
 import CobaltSectionHead from "./CobaltSectionHead";
 import BriefingRoom from "./BriefingRoom";
-import ExpertShowcase from "./ExpertShowcase";
 import CountUp from "./CountUp";
 import PortalBento from "./PortalBento";
 import { spellNumber } from "@/lib/numberWords";
@@ -1384,13 +1383,6 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
           <BriefingRoom />
         </div>
       </section>
-
-      {/* "Meet the Cool Nerdz experts." — the free preview of the teachers'
-          public profiles, placed straight after the walkthrough: the briefing
-          room says how the academy works, this says who teaches it. The
-          section writes its own heading and removes itself when the catalog
-          has no published teacher — see `ExpertShowcase`. */}
-      <ExpertShowcase />
 
       {/* "Ask the senior advisory council." — the design's `.adv4`: the topic
           pills across the top, the chosen specialist's portrait on the left
