@@ -591,7 +591,7 @@ def sponsor_code_for_checkout(user, plan, interval, raw_code):
     if sponsor.seat == SponsorCode.Seat.GOLD and plan != Membership.Plan.PERSONAL:
         raise MarketingError("A Gold seat opens the Personal plan.")
     if sponsor.seat == SponsorCode.Seat.LEGACY and plan != Membership.Plan.ALL_ACCESS:
-        raise MarketingError("A Legacy seat opens All Access.")
+        raise MarketingError("A Legacy seat opens Team Access.")
     if sponsor.expires_at and sponsor.expires_at <= timezone.now():
         raise MarketingError("That sponsor code has expired.")
     if sponsor.redemption_count >= sponsor.max_redemptions:
@@ -798,7 +798,7 @@ def _send_lapsed_membership_mail(user, frontend):
             f"Hi {_student_name(user)},",
             (
                 "Your membership has ended. You can pause instead of cancelling next time, "
-                "reactivate the same plan, switch All Access to Personal, "
+                "reactivate the same plan, switch Team Access to Personal, "
                 "or check in with a single course. Pathway prices are unchanged."
             ),
         ],

@@ -13,6 +13,20 @@
 // the split would leave a hole in the middle of its own track. `split` is the
 // design's `.banner.solo`: title left over seven columns, lead right over
 // five, baselines aligned. Use it only where the title is one short line.
+//
+// Two paddings. `default` is the design's own banner rhythm and is what every
+// page had before this prop existed, so nothing moves by adding it. `compact`
+// is for a page whose first section begins with a control rather than with
+// prose — the banner's bottom padding and the section's top padding stack, so
+// on /pricing the billing toggle sat 168px below the lead with nothing in
+// between. It is a prop rather than a per-page class because the two halves
+// of that gap have to come down together to be worth anything, and a page
+// writing its own banner padding is how the measure drifts one page at a time.
+const PADDINGS = {
+  default: "py-14 md:py-20",
+  compact: "py-10 md:py-12",
+};
+
 export default function CobaltPageHeader({
   id,
   icon: Icon,
@@ -20,6 +34,7 @@ export default function CobaltPageHeader({
   title,
   lead,
   layout = "stacked",
+  padding = "default",
   // `h1` on a page whose title is the page's own; pages that already carry an
   // h1 elsewhere pass "h2" so the document keeps one.
   as: Heading = "h1",
@@ -30,7 +45,9 @@ export default function CobaltPageHeader({
   return (
     <header
       id={id}
-      className="cn-banner relative isolate overflow-hidden bg-cn-paper-2 py-14 md:py-20"
+      className={`cn-banner relative isolate overflow-hidden bg-cn-paper-2 ${
+        PADDINGS[padding] || PADDINGS.default
+      }`}
     >
       <div
         className={

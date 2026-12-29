@@ -9,14 +9,13 @@ import { CURRICULUM_TIER_COUNT } from "@/lib/catalog";
 // link would be a second control for the same destination. The logo in
 // `Navbar` carries that job (and its own title/aria label).
 export const NAV_LINKS = [
-  {
-    id: "nav-link-curriculum",
-    key: ROUTE_KEYS.CURRICULUM,
-    href: ROUTES.CURRICULUM,
-    label: "Curriculum",
-    mobileLabel: "Curriculum Core",
-    title: `How we measure success across ${CURRICULUM_TIER_COUNT} tiers`,
-  },
+  // **"Who it's for" leads, ahead of the curriculum.** The order is the order
+  // the questions get asked in: somebody arriving does not yet know whether
+  // any of this is for them, and a catalog read before that question is
+  // answered is a list of courses with nobody in it. The audience pages are
+  // also what route a reader to the right pathways, so the curriculum reads
+  // better second. This one list draws both the desktop bar and the mobile
+  // drawer (`Navbar`, `MobileMenu`), so the two cannot disagree about it.
   {
     id: "nav-link-audiences",
     key: ROUTE_KEYS.AUDIENCES,
@@ -24,6 +23,14 @@ export const NAV_LINKS = [
     label: "Who it's for",
     mobileLabel: "Who It's For",
     title: "See the pathways built for each kind of learner",
+  },
+  {
+    id: "nav-link-curriculum",
+    key: ROUTE_KEYS.CURRICULUM,
+    href: ROUTES.CURRICULUM,
+    label: "Curriculum",
+    mobileLabel: "Curriculum Core",
+    title: `How we measure success across ${CURRICULUM_TIER_COUNT} tiers`,
   },
   {
     id: "nav-link-pricing",

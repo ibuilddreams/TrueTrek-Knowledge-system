@@ -303,5 +303,5 @@ class AllAccessInviteView(APIView):
         sent = invite_graduating_families()
         return success_response(
             {"sent": sent},
-            message="All Access invites sent.",
+            message="Team Access invites sent.",
         )

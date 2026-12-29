@@ -818,17 +818,17 @@ def invite_graduating_families():
             continue
         for address in digest_recipients(user):
             send_branded_mail_in_background(
-                subject="Continue with Cool Nerds All Access",
+                subject="Continue with Cool Nerds Team Access",
                 recipient_list=[address],
-                heading="All Access for the next step",
+                heading="Team Access for the next step",
                 paragraphs=[
                     (
-                        f"{_student_name(user)} can continue after this season on consumer All Access. "
+                        f"{_student_name(user)} can continue after this season on consumer Team Access. "
                         "Pathway sticker prices stay the same."
                     )
                 ],
                 action_url=f"{frontend}/pricing",
-                action_label="View All Access",
+                action_label="View Team Access",
                 fail_silently=True,
             )
             AllAccessInvite.objects.create(user=user, sent_at=timezone.now(), recipient=address)

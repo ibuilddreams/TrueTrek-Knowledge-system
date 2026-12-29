@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import useScrollReveal from "@/hooks/useScrollReveal";
+import ExpertShowcase from "@/components/features/home/ExpertShowcase";
 import { DEFAULT_TRACK_ID } from "@/data/joinTeam";
 import JoinHero from "./JoinHero";
 import JoinTracks from "./JoinTracks";
@@ -21,6 +22,14 @@ import JoinForm from "./JoinForm";
  * reads *before* deciding they want any of that: what the two jobs are, what
  * each is asked to produce, what the platform gives them to teach with, and
  * a short form they can send with no account at all.
+ *
+ * **The faculty grid above the two tracks is the homepage's own**
+ * (`ExpertShowcase`), rendered with the wording this page needs rather than
+ * copied: the people already teaching here are the most concrete thing a
+ * candidate can be shown before being asked what the two jobs involve, and
+ * every card links to a real public profile. It removes itself when no
+ * teacher has published a course yet, so an environment with an empty
+ * catalog gets the page it had before rather than a heading over nothing.
  *
  * **The selected track lives here**, not in the form, because two sections
  * share it: the cards set it ("Enquire as an advisor") and the form's radio
@@ -53,8 +62,14 @@ export default function JoinTeam() {
       className="min-h-screen bg-cn-paper text-cn-ink"
     >
       <JoinHero
-        onApply={() => scrollTo(formRef)}
+        onEnquire={() => scrollTo(formRef)}
         onSeeRoles={() => scrollTo(tracksRef)}
+      />
+      <ExpertShowcase
+        sectionId="join-faculty"
+        headingId="join-faculty-heading"
+        heading="Meet the Cool Nerdz."
+        lead="The faculty you would be joining — every one of them a named instructor with a public profile, the courses they teach and the reviews their students left."
       />
       <JoinTracks
         sectionRef={tracksRef}
