@@ -42,6 +42,7 @@ const TONES = {
     totalLabel: "text-ink",
     totalPrice: "text-moss",
     note: "text-muted",
+    listFade: "from-porcelain",
     secureBox: "border-line bg-porcelain/70",
     secureIcon: "text-moss",
     secureHeading: "text-ink",
@@ -64,6 +65,7 @@ const TONES = {
     totalLabel: "text-cn-ink",
     totalPrice: "text-cn-ink",
     note: "text-cn-muted",
+    listFade: "from-cn-paper-2",
     secureBox: "border-cn-rule bg-cn-paper-2",
     secureIcon: "text-cn-accent",
     secureHeading: "text-cn-ink",
@@ -71,6 +73,9 @@ const TONES = {
     submit: `${CN_BTN_PRIMARY} w-full`,
   },
 };
+
+// Roughly what fits in `max-h-60` before a reader is scrolling anyway.
+const MAX_LINES_BEFORE_SCROLL = 8;
 
 export default function PathwayCheckoutModal({
   isOpen,
@@ -119,6 +124,12 @@ export default function PathwayCheckoutModal({
     0,
   );
   const isBundle = pathways.length >= 2;
+  // Past this many lines the list is capped and scrolls inside the box. It is
+  // a count rather than a measurement because the alternative is reading the
+  // rendered height back, and a cap that only ever applies to a list nobody
+  // could read at a glance leaves the one-, two- and five-line carts the
+  // other three callers open rendering exactly as they did.
+  const isLongList = pathways.length > MAX_LINES_BEFORE_SCROLL;
 
   function handleSubmit(event) {
     event.preventDefault();
@@ -166,31 +177,82 @@ export default function PathwayCheckoutModal({
                         ? "Review your bundle"
                         : pathways[0]?.name || "Review your purchase"}
                     </h3>
-                    {courseCount > 0 && (
+                    {/* A single pathway can state its course count, because
+                        that figure is the pathway's own. A bundle cannot:
+                        `course_count` is per pathway and a course belongs to
+                        as many pathways as list it, so adding them up counts
+                        course *places* — Flagship's thirty-four pathways sum
+                        to 620 over a catalog of 335 courses, and a payment
+                        screen reading "Unlocks 620 courses" overstates what
+                        is being bought by roughly two to one. The payload
+                        carries no course ids, so there is nothing here to
+                        de-duplicate against; what is true either way is that
+                        every course inside those pathways opens. The same
+                        rule is why `CurriculumBundleDetail` counts bands
+                        rather than courses. */}
+                    {isBundle ? (
                       <p className={`mt-1.5 text-[13px] ${styles.note}`}>
-                        Unlocks {courseCount} course
-                        {courseCount === 1 ? "" : "s"}, yours to keep.
+                        Unlocks every course in {pathways.length === 2 ? "both" : "all"}{" "}
+                        {pathways.length} pathways, yours to keep.
                       </p>
+                    ) : (
+                      courseCount > 0 && (
+                        <p className={`mt-1.5 text-[13px] ${styles.note}`}>
+                          Unlocks {courseCount} course
+                          {courseCount === 1 ? "" : "s"}, yours to keep.
+                        </p>
+                      )
                     )}
                   </div>
                 </div>
 
                 <div className={`grid gap-2.5 rounded-cn border p-4 ${styles.summary}`}>
-                  {pathways.map((pathway) => (
+                  {/* A long list scrolls inside the box rather than
+                      lengthening the dialog. Flagship holds every published
+                      pathway, so this is thirty-four names today and grows
+                      with the catalog: left to run, it pushed the total and
+                      the pay button a full screen below the fold, and
+                      somebody confirming a $549 purchase had to scroll past
+                      the whole catalog to find out what they were paying.
+
+                      The fade is gated on the same count as the cap, not
+                      painted always: over a two-line cart it would be a grey
+                      wash across the last thing bought with nothing under it
+                      to scroll to, which reads as a rendering fault rather
+                      than as an edge. */}
+                  <div className="relative">
                     <div
-                      key={pathway.id}
-                      className="flex items-start justify-between gap-4 text-[13px]"
+                      className={`-mr-2 grid gap-2.5 pr-2 ${
+                        isLongList
+                          ? "max-h-60 overflow-y-auto overscroll-contain pb-1"
+                          : ""
+                      }`}
                     >
-                      <span className={`min-w-0 ${styles.lineLabel}`}>
-                        {pathway.name}
-                      </span>
-                      {showLinePrices ? (
-                        <span className={`flex-none tabular-nums ${styles.linePrice}`}>
-                          {formatCoursePrice(pathway.base_price)}
-                        </span>
-                      ) : null}
+                      {pathways.map((pathway) => (
+                        <div
+                          key={pathway.id}
+                          className="flex items-start justify-between gap-4 text-[13px]"
+                        >
+                          <span className={`min-w-0 ${styles.lineLabel}`}>
+                            {pathway.name}
+                          </span>
+                          {showLinePrices ? (
+                            <span
+                              className={`flex-none tabular-nums ${styles.linePrice}`}
+                            >
+                              {formatCoursePrice(pathway.base_price)}
+                            </span>
+                          ) : null}
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                    {isLongList && (
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-linear-to-t to-transparent ${styles.listFade}`}
+                      />
+                    )}
+                  </div>
                   {appliedDiscount > 0 && (
                     <div className="flex items-start justify-between gap-4 text-[13px]">
                       <span className={`min-w-0 ${styles.lineLabel}`}>Discount</span>
