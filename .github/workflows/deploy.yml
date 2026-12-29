@@ -483,7 +483,7 @@ jobs:
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
-          timeout: 60s
+          timeout: 120s
           script_stop: true
           command_timeout: 20m
           envs: APP_DIR,GITHUB_SHA
@@ -562,34 +562,69 @@ jobs:
             echo "- Provide detailed logs for troubleshooting if deployment issues occur"
           } | tee -a "${GITHUB_STEP_SUMMARY}"
 
+      - name: Wait for SSH port to be reachable
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || 22 }}
+        run: |
+          set -uo pipefail
+          # The same guard the deploy stage carries. Transient runner -> VPS
+          # network drops surface as "dial tcp: i/o timeout", which failed this
+          # stage once after a deployment that had completed successfully.
+          for attempt in 1 2 3 4 5 6; do
+            if timeout 10 bash -c "exec 3<>/dev/tcp/${DEPLOY_HOST}/${DEPLOY_PORT}"; then
+              echo "::notice title=SSH reachable::Port open on attempt ${attempt}"
+              exit 0
+            fi
+            echo "SSH port not reachable, retry ${attempt}/6"
+            sleep 10
+          done
+          echo "::error title=SSH unreachable::Could not open TCP connection to DEPLOY_HOST:DEPLOY_PORT. Check the DEPLOY_HOST/DEPLOY_PORT secrets and any provider-level firewall."
+          exit 1
+
       - name: Verify systemd services and Nginx on server
+        id: remote_verify
+        # Soft-failed so a dropped SSH connection gets one more attempt below
+        # rather than failing a deployment that already succeeded. A genuine
+        # fault fails the retry too, and the job with it.
+        continue-on-error: true
         uses: appleboy/ssh-action@v1.2.0
         env:
           APP_DIR: ${{ env.APP_DIR }}
+          EXPECTED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
-          timeout: 60s
+          timeout: 120s
           script_stop: true
           command_timeout: 10m
-          envs: APP_DIR
+          envs: APP_DIR,EXPECTED_SHA
           script: |
             set -euo pipefail
-            echo "[verify] Checking systemd units"
-            for unit in truetrek-backend truetrek-frontend nginx; do
-              if ! sudo /bin/systemctl is-active "${unit}" >/dev/null; then
-                sudo /bin/systemctl status "${unit}" || true
-                echo "[verify] FAIL: ${unit} is not active"
-                exit 1
-              fi
-              echo "[verify] PASS: ${unit} is active"
-            done
-            echo "[verify] Checking Nginx configuration"
-            sudo /usr/sbin/nginx -t
-            echo "[verify] Live commit: $(git -C "${APP_DIR}" rev-parse --short HEAD)"
-            echo "[verify] Remote service verification passed"
+            cd "${APP_DIR}"
+            bash deploy/verify.sh
+
+      - name: Retry remote verification
+        if: steps.remote_verify.outcome == 'failure'
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: ${{ env.APP_DIR }}
+          EXPECTED_SHA: ${{ needs.deploy.outputs.deployed_sha }}
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          port: ${{ secrets.DEPLOY_PORT || 22 }}
+          timeout: 120s
+          script_stop: true
+          command_timeout: 10m
+          envs: APP_DIR,EXPECTED_SHA
+          script: |
+            set -euo pipefail
+            cd "${APP_DIR}"
+            bash deploy/verify.sh
 
       - name: Run external production health checks
         id: health

@@ -27,7 +27,7 @@ GitHub Actions workflow: `.github/workflows/deploy.yml`
 | 1 | **Code Validation** | Structure + env templates, syntax, Django checks, ESLint |
 | 2 | **Build & Application Verification** | Next.js production build, artifact checks, Gunicorn start test |
 | 3 | **Production Deployment** | SSH deploy via `deploy/deploy.sh` |
-| 4 | **Post-Deployment Verification** | systemd/Nginx checks + external HTTP health suite |
+| 4 | **Post-Deployment Verification** | systemd/Nginx checks via `deploy/verify.sh` + external HTTP health suite |
 
 Pipeline order is enforced with `needs`. Each stage also emits GitHub Actions annotations and a step summary listing its responsibilities.
 
@@ -40,6 +40,19 @@ sudo -u truetrek bash /opt/TrueTrek-Knowledge-system/deploy/deploy.sh
 ```
 
 The script is idempotent: safe to rerun. It fails immediately on any error, validates Nginx and build artifacts **before** restarting services, then confirms systemd + HTTP health.
+
+## Manual verify
+
+```bash
+sudo -u truetrek bash /opt/TrueTrek-Knowledge-system/deploy/verify.sh
+```
+
+Read-only: confirms the three systemd units are active, that the Nginx
+configuration parses, and which commit is live. Stage 4 runs this same script,
+so a green pipeline and a hand-run check can never disagree. Both stages reach
+the box through the same TCP-reachability guard, and stage 4 retries its SSH
+connection once — a dropped connection from the runner must not fail a
+deployment that already succeeded.
 
 ## GitHub configuration
 
