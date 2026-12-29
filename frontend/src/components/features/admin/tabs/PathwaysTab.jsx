@@ -107,9 +107,9 @@ export default function PathwaysTab() {
   const inviteMutation = useMutation({
     mutationFn: sendAllAccessInvites,
     onSuccess: (response) =>
-      toastSuccess(`All Access invites sent: ${response?.data?.sent ?? 0}`),
+      toastSuccess(`Team Access invites sent: ${response?.data?.sent ?? 0}`),
     onError: (mutationError) =>
-      toastError(getApiErrorMessage(mutationError, "Could not send All Access invites.")),
+      toastError(getApiErrorMessage(mutationError, "Could not send Team Access invites.")),
   });
   const createSponsorMutation = useMutation({
     mutationFn: () =>
@@ -458,7 +458,7 @@ export default function PathwaysTab() {
       <div className="bg-cn-p-card border border-cn-p-line rounded-cn-p overflow-hidden p-4">
         <h3 className="text-sm font-bold text-cn-p-ink">Sponsor and co-pay codes</h3>
         <p className="mt-1 text-xs text-cn-p-ink-2">
-          Gold opens Personal (Tiers 1–4). Legacy opens All Access. Parents and athletes can still upgrade to All Access. The issuer sets the subsidy. Pathway prices stay unchanged.
+          Gold opens Personal (Tiers 1–4). Legacy opens Team Access. Parents and athletes can still upgrade to Team Access. The issuer sets the subsidy. Pathway prices stay unchanged.
         </p>
         <form
           className="mt-3 grid gap-2 sm:grid-cols-5"
@@ -495,7 +495,7 @@ export default function PathwaysTab() {
             className="rounded-lg border border-cn-p-line px-3 py-2 text-xs"
           >
             <option value="PERSONAL">Personal</option>
-            <option value="ALL_ACCESS">All Access</option>
+            <option value="ALL_ACCESS">Team Access</option>
           </select>
           <select
             value={sponsorForm.interval}
@@ -624,7 +624,7 @@ export default function PathwaysTab() {
           onClick={() => inviteMutation.mutate()}
           className="mt-3 rounded-lg border border-cn-p-line px-3 py-2 text-xs font-semibold"
         >
-          Invite graduating seniors and families to All Access
+          Invite graduating seniors and families to Team Access
         </button>
       </div>
 

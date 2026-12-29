@@ -9,8 +9,8 @@ import { formatCoursePrice } from "@/lib/store";
 // One pathway in the home carousel: its card photograph, the audience it was
 // written for, its short name, what is inside it and what it costs.
 //
-// It renders an `<li>` because the carousel around it
-// (`ui/CourseSuggestionCarousel`) renders a `<ul>` and sizes nothing itself.
+// It renders an `<li>` because the marquee around it (`PathwayCarousel`)
+// renders a `<ul>` and sizes nothing itself.
 //
 // **A landscape card, deliberately not the tall one.** The same pathways are
 // dealt again further down this page as `#learning-pathways-grid`'s portrait
@@ -23,18 +23,24 @@ import { formatCoursePrice } from "@/lib/store";
 //
 // **The width is fixed rather than natural.** Chips sized by their own text
 // put a 540px "Coaches' Talent Development & Long-Term Athlete Growth" beside
-// a 210px "Athlete CEO", so no two snap points lined up, the arrows landed on
-// top of whichever card happened to be under them, and the longest names were
-// cut to a single truncated line. One width makes the rail step evenly and
-// gives every name two full lines; `max-w-[86vw]` keeps the card inside a
-// 390px viewport, where a card wider than the rail could never be snapped to.
+// a 210px "Athlete CEO", so the strip arrived in lurches and the longest names
+// were cut to a single truncated line. One width makes it travel evenly and
+// gives every name its full three lines; `max-w-[86vw]` keeps the card inside
+// a 390px viewport. The cap is a `max-width` rather than a second width, so
+// both copies of the marquee's list are always the same size as each other —
+// which is what the seamless loop is built on.
 //
 // Everything on it is real catalog data and nothing is invented: a pathway
 // with no lead audience simply shows no eyebrow, and one with no bands shows
 // no band count, rather than either being filled with a plausible-looking
 // default. That matters for The Emotional Intelligence Pathway, which is
 // published ahead of its curriculum and honestly reads "0 courses".
-export default function PathwayCarouselCard({ pathway }) {
+// `decorative` is the marquee's second copy of the list: the loop needs the
+// cards rendered twice to be seamless, but nine identical bundles must not be
+// announced twice or collect nine extra tab stops, so that copy is hidden
+// from the accessibility tree, made `inert`, and rendered as a plain span
+// rather than a link.
+export default function PathwayCarouselCard({ pathway, decorative = false }) {
   const name = shortPathwayName(pathway.name);
   const image = pathwayImage(pathway.slug);
   const courseCount = pathway.course_count ?? 0;
@@ -109,9 +115,16 @@ export default function PathwayCarouselCard({ pathway }) {
   const className =
     "group relative flex h-full items-start gap-3.5 overflow-hidden rounded-cn-lg border border-cn-rule bg-white p-3.5 no-underline shadow-cn-1 hover:[transform:translateY(-2px)] hover:border-cn-rule-strong hover:shadow-cn-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cn-accent";
 
+  // The right margin rides on the card rather than on the track as a flex
+  // `gap`, because the marquee's seam depends on the track being exactly twice
+  // one copy wide — see `.cn-marquee-track` in `globals.css`.
   return (
-    <li className="w-[304px] max-w-[86vw] shrink-0 snap-start sm:w-[348px]">
-      {pathway.slug ? (
+    <li
+      className="mr-5 w-[304px] max-w-[86vw] shrink-0 sm:w-[348px]"
+      aria-hidden={decorative || undefined}
+      inert={decorative || undefined}
+    >
+      {pathway.slug && !decorative ? (
         <Link
           href={`${ROUTES.PATHWAYS}/${pathway.slug}`}
           className={className}

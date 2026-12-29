@@ -41,7 +41,7 @@ class SponsorCodeWriteSerializer(serializers.ModelSerializer):
 
     def validate_plan(self, value):
         if value not in Membership.Plan.values:
-            raise serializers.ValidationError("Choose Personal or All Access.")
+            raise serializers.ValidationError("Choose Personal or Team Access.")
         return value
 
     def validate(self, attrs):

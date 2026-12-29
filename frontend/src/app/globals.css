@@ -848,6 +848,79 @@ body {
   }
 }
 
+/* --------------------------------------------------------------------------
+   The pathway marquee under the hero.
+
+   The strip moves by itself: a reader should see the breadth of the catalog
+   without pressing anything, which an arrow-only rail does not give them.
+
+   The track carries the card list **twice** and travels exactly -50%, so the
+   second copy lands where the first started and the loop has no seam. The two
+   belong together: duplicating a third time, or changing this distance, makes
+   the jump visible. The cards carry their own right margin instead of the
+   track carrying `gap`, which is the other half of seamlessness — a flex gap
+   puts one fewer space than cards in the track, so -50% lands half a gap out
+   and the loop jolts once a lap.
+
+   `--cn-marquee-duration` is set per instance from the number of cards, so a
+   longer catalog travels further at the same speed rather than faster.
+
+   Three things stop it, because a moving card is a moving target: hovering
+   it, tabbing into it, and — the one a hover rule cannot cover — touching it
+   (`data-paused`, set by the component on touch; see `PathwayCarousel`).
+   -------------------------------------------------------------------------- */
+
+.cn-marquee-mask {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 4%,
+    #000 96%,
+    transparent
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 4%,
+    #000 96%,
+    transparent
+  );
+}
+
+@keyframes cn-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cn-marquee-track {
+    animation: cn-marquee var(--cn-marquee-duration, 80s) linear infinite;
+  }
+
+  /* Hovering, tabbing into or touching the strip stops it, so a card can be
+     read and aimed at. */
+  .cn-marquee-mask:hover .cn-marquee-track,
+  .cn-marquee-mask:focus-within .cn-marquee-track,
+  .cn-marquee-track[data-paused="true"] {
+    animation-play-state: paused;
+  }
+}
+
+/* Nothing moves for a reader who asked for no motion, so the strip becomes an
+   ordinary swipeable rail rather than a box with its far half unreachable. */
+@media (prefers-reduced-motion: reduce) {
+  .cn-marquee-mask {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .cn-marquee-mask::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* The course page's module accordion. The design turns the plus in a module's
    summary into a cross while that module is open — written here, with the
    design's own selector, because Tailwind's `group-open:` variant emits no

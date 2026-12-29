@@ -142,7 +142,7 @@ class MembershipCheckoutTests(APITestCase):
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["data"]["price_paid"], "1190.00")
+        self.assertEqual(response.data["data"]["price_paid"], "1309.00")
         self.assertEqual(
             PathwayEnrollment.objects.filter(
                 user=self.student, status=PathwayEnrollment.EnrollmentStatus.ACTIVE

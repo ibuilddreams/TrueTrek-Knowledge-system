@@ -6,6 +6,13 @@ import { AUTH_ROLES } from "./auth";
 export const ROUTES = {
   HOME: "/",
   CURRICULUM: "/curriculum",
+  // One pricing bundle's own page — /curriculum/bundles/core|pro|flagship —
+  // listing every pathway that bundle opens. The curriculum page shows each
+  // bundle as a rail of three cards at a time; this is where the rest of them
+  // are. A static segment under /curriculum, so it can never be confused with
+  // /curriculum/<course-slug>, and `getSectionFromPathname` already lights
+  // the Curriculum nav item for it.
+  CURRICULUM_BUNDLES: "/curriculum/bundles",
   // A course's own page. It used to live under /store, which is now the
   // merchandise shop — a course detail page there would have read as
   // another thing in the bag.

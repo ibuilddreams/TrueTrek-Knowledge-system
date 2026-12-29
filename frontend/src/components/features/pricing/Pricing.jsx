@@ -35,15 +35,21 @@ export default function Pricing() {
       ref={pageRef}
       className="min-h-screen bg-cn-paper text-cn-ink"
     >
+      {/* The banner and the section below it both carry the full rhythm by
+          default, which stacked 168px of paper between the lead and the
+          billing toggle — a long way to travel past nothing to reach the
+          first control on the page. Both halves come down together; cutting
+          one alone just moves the hole. */}
       <CobaltPageHeader
         id="pricing-header"
         icon={Tag}
         eyebrow="Pricing"
+        padding="compact"
         title="Choose how you learn."
-        lead="Start with one course, the Personal Plan, or All Access, monthly or yearly. Pathway bundles sit below those plans."
+        lead="Start with one course, the Personal Plan, or Team Access, monthly or yearly. Pathway bundles sit below those plans."
       />
 
-      <section id="pricing-plans" className="cn-section">
+      <section id="pricing-plans" className="cn-section pt-10 md:pt-12">
         <div className="cn-container">
           <div className="mb-8 flex flex-wrap items-center justify-center gap-2">
             <button

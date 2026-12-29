@@ -7,7 +7,10 @@ import {
   BILLING_INTERVALS,
   planPrice,
   planPriceSuffix,
+  planWasPrice,
+  planYearlySaving,
 } from "@/data/pricingPlans";
+import PlanTagBadge from "@/components/ui/PlanTagBadge";
 import { useMembershipPurchase } from "@/hooks/useMembershipPurchase";
 import SignInModal from "@/components/features/auth/SignInModal";
 import { ROUTES } from "@/constants/routes";
@@ -109,6 +112,35 @@ export default function PricingPlanCard({
   const membershipPrice = isMembership ? planPrice(plan, interval) : null;
   const isLink = plan.isAvailable && plan.href && !isMembership;
 
+  // What the plan used to cost, printed struck through ahead of the price.
+  // A membership only has one on the monthly interval (`planWasPrice`), and
+  // the one-time card carries its own already-formatted string, so neither
+  // is ever formatted twice.
+  const wasPrice = isMembership
+    ? planWasPrice(plan, interval)
+    : plan.wasPrice || null;
+  const wasPriceLabel = isMembership
+    ? wasPrice && formatCoursePrice(wasPrice)
+    : wasPrice;
+
+  // The plan's own sentence when it has one, and otherwise what a year
+  // actually saves — never a fixed "N months free", which stops being true
+  // the moment a yearly figure is set to anything but a multiple of the
+  // monthly one. `planYearlySaving` returns null when yearly is no cheaper,
+  // which is the one case there is nothing to claim.
+  const saving = planYearlySaving(plan);
+  const yearlyNote =
+    plan.yearlyNote ||
+    (saving
+      ? `Save ${formatCoursePrice(saving)} compared with paying monthly`
+      : null);
+  const priceNote =
+    interval === BILLING_INTERVALS.YEARLY
+      ? yearlyNote
+      : plan.yearlyPrice
+        ? `Or ${formatCoursePrice(plan.yearlyPrice)} a year`
+        : null;
+
   return (
     <article
       id={`pricing-plan-${plan.id}`}
@@ -129,15 +161,7 @@ export default function PricingPlanCard({
           : "border-2 border-cn-rule shadow-cn-1"
       }`}
     >
-      <span
-        className={`inline-flex w-fit items-center rounded-full px-3 py-1 text-cn-xs font-semibold tracking-[0.08em] uppercase ${
-          selected
-            ? "bg-cn-accent text-white"
-            : "bg-cn-paper-2 text-cn-ink-2"
-        }`}
-      >
-        {plan.kind}
-      </span>
+      <PlanTagBadge label={plan.tag} tier={plan.tier} />
 
       <div className="grid gap-1.5">
         <h3 className="text-cn-xl font-bold tracking-[-0.02em] text-cn-ink">
@@ -148,6 +172,11 @@ export default function PricingPlanCard({
 
       <div>
         <p className="flex flex-wrap items-baseline gap-2">
+          {wasPriceLabel && (
+            <span className="text-cn-lg font-semibold text-cn-muted line-through tabular-nums">
+              {wasPriceLabel}
+            </span>
+          )}
           <span className="text-cn-3xl font-extrabold tracking-[-0.03em] text-cn-ink tabular-nums">
             {isMembership ? formatCoursePrice(membershipPrice) : plan.price}
           </span>
@@ -156,11 +185,12 @@ export default function PricingPlanCard({
           </span>
         </p>
         {isMembership ? (
-          <p className="mt-1 text-cn-sm text-cn-muted">
-            {interval === BILLING_INTERVALS.YEARLY
-              ? "Two months free compared with paying monthly"
-              : `Or ${formatCoursePrice(plan.yearlyPrice)} a year`}
-          </p>
+          // Nothing is printed when a yearly plan has nothing to claim, so a
+          // plan priced at twelve months' money leaves a gap rather than an
+          // empty line of body copy under its price.
+          priceNote && (
+            <p className="mt-1 text-cn-sm text-cn-muted">{priceNote}</p>
+          )
         ) : (
           plan.priceNote && (
             <p className="mt-1 text-cn-sm text-cn-muted">{plan.priceNote}</p>

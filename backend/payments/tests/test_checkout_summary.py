@@ -422,7 +422,7 @@ class CheckoutSummaryTests(APITestCase):
         )
 
         product_data = items[0]["price_data"]["product_data"]
-        self.assertEqual(product_data["name"], "All Access (yearly)")
+        self.assertEqual(product_data["name"], "Team Access (yearly)")
         self.assertIn("Every published pathway", product_data["description"])
         self.assertNotIn("images", product_data)
 
