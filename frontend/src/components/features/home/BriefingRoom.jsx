@@ -35,11 +35,25 @@ const CHAPTERS = [
     poster: "/videos/build-your-legacy-poster.jpg",
     seconds: 70,
   },
+  // Chapter 3 is the animated product walkthrough (Dec 2026), rendered from
+  // `video-production/` and narrated rather than filmed. Its title names what
+  // the film actually shows — a pathway bought, a course opened, a lesson
+  // completed, a knowledge check sat, an assignment marked and a live class
+  // joined. It does *not* cover the Daily Drill, which the previous title
+  // promised, so the wording moved with the footage.
+  //
+  // The film it replaced is still here and still on disk; restoring it is
+  // swapping the three lines below back in:
+  //
+  //   title:    "The portal and live drills walkthrough",
+  //   videoUrl: "/videos/cool-nerdz-branded.mp4",
+  //   poster:   "/videos/cool-nerdz-branded-poster.jpg",
+  //   seconds:  51,
   {
     id: "ch-portal",
-    title: "The portal and live drills walkthrough",
-    videoUrl: "/videos/cool-nerdz-branded.mp4",
-    poster: "/videos/cool-nerdz-branded-poster.jpg",
+    title: "Pathways, courses and live classes",
+    videoUrl: "/videos/how-it-works.mp4",
+    poster: "/videos/how-it-works-poster.jpg",
     seconds: 51,
   },
 ];
