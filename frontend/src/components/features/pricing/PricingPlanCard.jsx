@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Sparkles } from "lucide-react";
 import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
 import { formatCoursePrice } from "@/lib/store";
 import {
@@ -10,6 +11,7 @@ import {
   planWasPrice,
   planYearlySaving,
 } from "@/data/pricingPlans";
+import { membershipCourseOfferText } from "@/data/membershipOffer";
 import PlanTagBadge from "@/components/ui/PlanTagBadge";
 import { useMembershipPurchase } from "@/hooks/useMembershipPurchase";
 import SignInModal from "@/components/features/auth/SignInModal";
@@ -195,6 +197,19 @@ export default function PricingPlanCard({
           plan.priceNote && (
             <p className="mt-1 text-cn-sm text-cn-muted">{plan.priceNote}</p>
           )
+        )}
+
+        {/* The one-time plan's own version of the line every pathway carries:
+            a bundle is "$59 a month with membership", and a single course is
+            what that works out at per course. Printed on this card only —
+            on a membership card it would be the plan quoting itself. The
+            figures come from `data/membershipOffer.js`, so this and the
+            pathway surfaces cannot drift. */}
+        {!isMembership && membershipCourseOfferText() && (
+          <p className="mt-1.5 flex items-start gap-1.5 text-cn-xs font-semibold text-cn-accent">
+            <Sparkles aria-hidden="true" className="mt-px h-3.5 w-3.5 shrink-0" />
+            <span>{membershipCourseOfferText()}</span>
+          </p>
         )}
       </div>
 

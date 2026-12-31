@@ -1,7 +1,12 @@
 "use client";
 
-import { Loader2, Play, ShieldAlert, Shuffle, Sparkles } from "lucide-react";
-import { getPortalQuizStatus, getQuizQuestionCount } from "@/lib/curriculumMeta";
+import { GraduationCap, Loader2, Lock, Play, ShieldAlert, Shuffle, Sparkles } from "lucide-react";
+import {
+  getFinalExamGate,
+  getPortalQuizStatus,
+  getQuizQuestionCount,
+  isFinalExam,
+} from "@/lib/curriculumMeta";
 import {
   PortalButton,
   PortalKv,
@@ -33,10 +38,21 @@ export default function QuizIntroPanel({
   // Retake waits on rewatching the previous lesson video
   // (progress.services.get_quiz_retake_gate). Resume is never blocked.
 
+  // The final exam opens once the course's modules are finished
+  // (progress.services.get_final_exam_gate). Resuming an attempt already in
+  // progress is never blocked, exactly as the retake gate below isn't.
+  const examGate = getFinalExamGate(quiz);
+  const isExamGated = Boolean(!hasInProgress && examGate && examGate.can_start === false);
+
   let disabledReason = null;
   if (!canInteract) disabledReason = "Your enrollment for this course isn't active.";
   else if (isUnavailable) disabledReason = "This quiz isn't currently available.";
-  else if (!hasInProgress && retakeGate && retakeGate.can_retake === false) {
+  else if (isExamGated) {
+    // Asked before the retake gate, matching the server's order: somebody who
+    // has not finished the modules has no attempts to have used up.
+    disabledReason =
+      examGate.reason || "Finish every module in this course before sitting the final exam.";
+  } else if (!hasInProgress && retakeGate && retakeGate.can_retake === false) {
     disabledReason =
       retakeGate.reason ||
       "Rewatch the previous lesson video, mark it complete, then try again.";
@@ -44,6 +60,7 @@ export default function QuizIntroPanel({
 
   const best = quiz.latest_attempt?.percentage;
   const questionCount = getQuizQuestionCount(quiz);
+  const isExam = isFinalExam(quiz);
   // The reward rule comes from the server's own band table (quizzes/points.py),
   // never restated here — copy that says "100 points" while the table pays
   // something else is worse than no copy at all.
@@ -55,7 +72,7 @@ export default function QuizIntroPanel({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <PortalPill tone="blue">Quiz</PortalPill>
+        <PortalPill tone="blue">{isExam ? "Final exam" : "Quiz"}</PortalPill>
         <PortalPill tone={status.tone}>{status.label}</PortalPill>
       </div>
 
@@ -67,10 +84,58 @@ export default function QuizIntroPanel({
 
       <p className="text-base text-cn-p-ink-2">
         {quiz.description ||
-          `${questionCount} question${
-            questionCount === 1 ? "" : "s"
-          } on this module's lessons. Answer them all, then submit for an instant score.`}
+          (isExam
+            ? `${questionCount} question${
+                questionCount === 1 ? "" : "s"
+              } drawn from across this course's module quizzes. Answer them all, then submit for an instant score.`
+            : `${questionCount} question${
+                questionCount === 1 ? "" : "s"
+              } on this module's lessons. Answer them all, then submit for an instant score.`)}
       </p>
+
+      {isExam && (
+        // Said before they start rather than discovered afterwards: a student
+        // who expects questions they have never seen reads a familiar one as
+        // a mistake, and one who expects their last paper back reads a new
+        // one the same way.
+        <p className="flex items-start gap-2 rounded-xl bg-cn-p-soft px-3.5 py-3 text-[13px] text-cn-p-ink-2">
+          <GraduationCap aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
+          <span>
+            This is the course&apos;s final exam. Its questions come from the quizzes in
+            the modules you have worked through — spread across all of them, and only a
+            few from each. Revising those quizzes is how you revise for this.
+          </span>
+        </p>
+      )}
+
+      {isExamGated && (
+        // The modules themselves rather than the sentence naming three of
+        // them: this is the screen with room for the whole list, and what a
+        // student wants here is the list of what is left to go and do.
+        <div className="flex items-start gap-2 rounded-xl bg-cn-p-warn-bg px-3.5 py-3 text-[13px] text-cn-p-warn">
+          <Lock aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
+          <div className="min-w-0">
+            <p className="font-semibold">
+              The final exam opens once you&apos;ve finished every module in this course.
+            </p>
+            <p className="mt-0.5">
+              You&apos;ve finished {examGate.modules_completed} of {examGate.modules_total}.
+              {examGate.remaining_module_titles?.length ? " Still to finish:" : ""}
+            </p>
+            {examGate.remaining_module_titles?.length > 0 && (
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                {/* Keyed on the module id, not its title: two modules in one
+                    course may well be called the same thing. */}
+                {examGate.remaining_module_titles.map((title, index) => (
+                  <li key={examGate.remaining_module_ids?.[index] ?? `${index}-${title}`}>
+                    {title}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
 
       <PortalKv>
         <PortalKvItem label="Passing score" value={`${quiz.passing_score}%`} />
@@ -107,13 +172,15 @@ export default function QuizIntroPanel({
       {!hasInProgress && Boolean(quiz.attempts_used) && !disabledReason && (
         // Said up front rather than discovered on the next screen: a student who
         // expects their last paper back and gets different questions reads it as a
-        // bug. Retries are a fresh AI-written set, and every attempt — this one
-        // included — is ordered for itself (quizzes/randomization.py).
+        // bug. An ordinary quiz's retry is a fresh AI-written set and an exam's is
+        // a fresh draw from the module quizzes, but either way every attempt is
+        // also ordered for itself (quizzes/randomization.py).
         <p className="flex items-start gap-2 rounded-xl bg-cn-p-soft px-3.5 py-3 text-[13px] text-cn-p-ink-2">
           <Shuffle aria-hidden="true" className="mt-0.5 h-4 w-4 flex-none" />
           <span>
-            A new attempt gets a fresh set of questions on the same material, in a new
-            order — not the paper you sat last time.
+            {isExam
+              ? "A new attempt is dealt its own paper from the same module quizzes — not the one you sat last time."
+              : "A new attempt gets a fresh set of questions on the same material, in a new order — not the paper you sat last time."}
           </span>
         </p>
       )}
@@ -132,7 +199,9 @@ export default function QuizIntroPanel({
         </p>
       )}
 
-      {disabledReason && <p className="text-[13px] text-cn-p-bad">{disabledReason}</p>}
+      {disabledReason && !isExamGated && (
+        <p className="text-[13px] text-cn-p-bad">{disabledReason}</p>
+      )}
 
       <div>
         <PortalButton

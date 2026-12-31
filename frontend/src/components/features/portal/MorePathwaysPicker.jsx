@@ -8,6 +8,7 @@ import { getMyPathways, getPublicPathways } from "@/services/pathwaysService";
 import { PAYMENT_KINDS } from "@/services/paymentsService";
 import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { formatCoursePrice } from "@/lib/store";
+import { formatListPrice, pathwayListPrice } from "@/data/membershipOffer";
 import { useAuth } from "@/hooks/useAuth";
 import PathwayCheckoutModal from "@/components/features/pathways/PathwayCheckoutModal";
 import PathwayPreviewModal from "./PathwayPreviewModal";
@@ -260,8 +261,24 @@ export default function MorePathwaysPicker() {
                           {pathway.course_count === 1 ? "" : "s"}
                         </span>
                       </span>
-                      <span className="shrink-0 text-sm font-semibold text-cn-p-accent">
-                        {formatCoursePrice(pathway.base_price)}
+                      {/* The quoted figure above what it costs. Written out
+                          here on the portal's own tokens rather than through
+                          the shared `PathwayMembershipOffer`, which carries
+                          cobalt classes — the same reason `PathwayPriceTag`
+                          renders its own. The figure itself still comes from
+                          `data/membershipOffer.js`. No membership line in a
+                          dropdown row: there is no room for one, and it would
+                          have to be a link inside this button. */}
+                      <span className="shrink-0 text-right">
+                        {pathwayListPrice(pathway) !== null && (
+                          <s className="relative block text-[11px] font-semibold text-cn-p-muted tabular-nums decoration-[1.5px]">
+                            <span className="sr-only">Usual price </span>
+                            {formatListPrice()}
+                          </s>
+                        )}
+                        <span className="block text-sm font-semibold text-cn-p-accent">
+                          {formatCoursePrice(pathway.base_price)}
+                        </span>
                       </span>
                     </button>
                   </li>

@@ -95,6 +95,7 @@ export default function CurriculumPathwayRow({
 
       <CourseSuggestionCarousel
         ariaLabel={`${bundle.name} pathways`}
+        itemNoun="pathways"
         tone="cobalt"
       >
         {pathways.map((pathway) => (

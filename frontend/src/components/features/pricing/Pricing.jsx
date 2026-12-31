@@ -10,7 +10,6 @@ import CobaltPageHeader from "@/components/ui/CobaltPageHeader";
 import PricingPlanCard from "./PricingPlanCard";
 import PricingBundleSection from "./PricingBundleSection";
 import PricingPathwayTable from "./PricingPathwayTable";
-import PricingSchoolsPanel from "./PricingSchoolsPanel";
 
 export default function Pricing() {
   const pageRef = useRef(null);
@@ -97,8 +96,6 @@ export default function Pricing() {
         pathways={pathways}
         isLoading={pathwaysQuery.isLoading}
       />
-
-      <PricingSchoolsPanel />
     </div>
   );
 }

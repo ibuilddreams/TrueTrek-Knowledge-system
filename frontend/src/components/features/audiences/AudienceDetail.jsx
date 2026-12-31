@@ -8,7 +8,10 @@ import { ArrowRight } from "lucide-react";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import { useAuth } from "@/hooks/useAuth";
 import { ROUTES } from "@/constants/routes";
-import { AUDIENCE_PROFILES, getAudienceProfile } from "@/data/audiences";
+import {
+  AUDIENCE_SWITCHER_PROFILES,
+  getAudienceProfile,
+} from "@/data/audiences";
 import { getPublicPathways } from "@/services/pathwaysService";
 import { getPublicCourses } from "@/services/coursesService";
 import { toastInfo } from "@/lib/toast";
@@ -161,7 +164,7 @@ export default function AudienceDetail({ slug }) {
               className="cn-enter mt-6 flex flex-wrap gap-2"
               style={{ "--cn-delay": "270ms" }}
             >
-              {AUDIENCE_PROFILES.map((item) => {
+              {AUDIENCE_SWITCHER_PROFILES.map((item) => {
                 const isCurrent = item.slug === profile.slug;
                 return (
                   <Link

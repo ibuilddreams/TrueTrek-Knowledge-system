@@ -69,7 +69,7 @@ export default function AssignmentSubmissionForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
-      <PortalSectionLabel className="px-0 pt-0">
+      <PortalSectionLabel className="px-0 pt-0 font-extrabold">
         {hasSubmission ? "Resubmit your work" : "Submit your work"}
       </PortalSectionLabel>
 

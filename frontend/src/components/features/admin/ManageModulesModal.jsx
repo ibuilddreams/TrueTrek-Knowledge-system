@@ -52,6 +52,7 @@ import AddLessonModal from "@/components/features/admin/AddLessonModal";
 import AddAssignmentModal from "@/components/features/admin/AddAssignmentModal";
 import AssignmentAttachmentsModal from "@/components/features/admin/AssignmentAttachmentsModal";
 import AddQuizModal from "@/components/features/admin/AddQuizModal";
+import FinalExamPanel from "@/components/features/final-exam/FinalExamPanel";
 import QuizQuestionsModal from "@/components/features/admin/QuizQuestionsModal";
 import {
   createModule,
@@ -1352,6 +1353,12 @@ export default function ManageModulesModal({ isOpen, onClose, course }) {
               </SortableContext>
             </DndContext>
           )}
+
+          {/* Below the modules rather than among them: the exam covers the
+              whole course and is drawn from everything above it. */}
+          <div className="pt-4 border-t border-cn-p-line">
+            <FinalExamPanel courseId={courseId} />
+          </div>
         </div>
       )}
 

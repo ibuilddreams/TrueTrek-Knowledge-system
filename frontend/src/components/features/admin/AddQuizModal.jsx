@@ -22,6 +22,7 @@ import {
 } from "@/services/quizzesService";
 import { MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ } from "@/constants";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import ExamIntegrityPanel from "@/components/features/exam-integrity/ExamIntegrityPanel";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
 
@@ -540,6 +541,17 @@ export default function AddQuizModal({ isOpen, onClose, modules = [], defaultMod
                 <ListChecks className="w-3.5 h-3.5" />
                 Manage questions
               </button>
+            </div>
+          )}
+
+          {/* Edit mode only: the policy hangs off a quiz id, so there is
+              nothing to attach one to until the quiz exists. It saves
+              itself — a different endpoint on a different model — which is
+              why every control inside it is type="button". */}
+          {isEditMode && quiz?.id && (
+            <div>
+              <label className={LABEL_CLASS}>Exam conditions</label>
+              <ExamIntegrityPanel quizId={quiz.id} />
             </div>
           )}
 

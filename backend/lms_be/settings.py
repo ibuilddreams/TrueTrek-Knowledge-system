@@ -97,6 +97,7 @@ INSTALLED_APPS = [
     'partnerships',
     'join_team',
     'payments',
+    'exam_integrity',
 ]
 
 MIDDLEWARE = [
@@ -229,6 +230,13 @@ REST_FRAMEWORK = {
         # university department or a school staffroom is one address and
         # two colleagues enquiring the same afternoon is ordinary.
         'join-team': '30/hour',
+        # Asking us to email a parent or guardian about a supervised
+        # exam, and the parent's own answer on the link we sent. Both sit on
+        # one scope because they are two ends of the same conversation and
+        # the thing being protected is the same: mail leaving the building
+        # on somebody else's say-so. Loose enough that a family sharing one
+        # address, or a parent re-opening the link, is never refused.
+        'exam-guardian-consent': '20/hour',
         'ai-grading': '20/hour',
         'room-message-send': '60/minute',
         'ai-quiz-regeneration': '10/hour',

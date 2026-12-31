@@ -11,6 +11,21 @@ export async function getQuizzes({ moduleId, courseId, status, search, ordering,
   return backendClient.get(`/quizzes/?${params.toString()}`);
 }
 
+/**
+ * The course's final exam, or null when it has none.
+ *
+ * A course holds at most one (`unique_final_exam_per_course`), so this asks
+ * for one row rather than paging the course's module quizzes looking for it.
+ */
+export async function getCourseFinalExam(courseId) {
+  const params = new URLSearchParams();
+  params.set("course", courseId);
+  params.set("final_exam", "true");
+  params.set("page_size", "1");
+  const response = await backendClient.get(`/quizzes/?${params.toString()}`);
+  return response?.data?.results?.[0] || null;
+}
+
 export async function getQuiz(id) {
   return backendClient.get(`/quizzes/${id}/`);
 }

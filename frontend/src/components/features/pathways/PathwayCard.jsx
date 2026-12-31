@@ -99,7 +99,7 @@ export default function PathwayCard({
       </div>
 
       <div className={styles.footer}>
-        <PathwayPriceTag price={pathway.base_price} />
+        <PathwayPriceTag price={pathway.base_price} pathway={pathway} />
 
         {/* Above the stretched link, so the action is not a navigation. */}
         <div className="relative z-10">

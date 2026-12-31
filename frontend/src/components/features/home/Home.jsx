@@ -121,6 +121,18 @@ const HERO_STATS = [
 
 const HERO_CERTS = ["NCAA bylaws certified", "FERPA and COPPA secure"];
 
+// The line between the catalog totals and the compliance chips. The numbers
+// above it say how much there is and the chips below say it is safe; neither
+// says the catalog is still being written, which is the thing a reader
+// deciding between this and a shelf of recorded videos is actually weighing.
+// `CURRICULUM_REFRESH_MONTHS` is the review cycle the client runs, written
+// once here because the sentence reads it twice.
+const CURRICULUM_REFRESH_MONTHS = 6;
+const HERO_EVOLVES = {
+  title: "A system that evolves.",
+  text: `Every course is reviewed and refreshed every ${CURRICULUM_REFRESH_MONTHS} months, so what you learn keeps pace with the rules, the market and the game.`,
+};
+
 // "One curriculum, six ways in." — one per audience card.
 const SPELLED_WAYS_IN = spellNumber(AUDIENCE_PROFILES.length);
 
@@ -823,10 +835,30 @@ You are on the floating desk widget on the Cool Nerdz homepage, so this is a sho
               ))}
             </div>
 
+            {/* Lands between the totals and the chips, on its own beat: it
+                qualifies the numbers above it rather than reading as a third
+                compliance badge below. */}
+            <p
+              id="hero-evolves"
+              className="cn-enter mt-4 flex max-w-[540px] items-start gap-2 text-cn-sm leading-relaxed text-cn-ink-2"
+              style={{ "--cn-delay": "750ms" }}
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className="mt-0.5 h-4 w-4 shrink-0 text-cn-accent"
+              />
+              <span>
+                <b className="font-semibold text-cn-ink">
+                  {HERO_EVOLVES.title}
+                </b>{" "}
+                {HERO_EVOLVES.text}
+              </span>
+            </p>
+
             <ul
               id="hero-certs"
               className="cn-enter mt-4 flex list-none flex-wrap gap-2 p-0"
-              style={{ "--cn-delay": "750ms" }}
+              style={{ "--cn-delay": "850ms" }}
             >
               {HERO_CERTS.map((cert) => (
                 <li

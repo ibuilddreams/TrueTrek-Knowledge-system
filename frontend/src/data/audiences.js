@@ -139,6 +139,21 @@ export const AUDIENCE_PROFILES = [
   },
 ];
 
+// The order the chip row on an audience page switches in, which is the
+// profiles' own order with Everyone pulled to the front: it is the way in for
+// a reader who did not see themselves in any of the named cards, so it is read
+// first rather than found at the end of a wrapped row.
+//
+// Derived rather than retyped, and deliberately separate from
+// `AUDIENCE_PROFILES`: that array's order is the homepage bento's (featured
+// tiles as the bookends) and its first entry is `PRIMARY_AUDIENCE_SLUG`, the
+// page the "Who it's for" nav opens — neither of which should move because the
+// switcher does.
+export const AUDIENCE_SWITCHER_PROFILES = [
+  ...AUDIENCE_PROFILES.filter((profile) => profile.slug === "everyone"),
+  ...AUDIENCE_PROFILES.filter((profile) => profile.slug !== "everyone"),
+];
+
 export function getAudienceProfile(slug) {
   return AUDIENCE_PROFILES.find((profile) => profile.slug === slug);
 }

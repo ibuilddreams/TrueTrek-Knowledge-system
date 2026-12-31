@@ -5,9 +5,20 @@ import { Check, Lock } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { pathwayImage } from "@/data/pathwayImages";
+import {
+  MembershipOfferNote,
+  PathwayListPrice,
+} from "../PathwayMembershipOffer";
 
 // The design's `.cdcard` inside its sticky `.cdbuy` aside: the photograph, the
 // price, the one action, and what the bundle contains.
+//
+// The price block is three lines rather than one: what the bundle is quoted
+// at, struck through, then what it actually costs, then what a member pays
+// instead. All three are printed only to a reader who is being shown a price
+// at all — a guest gets the locked chip and nothing to compare it against,
+// because an anchor over a withheld figure advertises a discount on a number
+// we are not telling them.
 const DIFFICULTY_LABELS = {
   BEGINNER: "Beginner",
   INTERMEDIATE: "Intermediate",
@@ -44,8 +55,12 @@ export default function PathwayBuyCard({ pathway, purchase }) {
         {!purchase.isPriceResolved ? (
           <span aria-hidden="true" className="h-9 w-32 rounded bg-cn-paper-2" />
         ) : purchase.canSeePrice ? (
-          <span className="text-cn-3xl font-extrabold tracking-[-0.03em] text-cn-ink tabular-nums">
-            {formatCoursePrice(pathway.base_price)}
+          <span className="grid gap-0.5">
+            <PathwayListPrice pathway={pathway} size="lg" />
+            <span className="text-cn-3xl font-extrabold tracking-[-0.03em] text-cn-ink tabular-nums">
+              {formatCoursePrice(pathway.base_price)}
+            </span>
+            <MembershipOfferNote className="mt-1" />
           </span>
         ) : (
           // The withheld figure takes a guest to the pricing page, where every

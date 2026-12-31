@@ -26,3 +26,19 @@ MIN_QUESTIONS_PER_QUIZ = 10
 # `Quiz.number_of_questions`' model default, which `ai_courses` also defaults to
 # so a generated quiz is not quietly shorter than an authored one.
 DEFAULT_QUESTIONS_PER_QUIZ = 10
+
+# A final exam's paper is a *sample* of the course's module quizzes
+# (quizzes/final_exam.py), so its size is its own rule rather than the
+# per-quiz bounds above: short enough to sit in one go, long enough to
+# cover several modules, and well under the pool it is drawn from — an
+# exam asking for as many questions as the modules hold between them would
+# be a reprint of them rather than a sample.
+FINAL_EXAM_MIN_QUESTIONS = 15
+FINAL_EXAM_MAX_QUESTIONS = 20
+
+# What a final exam is created with when nobody says otherwise. Not
+# DEFAULT_QUESTIONS_PER_QUIZ, which is below FINAL_EXAM_MIN_QUESTIONS — a
+# final exam created without an explicit count has to land inside its own
+# bounds, so the write serializer fills this in rather than inheriting the
+# model default.
+FINAL_EXAM_DEFAULT_QUESTIONS = 20

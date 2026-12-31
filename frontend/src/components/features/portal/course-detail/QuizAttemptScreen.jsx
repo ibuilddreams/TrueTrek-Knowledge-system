@@ -4,9 +4,15 @@ import { useState } from "react";
 import { CircleHelp } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import { useStartQuizAttempt, useSubmitQuizAttempt } from "@/hooks/student/useQuizAttempt";
+import { useExamConditions } from "@/hooks/student/useExamIntegrity";
+import { useExamProctoring } from "@/hooks/student/useExamProctoring";
 import { toastInfo } from "@/lib/toast";
 import PortalCard from "../shell/PortalCard";
 import { PortalButton, PortalCrumbs, PortalPageHead } from "../shell/PortalUI";
+import ExamConsentPanel from "../exam-integrity/ExamConsentPanel";
+import ExamIntegrityBanner from "../exam-integrity/ExamIntegrityBanner";
+import ExamRecordingGate from "../exam-integrity/ExamRecordingGate";
+import ExamScreenShield from "../exam-integrity/ExamScreenShield";
 import QuizIntroPanel from "./QuizIntroPanel";
 import QuizAttemptRunner from "./QuizAttemptRunner";
 import QuizResultPanel from "./QuizResultPanel";
@@ -37,6 +43,16 @@ import QuizResultPanel from "./QuizResultPanel";
  * The three panels are the same ones the lesson view's `QuizPlayerPanel`
  * renders inline, so a quiz behaves identically wherever a student reaches
  * it. Only the frame differs.
+ *
+ * **A supervised paper adds a fourth state in front of the intro and a
+ * frame around the runner**, and neither changes anything for an ordinary
+ * quiz: `useExamProctoring` is called unconditionally and no-ops without a
+ * session, `attempt.integrity` is null unless the quiz carries a policy,
+ * and every proctoring panel below renders nothing in that case. What it
+ * adds when there *is* a policy is the consent gate (which the server
+ * refuses the attempt without anyway), the screen-share gate, the banner
+ * that says in words what is being recorded, and the shield that covers the
+ * paper when the window is not in front.
  */
 export default function QuizAttemptScreen({
   quiz,
@@ -46,14 +62,32 @@ export default function QuizAttemptScreen({
   onClose,
 }) {
   const [attempt, setAttempt] = useState(null);
+  // Raised when a supervised paper hits its violation limit. The runner
+  // watches it and hands in its own answers; this screen does not have
+  // them, and submitting blank would zero a student over a heuristic.
+  const [forceSubmitSignal, setForceSubmitSignal] = useState(0);
 
   const startAttemptMutation = useStartQuizAttempt();
   const submitAttemptMutation = useSubmitQuizAttempt();
+
+  // Asked only while the intro is up: once the attempt has started, the
+  // policy travels on the attempt itself and a second source would be one
+  // that can disagree with it.
+  const { data: conditions, isLoading: isLoadingConditions } = useExamConditions(
+    quiz?.id,
+    { enabled: Boolean(quiz?.id) && phase === "intro" },
+  );
+
+  const proctoring = useExamProctoring({
+    integrity: attempt?.integrity,
+    onMustEnd: () => setForceSubmitSignal((count) => count + 1),
+  });
 
   if (!quiz) return null;
 
   function closeAttempt() {
     setAttempt(null);
+    setForceSubmitSignal(0);
     onClose();
   }
 
@@ -63,6 +97,10 @@ export default function QuizAttemptScreen({
         "Your progress is saved automatically, so you can resume this attempt later. Leave for now?",
       );
       if (!confirmed) return;
+      // `end: false` on purpose — saving and leaving is not handing in, and
+      // closing the sitting here would end a session the student is coming
+      // back to. What is recorded so far still goes up.
+      if (proctoring.isProctored) proctoring.flushRecording({ end: false });
     }
     closeAttempt();
   }
@@ -79,8 +117,16 @@ export default function QuizAttemptScreen({
     });
   }
 
-  function handleSubmit(payload) {
+  async function handleSubmit(payload) {
     if (!attempt) return;
+    // Awaited before the paper goes: at this moment the last slice of the
+    // recording is still being written, and `end: true` is what closes the
+    // sitting server-side. A failure here is swallowed by the recorder
+    // itself — a lost slice is the teacher's problem later, never a reason
+    // to refuse somebody's submission.
+    if (proctoring.isProctored) {
+      await proctoring.flushRecording({ end: true });
+    }
     submitAttemptMutation.mutate(
       { attemptId: attempt.attempt_id, payload },
       { onSuccess: () => onPhaseChange("result") },
@@ -88,6 +134,13 @@ export default function QuizAttemptScreen({
   }
 
   if (phase === "intro") {
+    // A supervised paper the student has not agreed to shows the conditions
+    // instead of a Start button — the server refuses the attempt in that
+    // state anyway, and offering a button that is about to 403 is the one
+    // thing this screen must not do.
+    const needsConsent =
+      conditions?.is_proctored && conditions?.consent?.satisfied === false;
+
     return (
       <Modal
         isOpen
@@ -97,18 +150,31 @@ export default function QuizAttemptScreen({
         subtitle={quiz.course?.title || quiz.module?.title || undefined}
         maxWidth="max-w-lg"
       >
-        <QuizIntroPanel
-          quiz={quiz}
-          canInteract={canInteract}
-          isStarting={startAttemptMutation.isPending}
-          onStart={handleStart}
-          showTitle={false}
-        />
+        {needsConsent ? (
+          <ExamConsentPanel
+            quizId={quiz.id}
+            conditions={conditions}
+            isLoading={isLoadingConditions}
+          />
+        ) : (
+          <QuizIntroPanel
+            quiz={quiz}
+            canInteract={canInteract}
+            isStarting={startAttemptMutation.isPending}
+            onStart={handleStart}
+            showTitle={false}
+          />
+        )}
       </Modal>
     );
   }
 
   const isRunning = phase === "in_progress";
+  // The questions wait on the screen share rather than being shown beside a
+  // request for it: a paper somebody can read while deciding whether to
+  // share is a paper they can read without sharing.
+  const needsScreenShare =
+    proctoring.isProctored && proctoring.recordingRequired && !proctoring.isRecording;
 
   return (
     // A measured column rather than the full content width: the portal is up
@@ -137,14 +203,35 @@ export default function QuizAttemptScreen({
         </PortalButton>
       </PortalPageHead>
 
-      <PortalCard className="p-5 sm:p-7">
-        {isRunning && attempt && (
+      {isRunning && proctoring.isProctored && (
+        <ExamIntegrityBanner
+          isRecording={proctoring.isRecording}
+          recordingRequired={proctoring.recordingRequired}
+          violationCount={proctoring.violationCount}
+        />
+      )}
+
+      {/* `relative`, so the shield covers this card and not the viewport:
+          a student who switched away has to be able to come back, and a
+          full-screen cover over the portal's own navigation would be a
+          trap rather than a safeguard. */}
+      <PortalCard className="relative p-5 sm:p-7">
+        {isRunning && attempt && needsScreenShare && (
+          <ExamRecordingGate
+            state={proctoring.recordingState}
+            error={proctoring.recordingError}
+            onStart={proctoring.startRecording}
+          />
+        )}
+        {isRunning && attempt && !needsScreenShare && (
           <QuizAttemptRunner
             attempt={attempt}
             isSubmitting={submitAttemptMutation.isPending}
             onSubmit={handleSubmit}
+            forceSubmitSignal={forceSubmitSignal}
           />
         )}
+        {isRunning && <ExamScreenShield isObscured={proctoring.isObscured} />}
         {phase === "result" && attempt && (
           <QuizResultPanel
             attemptId={attempt.attempt_id}

@@ -5,7 +5,14 @@ from common.ordering import get_next_order
 from courses.models import Course
 from modules.models import Module
 
-from .constants import MAX_QUESTIONS_PER_QUIZ, MIN_QUESTIONS_PER_QUIZ
+from . import final_exam
+from .constants import (
+    FINAL_EXAM_DEFAULT_QUESTIONS,
+    FINAL_EXAM_MAX_QUESTIONS,
+    FINAL_EXAM_MIN_QUESTIONS,
+    MAX_QUESTIONS_PER_QUIZ,
+    MIN_QUESTIONS_PER_QUIZ,
+)
 from .models import Choice, Question, Quiz, QuizAnswer, QuizResult
 
 
@@ -27,6 +34,7 @@ class QuizSerializer(serializers.ModelSerializer):
     course = QuizCourseSerializer(read_only=True)
     module = QuizModuleSerializer(read_only=True)
     total_marks = serializers.SerializerMethodField()
+    final_exam = serializers.SerializerMethodField()
 
     class Meta:
         model = Quiz
@@ -45,6 +53,8 @@ class QuizSerializer(serializers.ModelSerializer):
             "order",
             "total_marks",
             "short_answer_grading_mode",
+            "is_final_exam",
+            "final_exam",
             "created_at",
             "updated_at",
         ]
@@ -53,7 +63,38 @@ class QuizSerializer(serializers.ModelSerializer):
     def get_total_marks(self, obj):
         # Template questions only — obj.questions also includes every student's
         # accumulated AI-regenerated retry questions once any attempt #2+ exists.
+        #
+        # None rather than 0 for a final exam: it authors no questions, and what
+        # one of its papers is worth depends on which of the pool it samples
+        # (quizzes/final_exam.py). "0 marks" would read as a misconfigured quiz
+        # where there is nothing to report yet — the `final_exam` block below is
+        # what describes an exam instead.
+        if obj.is_final_exam:
+            return None
         return obj.questions.filter(attempt__isnull=True).aggregate(total=Sum("marks"))["total"] or 0
+
+    def get_final_exam(self, obj):
+        """Where this exam's paper comes from, and whether it can be sat yet —
+        None for an ordinary quiz.
+
+        Read per row rather than annotated across the queryset: a course holds
+        at most one final exam, so the listings this is actually asked for —
+        one course's quizzes, or the `?final_exam=true` row the course-content
+        screens fetch — pay for these two counts exactly once.
+        """
+        if not obj.is_final_exam:
+            return None
+        pool_count = final_exam.pool_question_count(obj)
+        return {
+            "source_quiz_count": final_exam.source_quiz_count(obj),
+            "pool_question_count": pool_count,
+            "questions_per_attempt": final_exam.questions_per_attempt(
+                obj, pool_count=pool_count
+            ),
+            # The same rule `services.publish_quiz` refuses on, answered before
+            # the admin presses the button rather than only after.
+            "can_publish": pool_count >= obj.number_of_questions,
+        }
 
 
 class QuizWriteSerializer(serializers.ModelSerializer):
@@ -71,6 +112,12 @@ class QuizWriteSerializer(serializers.ModelSerializer):
         max_value=MAX_QUESTIONS_PER_QUIZ,
         required=False,
     )
+    # Deliberately create-only (see validate_is_final_exam). The two kinds of
+    # quiz keep their questions in different places — a module quiz authors its
+    # own, a final exam samples the course's — so flipping one into the other
+    # would either strand a bank of authored questions nothing serves, or
+    # publish an exam-shaped quiz with no pool behind it.
+    is_final_exam = serializers.BooleanField(required=False)
 
     class Meta:
         model = Quiz
@@ -88,6 +135,7 @@ class QuizWriteSerializer(serializers.ModelSerializer):
             "available_until",
             "order",
             "short_answer_grading_mode",
+            "is_final_exam",
         ]
         read_only_fields = ["id", "status"]
         # The model's conditional UniqueConstraint on (module, order) would otherwise make
@@ -96,11 +144,72 @@ class QuizWriteSerializer(serializers.ModelSerializer):
         # get_next_order()/reorder_quizzes() already guard against collisions.
         validators = []
 
+    def validate_is_final_exam(self, value):
+        if self.instance is not None and value != self.instance.is_final_exam:
+            raise serializers.ValidationError(
+                "Whether a quiz is the course's final exam is fixed when it is created. "
+                "Create a new one instead."
+            )
+        return value
+
+    def _validate_final_exam(self, attrs, course, module):
+        """The three rules a final exam has to satisfy, checked in both
+        directions (a PATCH may send only one of them, so each falls back to
+        what the row already holds).
+
+        They are serializer rules *as well as* database constraints on `Quiz`:
+        the constraints are what make the sampling safe to rely on, and these
+        are what turn a violation into a message naming the field rather than
+        an IntegrityError.
+        """
+        if module is not None:
+            raise serializers.ValidationError(
+                {
+                    "module": "A final exam covers the whole course, so it is not "
+                    "attached to a module."
+                }
+            )
+        if course is None:
+            raise serializers.ValidationError({"course": "A final exam needs a course."})
+
+        siblings = Quiz.objects.filter(course=course, is_final_exam=True)
+        if self.instance is not None:
+            siblings = siblings.exclude(pk=self.instance.pk)
+        if siblings.exists():
+            raise serializers.ValidationError(
+                {"is_final_exam": "This course already has a final exam."}
+            )
+
+        count = attrs.get("number_of_questions")
+        if count is None:
+            count = getattr(self.instance, "number_of_questions", None)
+        if count is None:
+            # The model default (DEFAULT_QUESTIONS_PER_QUIZ) is below an exam's
+            # own minimum, so an exam created without an explicit count is
+            # given one here rather than failing validation on a number nobody
+            # typed.
+            count = FINAL_EXAM_DEFAULT_QUESTIONS
+            attrs["number_of_questions"] = count
+        if not FINAL_EXAM_MIN_QUESTIONS <= count <= FINAL_EXAM_MAX_QUESTIONS:
+            raise serializers.ValidationError(
+                {
+                    "number_of_questions": (
+                        f"A final exam is between {FINAL_EXAM_MIN_QUESTIONS} and "
+                        f"{FINAL_EXAM_MAX_QUESTIONS} questions."
+                    )
+                }
+            )
+
     def validate(self, attrs):
         module = attrs.get("module", getattr(self.instance, "module", None))
         course = attrs.get("course", getattr(self.instance, "course", None))
+        is_final_exam = attrs.get(
+            "is_final_exam", getattr(self.instance, "is_final_exam", False)
+        )
 
-        if module is not None:
+        if is_final_exam:
+            self._validate_final_exam(attrs, course, module)
+        elif module is not None:
             attrs["course"] = module.course
         elif not course:
             raise serializers.ValidationError(
@@ -246,6 +355,7 @@ class QuizAvailableSerializer(serializers.ModelSerializer):
             "available_from",
             "available_until",
             "question_count",
+            "is_final_exam",
         ]
         read_only_fields = fields
 
