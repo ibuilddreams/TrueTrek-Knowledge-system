@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 
 from assignments.models import Assignment, AssignmentSubmission
@@ -540,6 +541,173 @@ def get_quiz_retake_gate(student, quiz):
         "blocked_after_fails": blocked,
         "reason": reason,
     }
+
+
+# How many outstanding modules a gate's `reason` names before it stops
+# listing them. A sentence carrying eleven module titles is one nobody reads;
+# the full list travels beside it for a screen with room to render it.
+FINAL_EXAM_REASON_MODULE_LIMIT = 3
+
+
+def _course_module_completion(student, course):
+    """`[(module, completed_items, total_items)]` for every module of
+    `course`, in the order a student meets them.
+
+    Counts exactly what `_recompute_module_progress` counts — every lesson of
+    the module, its PUBLISHED quizzes (passed) and its PUBLISHED assignments
+    (graded) — because the gate below and the progress ring beside it must
+    agree about what "finished" means.
+
+    **Derived live, never read off `ModuleProgress`**, which is the same rule
+    `get_module_lock_map` follows and for the same reason: a stored row is
+    written by whatever last recomputed it, and a student locked out of their
+    own final exam by a figure that went stale has no way to clear it from
+    their side. Live costs a fixed handful of queries for the whole course
+    rather than one set per module, so a course with twenty modules is no
+    dearer to answer than one with three.
+    """
+    modules = list(Module.objects.filter(course=course).order_by("order", "id"))
+    if not modules:
+        return []
+
+    lesson_totals = {
+        row["module_id"]: row["total"]
+        for row in Lesson.objects.filter(module__course=course)
+        .values("module_id")
+        .annotate(total=Count("id"))
+    }
+    lessons_done = {
+        row["lesson__module_id"]: row["total"]
+        for row in LessonProgress.objects.filter(
+            student=student, lesson__module__course=course, is_completed=True
+        )
+        .values("lesson__module_id")
+        .annotate(total=Count("id"))
+    }
+
+    quiz_modules = dict(
+        Quiz.objects.filter(module__course=course, status=Status.PUBLISHED).values_list(
+            "id", "module_id"
+        )
+    )
+    passed_quiz_ids = set(
+        QuizResult.objects.filter(
+            attempt__student=student,
+            attempt__quiz_id__in=list(quiz_modules),
+            is_passed=True,
+        ).values_list("attempt__quiz_id", flat=True)
+    )
+
+    assignment_modules = dict(
+        Assignment.objects.filter(
+            module__course=course, status=Status.PUBLISHED
+        ).values_list("id", "module_id")
+    )
+    graded_assignment_ids = set(
+        AssignmentSubmission.objects.filter(
+            student=student,
+            assignment_id__in=list(assignment_modules),
+            status=AssignmentSubmission.SubmissionStatus.GRADED,
+        ).values_list("assignment_id", flat=True)
+    )
+
+    quiz_totals, quizzes_done = {}, {}
+    for quiz_id, module_id in quiz_modules.items():
+        quiz_totals[module_id] = quiz_totals.get(module_id, 0) + 1
+        if quiz_id in passed_quiz_ids:
+            quizzes_done[module_id] = quizzes_done.get(module_id, 0) + 1
+
+    assignment_totals, assignments_done = {}, {}
+    for assignment_id, module_id in assignment_modules.items():
+        assignment_totals[module_id] = assignment_totals.get(module_id, 0) + 1
+        if assignment_id in graded_assignment_ids:
+            assignments_done[module_id] = assignments_done.get(module_id, 0) + 1
+
+    rows = []
+    for module in modules:
+        total = (
+            lesson_totals.get(module.id, 0)
+            + quiz_totals.get(module.id, 0)
+            + assignment_totals.get(module.id, 0)
+        )
+        completed = (
+            lessons_done.get(module.id, 0)
+            + quizzes_done.get(module.id, 0)
+            + assignments_done.get(module.id, 0)
+        )
+        # Clamped for the same reason `_passed_quiz_count` counts only over the
+        # ids its total was taken from: a figure that can exceed its own total
+        # would quietly open a gate that should be shut.
+        rows.append((module, min(completed, total), total))
+    return rows
+
+
+def get_final_exam_gate(student, quiz):
+    """Whether this student may sit `quiz`, and what is left if not.
+
+    `None` for anything that is not a final exam, so a caller can annotate a
+    mixed list of quizzes without asking first.
+
+    The rule is the plain one: a final exam is sat **after the course**, so it
+    opens once every module of that course is finished — finished meaning what
+    it means everywhere else here (its lessons completed, its published
+    quizzes passed, its published assignments graded).
+
+    Two things it deliberately does not do. **An empty module cannot be
+    finished, so it is not counted** — `_recompute_module_progress` leaves a
+    module with nothing in it at `is_completed=False` for ever, and gating on
+    that would shut a course's exam permanently because somebody created a
+    module and never filled it. And it **says nothing about course-level
+    work**: an assignment that belongs to no module is not part of any module
+    to finish, and holding the exam on one would be a rule nobody was told.
+    """
+    if not quiz.is_final_exam or not quiz.course_id:
+        return None
+
+    rows = [
+        (module, completed, total)
+        for module, completed, total in _course_module_completion(student, quiz.course)
+        if total > 0
+    ]
+    outstanding = [module for module, completed, total in rows if completed < total]
+
+    modules_total = len(rows)
+    modules_completed = modules_total - len(outstanding)
+    can_start = not outstanding
+
+    reason = ""
+    if outstanding:
+        named = [module.title for module in outstanding[:FINAL_EXAM_REASON_MODULE_LIMIT]]
+        hidden = len(outstanding) - len(named)
+        listed = ", ".join(f'"{title}"' for title in named)
+        if hidden:
+            listed += f" and {hidden} more"
+        reason = (
+            "The final exam opens once you've finished every module in this course. "
+            f"You've finished {modules_completed} of {modules_total}. "
+            f"Still to finish: {listed}."
+        )
+
+    return {
+        "can_start": can_start,
+        "modules_total": modules_total,
+        "modules_completed": modules_completed,
+        "remaining_module_ids": [module.id for module in outstanding],
+        "remaining_module_titles": [module.title for module in outstanding],
+        "reason": reason,
+    }
+
+
+def assert_final_exam_allowed(student, quiz):
+    """Raise ValueError with a student-facing message when the course's
+    modules are not finished yet. A no-op for every other quiz."""
+    gate = get_final_exam_gate(student, quiz)
+    if gate is not None and not gate["can_start"]:
+        raise ValueError(
+            gate["reason"]
+            or "Finish every module in this course before sitting the final exam."
+        )
+    return gate
 
 
 def assert_quiz_retake_allowed(student, quiz):

@@ -43,6 +43,18 @@ class Quiz(BaseModel):
     short_answer_grading_mode = models.CharField(
         max_length=20, choices=ShortAnswerGradingMode.choices, default=ShortAnswerGradingMode.MANUAL
     )
+    # The course's final exam: the one quiz whose paper is *sampled* from the
+    # course's module quizzes instead of being authored on the quiz itself
+    # (quizzes/final_exam.py). It is otherwise an ordinary course-level quiz —
+    # same attempts, same grading, same review, same progress — so nothing
+    # downstream branches on it beyond where the questions come from.
+    #
+    # It carries no module (a final exam covers the whole course) and there is
+    # at most one per course; both are constraints below as well as serializer
+    # rules, because the sampling reads "every published module quiz of this
+    # course" and an exam filed under a module would be drawing partly on
+    # itself.
+    is_final_exam = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["module", "order"]
@@ -51,7 +63,16 @@ class Quiz(BaseModel):
                 fields=["module", "order"],
                 condition=Q(module__isnull=False),
                 name="unique_quiz_order_per_module",
-            )
+            ),
+            models.UniqueConstraint(
+                fields=["course"],
+                condition=Q(is_final_exam=True),
+                name="unique_final_exam_per_course",
+            ),
+            models.CheckConstraint(
+                condition=Q(is_final_exam=False) | Q(module__isnull=True),
+                name="final_exam_has_no_module",
+            ),
         ]
 
     def __str__(self):

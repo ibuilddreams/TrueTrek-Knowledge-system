@@ -29,6 +29,13 @@ const DESTINATIONS = {
     // it reads best — there is no application screen left to open once a
     // student has submitted.
     student_onboarding: { slug: "dashboard" },
+    // Their own "exam rules reminder". It opens Quizzes, which is where the
+    // paper it is about lives — there is deliberately no student-facing
+    // screen for the proctoring log itself, because a running tally of
+    // somebody's own suspected violations is an accusation they can do
+    // nothing about, and the conversation it should start is with their
+    // teacher rather than with a table.
+    exam_integrity: { slug: "quizzes" },
   },
   [AUTH_ROLES.FACULTY]: {
     class_session: { slug: "classes" },
@@ -52,6 +59,10 @@ const DESTINATIONS = {
     // signed up as an advisor too. An advisor is a FACULTY-role account,
     // which is why this row is here rather than under STUDENT.
     advisor_onboarding: { slug: "advisor-application" },
+    // A flagged exam on one of their own courses. It opens Students &
+    // scores, which is where a teacher reads one student's papers — the
+    // sitting's own timeline hangs off the attempt there.
+    exam_integrity: { slug: "students" },
   },
   [AUTH_ROLES.ADMIN]: {
     student_concern: { slug: "student-concerns", param: "concern" },
@@ -74,6 +85,13 @@ const DESTINATIONS = {
     // address, student body and the estimate they were looking at — so
     // there is nothing an admin would come here to read. The notification
     // exists to say one arrived. Give it a row the day there is a tab.
+    //
+    // `exam_integrity` is absent because an admin is never one of its
+    // recipients: a flagged exam goes to the student and to the teachers of
+    // that course (`exam_integrity.services._escalate`), since those are
+    // the people who can actually have the conversation. Admins can read
+    // every sitting through the review endpoints; they are simply not
+    // notified about one, so there is no notification here to route.
     //
     // `team_enquiry` is absent for exactly the same reason: somebody asking
     // about teaching or advising here (`join_team`) is answered by a person

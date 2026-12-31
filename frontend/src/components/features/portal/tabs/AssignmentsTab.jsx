@@ -284,11 +284,11 @@ export default function AssignmentsTab() {
             <PortalTable>
               <thead>
                 <tr>
-                  <PortalTh>Assignment</PortalTh>
-                  <PortalTh>Course</PortalTh>
-                  <PortalTh>Due</PortalTh>
-                  <PortalTh>Status</PortalTh>
-                  <PortalTh align="right">
+                  <PortalTh className="font-bold">Assignment</PortalTh>
+                  <PortalTh className="font-bold">Course</PortalTh>
+                  <PortalTh className="font-bold">Due</PortalTh>
+                  <PortalTh className="font-bold">Status</PortalTh>
+                  <PortalTh align="right" className="font-bold">
                     {tab === "graded" ? "Grade" : "Marks"}
                   </PortalTh>
                 </tr>
@@ -312,7 +312,7 @@ export default function AssignmentsTab() {
                       }
                     >
                       <PortalTd>
-                        <b className="font-semibold text-cn-p-ink">
+                        <b className="font-bold text-cn-p-ink">
                           {assignment.title}
                         </b>
                         {assignment.module?.title && (

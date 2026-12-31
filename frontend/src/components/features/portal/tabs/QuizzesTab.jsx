@@ -8,7 +8,7 @@ import { useStudentQuizAttempts } from "@/hooks/student/useStudentQuizAttempts";
 import { useStudentQuizzes } from "@/hooks/student/useStudentQuizzes";
 import { getStudentEnrollments } from "@/services/studentCoursesService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
-import { getQuizQuestionCount } from "@/lib/curriculumMeta";
+import { getQuizQuestionCount, isFinalExam } from "@/lib/curriculumMeta";
 import { formatDate } from "@/lib/adminFormatters";
 import Loader from "@/components/ui/Loader";
 import Pagination from "@/components/ui/Pagination";
@@ -467,10 +467,19 @@ export default function QuizzesTab() {
                     >
                       <PortalTd>
                         <b className="font-semibold text-cn-p-ink">{quiz.title}</b>
-                        {quiz.module?.title && (
+                        {/* A final exam belongs to no module, so the line that
+                            normally says where a quiz sits would be blank on the
+                            one row where it matters most. */}
+                        {isFinalExam(quiz) ? (
                           <span className="mt-0.5 block text-[13px] text-cn-p-muted">
-                            {quiz.module.title}
+                            Final exam
                           </span>
+                        ) : (
+                          quiz.module?.title && (
+                            <span className="mt-0.5 block text-[13px] text-cn-p-muted">
+                              {quiz.module.title}
+                            </span>
+                          )
                         )}
                       </PortalTd>
                       <PortalTd className="text-sm text-cn-p-ink-2">

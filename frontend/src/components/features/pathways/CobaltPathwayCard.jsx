@@ -6,6 +6,10 @@ import { ROUTES } from "@/constants/routes";
 import { formatCoursePrice } from "@/lib/store";
 import { pathwayImage } from "@/data/pathwayImages";
 import { usePathwayPricing } from "@/hooks/usePathwayPricing";
+import {
+  MembershipOfferNote,
+  PathwayListPrice,
+} from "./PathwayMembershipOffer";
 
 // One pathway as the design draws it: photograph, who it was written for, the
 // name, what it bundles, then what is inside it against the bundle price and a
@@ -45,7 +49,7 @@ import { usePathwayPricing } from "@/hooks/usePathwayPricing";
 //
 // The guest's chip is a **link to the pricing page**, not a sign-in prompt:
 // /pricing publishes every bundle's figure to everybody (see
-// `PricingPathwayRow`), so sending a visitor there answers the question they
+// `PricingPathwayCard`), so sending a visitor there answers the question they
 // asked instead of asking them for an account first.
 //
 // `reveal={false}` turns off the card's own scroll-reveal, and is what the
@@ -122,6 +126,11 @@ export default function CobaltPathwayCard({
               <span aria-hidden="true" />
             ) : canSeePrice ? (
               <span className="shrink-0 text-right">
+                <PathwayListPrice
+                  pathway={pathway}
+                  size="sm"
+                  className="block"
+                />
                 <span className="block text-cn-xl leading-[1.15] font-extrabold tracking-[-0.02em] text-cn-ink tabular-nums">
                   {formatCoursePrice(pathway.base_price)}
                 </span>
@@ -139,6 +148,14 @@ export default function CobaltPathwayCard({
               </Link>
             )}
           </div>
+
+          {/* Its own line rather than a fourth item in the meta row above:
+              that row is three figures a reader compares across a row of
+              cards, and a sentence in it would push the price out of line on
+              whichever card carried the longest one. It is a link to
+              /pricing, so it lifts itself above the button's stretched
+              overlay — see `MembershipOfferNote`. */}
+          {canSeePrice && <MembershipOfferNote compact className="-mt-1" />}
 
           <Link
             href={`${ROUTES.PATHWAYS}/${pathway.slug}`}

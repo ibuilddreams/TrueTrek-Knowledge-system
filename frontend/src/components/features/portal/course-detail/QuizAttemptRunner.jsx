@@ -45,7 +45,17 @@ function buildAnswersPayload(answers) {
   };
 }
 
-export default function QuizAttemptRunner({ attempt, isSubmitting, onSubmit }) {
+export default function QuizAttemptRunner({
+  attempt,
+  isSubmitting,
+  onSubmit,
+  // A supervised paper whose violation limit has been reached. A counter
+  // rather than a boolean, so a second trip is distinguishable from the
+  // first — and handled here rather than in the screen above because this
+  // is where the answers live: ending the paper must hand in what the
+  // student has actually typed, not an empty sheet.
+  forceSubmitSignal = 0,
+}) {
   const questions = attempt.questions || [];
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState(() => buildInitialAnswers(attempt.saved_answers));
@@ -161,6 +171,15 @@ export default function QuizAttemptRunner({ attempt, isSubmitting, onSubmit }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The same shape as running out of time below, and deliberately so:
+  // both are the paper ending without the student pressing the button, and
+  // both hand in exactly what is on screen.
+  useEffect(() => {
+    if (!forceSubmitSignal) return;
+    onSubmit(buildPayload());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [forceSubmitSignal]);
 
   useEffect(() => {
     if (secondsLeft === null) return undefined;

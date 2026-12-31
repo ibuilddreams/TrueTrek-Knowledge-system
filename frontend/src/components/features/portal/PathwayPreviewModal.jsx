@@ -113,51 +113,75 @@ export default function PathwayPreviewModal({ pathway, isOpen, onClose, onPurcha
           </div>
 
           <div>
-            <p className="text-[11px] font-semibold mb-3 text-cn-p-ink-2">
-              What&apos;s inside
-            </p>
+            <div className="mb-3 flex items-baseline justify-between gap-3">
+              <p className="text-[11px] font-semibold text-cn-p-ink-2">
+                What&apos;s inside
+              </p>
+              {courses.length > 1 && (
+                <p className="text-[11px] font-light text-cn-p-ink-2">
+                  Scroll for more
+                </p>
+              )}
+            </div>
             {courses.length === 0 ? (
               <p className="text-sm font-light text-cn-p-ink-2 py-6 text-center rounded-xl border border-dashed border-cn-p-line">
                 No courses have been added to this pathway yet.
               </p>
             ) : (
-              <ul className="space-y-2.5">
+              // A rail rather than a column. A fifty-course bundle listed one
+              // row per course made this dialog a scroll of its own, with the
+              // price and the Purchase button above it off the top long
+              // before the list ended. There is no room inside a dialog for
+              // the arrow buttons the page rails carry, so what says there is
+              // more to the right is the next card cut by the track's edge,
+              // helped by the "Scroll for more" label on the heading — a
+              // scrollbar cannot be relied on to do it, since macOS paints
+              // one only while a scroll is happening. The negative inset lets
+              // a card's border sit flush with the dialog's own padding while
+              // the track still scrolls to its ends.
+              <ul
+                aria-label={`Courses in ${pathway?.name || "this pathway"}`}
+                className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-1 px-1 pb-2"
+              >
                 {courses.map((entry, index) => {
                   const course = entry.course;
                   return (
                     <li
                       key={entry.id}
-                      className="flex items-center gap-3.5 p-3 rounded-xl border border-cn-p-line bg-cn-p-page"
+                      className="flex w-[172px] shrink-0 snap-start flex-col gap-2.5 rounded-xl border border-cn-p-line bg-cn-p-page p-3"
                     >
-                      <span className="w-6 text-center text-[11px] font-semibold tabular-nums text-cn-p-ink-2 shrink-0">
-                        {String(index + 1).padStart(2, "0")}
-                      </span>
-                      <div className="w-12 h-12 rounded-lg border border-cn-p-line shrink-0 bg-cn-p-card overflow-hidden flex items-center justify-center">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[11px] font-semibold tabular-nums text-cn-p-ink-2">
+                          {String(index + 1).padStart(2, "0")}
+                        </span>
+                        <span className="text-xs font-semibold tabular-nums text-cn-p-ink-2">
+                          {formatCoursePrice(course.amount)}
+                        </span>
+                      </div>
+
+                      <div className="flex h-20 w-full items-center justify-center overflow-hidden rounded-lg border border-cn-p-line bg-cn-p-card">
                         {course.image ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={course.image}
                             alt=""
-                            className="w-full h-full object-cover"
+                            className="h-full w-full object-cover"
                             referrerPolicy="no-referrer"
                           />
                         ) : (
-                          <BookOpen className="w-4 h-4 text-cn-p-ink-2" />
+                          <BookOpen className="h-4 w-4 text-cn-p-ink-2" />
                         )}
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-cn-p-ink line-clamp-2 leading-snug">
-                          {course.title}
+
+                      <p className="line-clamp-3 text-sm leading-snug font-semibold text-cn-p-ink">
+                        {course.title}
+                      </p>
+
+                      {course.code && (
+                        <p className="mt-auto text-[11px] font-semibold tracking-wide text-cn-p-ink-2 uppercase">
+                          {course.code}
                         </p>
-                        {course.code && (
-                          <p className="text-[11px] font-semibold uppercase tracking-wide text-cn-p-ink-2 mt-0.5">
-                            {course.code}
-                          </p>
-                        )}
-                      </div>
-                      <span className="text-xs font-semibold tabular-nums text-cn-p-ink-2 shrink-0">
-                        {formatCoursePrice(course.amount)}
-                      </span>
+                      )}
                     </li>
                   );
                 })}

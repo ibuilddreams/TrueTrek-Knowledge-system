@@ -69,6 +69,7 @@ urlpatterns = [
     path('api/partnerships/', include('partnerships.urls')),
     path('api/join-team/', include('join_team.urls')),
     path('api/payments/', include('payments.urls')),
+    path('api/exam-integrity/', include('exam_integrity.urls')),
     path('api/auth/login/', CustomTokenObtainPairView.as_view()),
     path('api/auth/signup/', SignupView.as_view()),
     path('api/auth/google/', GoogleAuthView.as_view()),

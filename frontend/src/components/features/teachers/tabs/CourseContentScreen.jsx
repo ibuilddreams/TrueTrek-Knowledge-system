@@ -46,6 +46,7 @@ import TeacherModuleFormModal from "@/components/features/teachers/TeacherModule
 import TeacherLessonFormModal from "@/components/features/teachers/TeacherLessonFormModal";
 import TeacherAssignmentFormModal from "@/components/features/teachers/TeacherAssignmentFormModal";
 import TeacherQuizFormModal from "@/components/features/teachers/TeacherQuizFormModal";
+import FinalExamPanel from "@/components/features/final-exam/FinalExamPanel";
 
 export default function CourseContentScreen({ courseId, course, onBack }) {
   const numericCourseId = Number(courseId);
@@ -384,6 +385,10 @@ export default function CourseContentScreen({ courseId, course, onBack }) {
           </DndContext>
         )}
       </div>
+
+      {/* Below the modules rather than among them: the exam covers the whole
+          course and is drawn from everything above it. */}
+      <FinalExamPanel courseId={numericCourseId} />
 
       <TeacherModuleFormModal
         isOpen={isModuleFormOpen}

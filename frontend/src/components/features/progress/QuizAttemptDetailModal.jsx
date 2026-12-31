@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ListChecks, XCircle } from "lucide-react";
 import Modal from "@/components/ui/Modal";
 import StatusBadge from "@/components/ui/StatusBadge";
+import ExamSessionReviewPanel from "@/components/features/exam-integrity/ExamSessionReviewPanel";
 import { getQuizAttemptDetail, gradeQuizAnswer, retryQuizAnswerAiGrading } from "@/services/quizzesService";
 import { getApiErrorMessage } from "@/lib/apiErrors";
 import { toastError, toastSuccess } from "@/lib/toast";
@@ -100,6 +101,11 @@ export default function QuizAttemptDetailModal({ attemptId, onClose, courseId, t
               {ATTEMPT_STATUS_NOTES[data.status]}
             </p>
           ) : null}
+
+          {/* Renders nothing for an attempt that was never supervised,
+              which is most of them — so it is dropped in unconditionally
+              rather than branched on here. */}
+          <ExamSessionReviewPanel attemptId={attemptId} skin={skin} />
 
           <ul className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
             {data.questions.map((question, index) => (

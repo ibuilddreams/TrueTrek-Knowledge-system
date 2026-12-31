@@ -9,19 +9,21 @@ import { PAYMENT_KINDS } from "@/services/paymentsService";
 import { useStripeCheckout } from "@/hooks/useStripeCheckout";
 import { getMyMarketing } from "@/services/marketingService";
 
-// One source of truth for "what can this viewer do with this pathway", shared
-// by the hero CTA and the sticky bar so the two can never disagree. Reuses the
-// store's checkout call, and keeps purchasing student-only exactly as
-// PathwaysStore does.
-export function usePathwayPurchase(pathway) {
+// What this viewer may do with this pathway, and the words for it — without
+// the dialogs or the checkout mutation.
+//
+// It is split out of `usePathwayPurchase` because a list of pathways needs the
+// label on every row and the dialogs on none of them: the pricing page's strip
+// renders every bundle twice (its loop is seamless only if the list is in the
+// track twice), and sixty-eight `useStripeCheckout` mutations to print
+// sixty-eight buttons is a mutation per card that can never fire. The two
+// queries here are keyed the same for every pathway, so any number of callers
+// still costs the two requests.
+//
+// `usePathwayPurchase` below is this plus the dialogs, and is unchanged for
+// everything that was already using it.
+export function usePathwayPurchaseCopy(pathway) {
   const { status, isAuthenticated, isStudent, role } = useAuth();
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
-  const [isSignInOpen, setIsSignInOpen] = useState(false);
-  // What the guest was reaching for, which is all the prompt needs to word
-  // itself. Only "select" reaches it now — a withheld price links to /pricing
-  // rather than opening this prompt. Held separately from the open flag, and
-  // kept after closing, so the copy doesn't change mid fade-out.
-  const [signInIntent, setSignInIntent] = useState("select");
 
   const isAuthResolved = status !== "idle" && status !== "loading";
 
@@ -42,17 +44,6 @@ export function usePathwayPurchase(pathway) {
   const matchingVoucher = (marketingQuery.data?.vouchers || []).find(
     (voucher) => voucher.target_pathway_id === pathway?.id,
   );
-
-  // Payment comes first now: this opens a Stripe Checkout Session and hands
-  // the browser over. Nothing is unlocked here, so the toasts and cache
-  // invalidations that used to live in `onSuccess` have moved to
-  // /checkout/complete, which is a fresh page load and rebuilds them anyway.
-  const checkout = useStripeCheckout({
-    fallbackMessage: "Checkout failed. Please try again.",
-    // Close the review dialog as Stripe's opens, so the two are never
-    // stacked on each other.
-    onStarted: () => setIsCheckoutOpen(false),
-  });
 
   let mode = "buy";
   if (!isAuthResolved || (isAuthenticated && isStudent && myPathwaysQuery.isLoading)) {
@@ -82,22 +73,10 @@ export function usePathwayPurchase(pathway) {
         ? `${ROUTES.STUDENT_PORTAL}/courses`
         : null;
 
-  function act() {
-    // Guests get the sign-in prompt rather than an abrupt redirect; it carries
-    // `?next=` so they return to this pathway once signed in.
-    if (mode === "guest") {
-      setSignInIntent("select");
-      setIsSignInOpen(true);
-      return;
-    }
-    if (mode === "buy") setIsCheckoutOpen(true);
-  }
-
   return {
     mode,
     isOwned,
     href,
-    act,
     label: COPY[mode].label,
     note: COPY[mode].note,
     isDisabled: mode === "loading",
@@ -108,6 +87,50 @@ export function usePathwayPurchase(pathway) {
     // looking.
     canSeePrice: isAuthResolved && isAuthenticated,
     isPriceResolved: isAuthResolved,
+    voucherCode: matchingVoucher?.code || null,
+    discountPercent: matchingVoucher ? Number(matchingVoucher.discount_percent) || 0 : 0,
+  };
+}
+
+// One source of truth for "what can this viewer do with this pathway", shared
+// by the hero CTA and the sticky bar so the two can never disagree. Reuses the
+// store's checkout call, and keeps purchasing student-only exactly as
+// PathwaysStore does.
+export function usePathwayPurchase(pathway) {
+  const copy = usePathwayPurchaseCopy(pathway);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isSignInOpen, setIsSignInOpen] = useState(false);
+  // What the guest was reaching for, which is all the prompt needs to word
+  // itself. Only "select" reaches it now — a withheld price links to /pricing
+  // rather than opening this prompt. Held separately from the open flag, and
+  // kept after closing, so the copy doesn't change mid fade-out.
+  const [signInIntent, setSignInIntent] = useState("select");
+
+  // Payment comes first now: this opens a Stripe Checkout Session and hands
+  // the browser over. Nothing is unlocked here, so the toasts and cache
+  // invalidations that used to live in `onSuccess` have moved to
+  // /checkout/complete, which is a fresh page load and rebuilds them anyway.
+  const checkout = useStripeCheckout({
+    fallbackMessage: "Checkout failed. Please try again.",
+    // Close the review dialog as Stripe's opens, so the two are never
+    // stacked on each other.
+    onStarted: () => setIsCheckoutOpen(false),
+  });
+
+  function act() {
+    // Guests get the sign-in prompt rather than an abrupt redirect; it carries
+    // `?next=` so they return to this pathway once signed in.
+    if (copy.mode === "guest") {
+      setSignInIntent("select");
+      setIsSignInOpen(true);
+      return;
+    }
+    if (copy.mode === "buy") setIsCheckoutOpen(true);
+  }
+
+  return {
+    ...copy,
+    act,
     signInIntent,
     isSignInOpen,
     closeSignIn: () => setIsSignInOpen(false),
@@ -117,9 +140,8 @@ export function usePathwayPurchase(pathway) {
       checkout.start({
         kind: PAYMENT_KINDS.PATHWAY,
         pathway_ids: [pathway.id],
-        ...(matchingVoucher?.code ? { voucher_code: matchingVoucher.code } : {}),
+        ...(copy.voucherCode ? { voucher_code: copy.voucherCode } : {}),
       }),
     isSubmitting: checkout.isSubmitting,
-    discountPercent: matchingVoucher ? Number(matchingVoucher.discount_percent) || 0 : 0,
   };
 }

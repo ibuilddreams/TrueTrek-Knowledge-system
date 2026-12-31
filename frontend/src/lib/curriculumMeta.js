@@ -111,6 +111,11 @@ export function hasEverPassedQuiz(quiz) {
 export function getPortalQuizStatus(quiz) {
   if (quiz?.is_locked) return { label: "Locked", tone: "neutral" };
   const attempt = quiz?.latest_attempt;
+  // Only before the first sitting: an exam already sat is reported by how it
+  // went, not by a gate that closed behind it (a module added to the course
+  // afterwards shuts the gate again, and "Locked" over a pass would be
+  // nonsense).
+  if (!attempt && isFinalExamLocked(quiz)) return { label: "Locked", tone: "neutral" };
   if (!attempt) return { label: "Not attempted", tone: "neutral" };
   if (attempt.status === "IN_PROGRESS") return { label: "In progress", tone: "warn" };
   if (hasEverPassedQuiz(quiz)) return { label: "Passed", tone: "ok" };
@@ -129,4 +134,38 @@ export function getPortalQuizStatus(quiz) {
  */
 export function getQuizQuestionCount(quiz) {
   return quiz?.next_attempt_question_count ?? quiz?.number_of_questions ?? 0;
+}
+
+/**
+ * Whether this row is its course's final exam.
+ *
+ * A one-line helper rather than `quiz.is_final_exam` at each call site because
+ * the flag reaches the portal through several payloads — the student quiz
+ * list, the attempt-start response and the attempt detail — and a screen
+ * reading a payload that predates the field should fall back to "ordinary
+ * quiz" rather than to `undefined`.
+ */
+export function isFinalExam(quiz) {
+  return quiz?.is_final_exam === true;
+}
+
+/**
+ * The final exam's gate: whether the course's modules are finished yet, and
+ * what is left if not (`progress.services.get_final_exam_gate`). Null for
+ * every quiz but the exam, and for a payload that predates the field.
+ */
+export function getFinalExamGate(quiz) {
+  return quiz?.final_exam_gate ?? null;
+}
+
+/**
+ * Whether the exam is shut because the course is not finished.
+ *
+ * Deliberately `=== false` rather than falsy: an unknown gate (an older
+ * payload, or a row this screen read from a lighter endpoint) must read as
+ * open, because the server is what actually refuses a sitting and a screen
+ * that guessed "locked" would hide an exam somebody is entitled to.
+ */
+export function isFinalExamLocked(quiz) {
+  return getFinalExamGate(quiz)?.can_start === false;
 }

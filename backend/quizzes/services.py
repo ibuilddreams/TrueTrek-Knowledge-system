@@ -9,6 +9,7 @@ from assignments.models import AssignmentSubmission
 from common.models import Status
 from enrollments.models import Enrollment
 
+from . import final_exam
 from .ai_generation import QuizRegenerationError, generate_quiz_questions, persist_attempt_questions
 from .models import Choice, Question, Quiz, QuizAnswer, QuizAttempt, QuizResult
 from .points import (
@@ -57,8 +58,13 @@ def get_attempt_questions(attempt):
     attempt-scoped set for attempt #2+. Relies on the invariant that
     attempt_number == 1 iff this is the very first QuizAttempt for this
     (student, quiz) pair — the only place attempt_number is assigned is
-    start_quiz_attempt() below, which preserves it."""
-    if attempt.attempt_number == 1:
+    start_quiz_attempt() below, which preserves it.
+
+    A final exam is the exception on both counts and holds for every attempt
+    including the first: it authors no template questions at all, and each
+    sitting is sampled from the course's module quizzes onto the attempt
+    itself (quizzes/final_exam.py)."""
+    if attempt.attempt_number == 1 and not attempt.quiz.is_final_exam:
         return Question.objects.filter(quiz_id=attempt.quiz_id, attempt__isnull=True).order_by("order")
     return Question.objects.filter(attempt=attempt).order_by("order")
 
@@ -153,6 +159,12 @@ def get_student_quizzes(student):
     # One table for every row — it is the same deployment-wide rule, not a
     # per-quiz setting.
     reward_bands = describe_reward_bands()
+    # A final exam's paper is sampled from its course's module quizzes, so how
+    # long it is depends on how much those hold — read for every one of this
+    # student's courses in a single query rather than one per exam.
+    exam_pool_counts = final_exam.pool_counts_by_course(
+        {quiz.course_id for quiz in quizzes if quiz.is_final_exam}
+    )
     results = []
     for quiz in quizzes:
         latest = latest_attempt_map.get(quiz.id)
@@ -183,10 +195,20 @@ def get_student_quizzes(student):
                 # not always the configured count: a first attempt serves the
                 # questions a teacher authored, and a teacher may set the count
                 # and write fewer. A retry is generated to the configured count,
-                # so that is the honest promise there.
+                # so that is the honest promise there. A final exam is the
+                # configured count or its whole pool, whichever is smaller —
+                # see final_exam.questions_per_attempt for why a short pool
+                # shortens the paper rather than refusing it.
                 "next_attempt_question_count": (
-                    quiz.number_of_questions if attempts_used else quiz.template_question_count
+                    final_exam.questions_per_attempt(
+                        quiz, pool_count=exam_pool_counts.get(quiz.course_id, 0)
+                    )
+                    if quiz.is_final_exam
+                    else (
+                        quiz.number_of_questions if attempts_used else quiz.template_question_count
+                    )
                 ),
+                "is_final_exam": quiz.is_final_exam,
                 "attempts_used": attempts_used,
                 "has_passed": quiz.id in passed_quiz_ids,
                 # Built from the same table that pays, so the rule a student is
@@ -334,6 +356,7 @@ def get_quiz_attempt_detail(attempt):
             "title": attempt.quiz.title,
             "passing_score": attempt.quiz.passing_score,
             "short_answer_grading_mode": attempt.quiz.short_answer_grading_mode,
+            "is_final_exam": attempt.quiz.is_final_exam,
         },
         "started_at": attempt.started_at,
         "ended_at": attempt.ended_at,
@@ -449,6 +472,24 @@ def publish_quiz(quiz):
     if quiz.status == Status.PUBLISHED:
         return quiz
 
+    if quiz.is_final_exam:
+        # A final exam has no questions of its own to check — what has to be
+        # true of it is that the pool it draws on can fill the paper it
+        # advertises. Each source quiz's own questions were already checked
+        # for a correct option when *it* was published, which is why
+        # final_exam.source_quizzes considers published quizzes only.
+        available = final_exam.pool_question_count(quiz)
+        if available < quiz.number_of_questions:
+            raise QuizPublishError(
+                f"This final exam draws {quiz.number_of_questions} questions from the "
+                f"course's module quizzes, which hold {available} between them. Publish "
+                "more module quizzes, or add questions to the published ones, then try "
+                "again."
+            )
+        quiz.status = Status.PUBLISHED
+        quiz.save(update_fields=["status"])
+        return quiz
+
     questions = list(quiz.questions.filter(attempt__isnull=True).prefetch_related("choices"))
     if not questions:
         raise QuizPublishError("A quiz must have at least one question before it can be published.")
@@ -551,6 +592,12 @@ def start_quiz_attempt(student, quiz):
     *before* the QuizAttempt row is created (see generate_quiz_questions),
     so a failed AI call leaves zero residue: no attempt, no questions.
 
+    A final exam takes neither of those routes: every sitting of it, the
+    first included, is sampled from the course's module quizzes and copied
+    onto the attempt (quizzes/final_exam.py). The sample is drawn before the
+    attempt row exists for exactly the reason the AI set is — an exam with
+    nothing to draw on must leave no half-started attempt behind.
+
     Retake limits after fails are enforced in the view via
     `progress.services.assert_quiz_retake_allowed` (redo lessons after a
     fail; after two fails the same gate blocks until content is redone).
@@ -581,6 +628,21 @@ def start_quiz_attempt(student, quiz):
         return in_progress, False
 
     next_attempt_number = len(existing_attempts) + 1
+
+    if quiz.is_final_exam:
+        seed = new_attempt_seed()
+        sampled = final_exam.sample_questions(quiz, seed)
+        if not sampled:
+            raise QuizAttemptError(final_exam.EMPTY_POOL_MESSAGE)
+        with transaction.atomic():
+            attempt = QuizAttempt.objects.create(
+                student=student,
+                quiz=quiz,
+                attempt_number=next_attempt_number,
+                question_seed=seed,
+            )
+            final_exam.copy_questions_onto_attempt(attempt, sampled)
+        return attempt, True
 
     if next_attempt_number == 1:
         attempt = QuizAttempt.objects.create(

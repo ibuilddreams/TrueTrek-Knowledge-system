@@ -7,6 +7,7 @@ import {
   AlertCircle,
   ChevronRight,
   CircleHelp,
+  GraduationCap,
   ClipboardList,
   Layers,
   Lock,
@@ -35,6 +36,7 @@ import {
   hasEverPassedQuiz,
   isAssignmentGraded,
   getQuizQuestionCount,
+  isFinalExam,
 } from "@/lib/curriculumMeta";
 import { useStudentAssignments } from "@/hooks/student/useStudentAssignments";
 import { useStudentQuizzes } from "@/hooks/student/useStudentQuizzes";
@@ -677,14 +679,22 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
                 {courseLevelQuizzes.map((quiz) => {
                   const status = getPortalQuizStatus(quiz);
                   const questions = getQuizQuestionCount(quiz);
+                  // The final exam sits in this same course-wide section — it
+                  // is a course-level quiz — but it is the one thing here a
+                  // student is looking for by name, so it is iconed and
+                  // labelled as itself rather than as another quiz.
+                  const isExam = isFinalExam(quiz);
                   return (
                     <CurriculumRow
                       key={quiz.id}
                       isDisabled={!canInteract}
                       onClick={() => openContent("quiz", quiz.id)}
-                      tile={<RowTile tone="task" icon={CircleHelp} />}
+                      tile={
+                        <RowTile tone="task" icon={isExam ? GraduationCap : CircleHelp} />
+                      }
                       title={quiz.title}
                       meta={[
+                        isExam ? "Final exam" : null,
                         `${questions} question${questions === 1 ? "" : "s"}`,
                         quiz.time_limit_minutes ? `${quiz.time_limit_minutes} min` : null,
                         quiz.passing_score ? `pass ${quiz.passing_score}%` : null,

@@ -1,12 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, CircleHelp, ClipboardList, Lock } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  CircleHelp,
+  ClipboardList,
+  GraduationCap,
+  Lock,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   getPortalAssignmentStatus,
   getPortalQuizStatus,
   getQuizQuestionCount,
+  isFinalExam,
 } from "@/lib/curriculumMeta";
 import { formatDateLong } from "@/lib/datetime";
 import {
@@ -139,11 +147,18 @@ export default function CurriculumPanel({
           is_locked: quiz.is_locked || isLockedSection,
         }),
         tone: "task",
-        icon: CircleHelp,
+        icon: isFinalExam(quiz) ? GraduationCap : CircleHelp,
       };
     };
 
-    if (courseLevelAssignments.length > 0 || courseLevelQuizzes.length > 0) {
+    // The final exam is a course-level quiz, but it is not "across the whole
+    // course" in the sense that section means — it is the thing you sit at the
+    // end, so it gets its own band after the last module rather than being
+    // listed above module 1 with the course-wide work.
+    const finalExams = courseLevelQuizzes.filter((quiz) => isFinalExam(quiz));
+    const otherCourseQuizzes = courseLevelQuizzes.filter((quiz) => !isFinalExam(quiz));
+
+    if (courseLevelAssignments.length > 0 || otherCourseQuizzes.length > 0) {
       rows.push({
         key: "course-wide",
         title: "Across the whole course",
@@ -152,7 +167,7 @@ export default function CurriculumPanel({
           ...courseLevelAssignments.map((assignment) =>
             assignmentRow(assignment, false, assignment.title),
           ),
-          ...courseLevelQuizzes.map((quiz) => quizRow(quiz, false, quiz.title)),
+          ...otherCourseQuizzes.map((quiz) => quizRow(quiz, false, quiz.title)),
         ],
       });
     }
@@ -201,6 +216,15 @@ export default function CurriculumPanel({
         ],
       });
     });
+
+    if (finalExams.length > 0) {
+      rows.push({
+        key: "final-exam",
+        title: "Final exam",
+        isLocked: false,
+        rows: finalExams.map((quiz) => quizRow(quiz, false, quiz.title)),
+      });
+    }
 
     return rows;
   }, [

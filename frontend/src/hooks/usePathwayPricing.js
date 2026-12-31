@@ -9,7 +9,7 @@ import { useAuth } from "@/hooks/useAuth";
 //
 // **`/pricing` is the one deliberate exception and does not call this.** A
 // pricing page whose prices need an account is not a pricing page, so
-// `PricingPathwayRow` prints every figure outright; see the reasoning there.
+// `PricingPathwayCard` prints every figure outright; see the reasoning there.
 // Nothing about that weakens this rule elsewhere — `base_price` has always
 // been in the public payload, so what this hook decides is where a price is
 // *shown*, not who may obtain one.

@@ -16,8 +16,14 @@ from courses.services import is_course_instructor
 from enrollments.models import Enrollment
 from enrollments.services import can_view_student_in_course, get_visible_enrollments
 from modules.models import Module
+# Reached from the **view** layer only, never from `quizzes/services.py` —
+# the same one-way edge `progress` is held to below, so `quizzes` stays
+# unaware that proctoring exists and `exam_integrity` is free to import it.
+from exam_integrity import services as exam_integrity
 from progress.services import (
+    assert_final_exam_allowed,
     assert_quiz_retake_allowed,
+    get_final_exam_gate,
     get_module_lock_info,
     get_module_lock_map,
     get_quiz_retake_gate,
@@ -104,6 +110,12 @@ class StudentQuizListView(generics.GenericAPIView):
             row["retake_gate"] = (
                 get_quiz_retake_gate(request.user, quiz) if quiz is not None else None
             )
+            # None for every row but the course's final exam, which is at most
+            # one per course — so this costs one course-wide read per enrolled
+            # course, the same shape as the lock map above.
+            row["final_exam_gate"] = (
+                get_final_exam_gate(request.user, quiz) if quiz is not None else None
+            )
 
         return success_response(data, message="Student quizzes fetched successfully")
 
@@ -157,6 +169,13 @@ class QuizListCreateView(generics.ListCreateAPIView):
         module_id = self.request.query_params.get("module")
         if module_id:
             queryset = queryset.filter(module_id=module_id)
+        # `?final_exam=true` is how the course-content screens find the one
+        # final exam of a course without paging through its module quizzes.
+        final_exam_param = self.request.query_params.get("final_exam")
+        if final_exam_param is not None:
+            queryset = queryset.filter(
+                is_final_exam=final_exam_param.lower() in ("1", "true", "yes")
+            )
         status_param = self.request.query_params.get("status")
         if status_param:
             queryset = queryset.filter(status=status_param)
@@ -299,6 +318,19 @@ class QuestionListCreateView(generics.ListCreateAPIView):
             quiz = Quiz.objects.get(pk=kwargs["quiz_id"])
         except Quiz.DoesNotExist:
             return error_response(message="Quiz with the given id does not exist.", status_code=404)
+
+        # A final exam holds no questions of its own: every sitting is sampled
+        # from the course's module quizzes (quizzes/final_exam.py). One written
+        # here would be a template question nothing ever serves, so it is
+        # refused where it is asked for rather than silently ignored.
+        if quiz.is_final_exam:
+            return error_response(
+                message=(
+                    "A final exam draws its questions from this course's module quizzes "
+                    "— add the question to one of those instead."
+                ),
+                status_code=400,
+            )
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -566,6 +598,39 @@ class StartQuizAttemptView(generics.GenericAPIView):
             status=QuizAttempt.AttemptStatus.IN_PROGRESS,
         ).exists()
         if not has_in_progress:
+            # A final exam is sat after the course, so it opens only once every
+            # module is finished. Asked before the retake gate because it is the
+            # more fundamental of the two and the more useful thing to be told:
+            # somebody who has not finished the modules has no attempts to have
+            # used up. A no-op for every other quiz.
+            try:
+                assert_final_exam_allowed(request.user, quiz)
+            except ValueError as exc:
+                return error_response(
+                    message=str(exc),
+                    status_code=403,
+                    data={"final_exam_gate": get_final_exam_gate(request.user, quiz)},
+                )
+
+            # A supervised paper nobody has agreed to is refused here,
+            # beside the other two gates and for the same reason they are
+            # here rather than in `services`: it answers a question about
+            # the person, not about the quiz. The conditions travel back
+            # with the refusal so the screen can say which half is missing
+            # without a second request.
+            try:
+                exam_integrity.assert_exam_allowed(request.user, quiz)
+            except exam_integrity.ExamIntegrityError as exc:
+                return error_response(
+                    message=str(exc),
+                    status_code=403,
+                    data={
+                        "integrity_gate": exam_integrity.consent_state(
+                            request.user, exam_integrity.policy_for(quiz)
+                        )
+                    },
+                )
+
             try:
                 assert_quiz_retake_allowed(request.user, quiz)
             except ValueError as exc:
@@ -584,9 +649,11 @@ class StartQuizAttemptView(generics.GenericAPIView):
         # codebase: a stale IN_PROGRESS attempt not yet lazily expired (finalized just
         # below, inside start_quiz_attempt) can under-count here — acceptable, matches
         # the "burst protection, not an authoritative cap" precedent elsewhere.
-        will_regenerate = QuizAttempt.objects.filter(student=request.user, quiz=quiz).exclude(
-            status=QuizAttempt.AttemptStatus.IN_PROGRESS
-        ).exists()
+        # A final exam never calls a provider — a retake re-samples the course's
+        # module quizzes — so it is not throttled as a paid call.
+        will_regenerate = not quiz.is_final_exam and QuizAttempt.objects.filter(
+            student=request.user, quiz=quiz
+        ).exclude(status=QuizAttempt.AttemptStatus.IN_PROGRESS).exists()
         if will_regenerate:
             # ScopedRateThrottle.allow_request() reads its scope off *view.throttle_scope*
             # (getattr(view, self.scope_attr, None)) — it ignores any .scope set directly
@@ -615,6 +682,11 @@ class StartQuizAttemptView(generics.GenericAPIView):
         # call the resume path and the review screens make, so a refresh
         # mid-quiz re-serves the paper exactly as it was first dealt.
         questions = get_attempt_question_set(attempt)
+        # None for an ordinary quiz, so this is called unconditionally — the
+        # shape `get_final_exam_gate` uses. Idempotent, because resuming is
+        # the ordinary way back into an attempt.
+        exam_session = exam_integrity.open_exam_session(attempt)
+        policy = exam_integrity.policy_for(quiz)
         data = {
             "attempt_id": attempt.id,
             "attempt_number": attempt.attempt_number,
@@ -626,8 +698,23 @@ class StartQuizAttemptView(generics.GenericAPIView):
                 "title": quiz.title,
                 "time_limit_minutes": quiz.time_limit_minutes,
                 "short_answer_grading_mode": quiz.short_answer_grading_mode,
+                "is_final_exam": quiz.is_final_exam,
             },
             "questions": StudentQuestionSerializer(questions, many=True).data,
+            # Everything the browser needs to lock the room down, in the
+            # response that opened it: a second request would leave the
+            # first seconds of a supervised paper unsupervised.
+            "integrity": (
+                {
+                    "session_id": exam_session.id,
+                    "policy": exam_integrity.policy_payload(policy),
+                    "capture": exam_integrity.exam_capture_config(policy),
+                    "violation_count": exam_session.violation_count,
+                    "acknowledged": bool(exam_session.student_acknowledged_at),
+                }
+                if exam_session
+                else None
+            ),
         }
         message = "Quiz attempt started" if is_new else "Resuming your in-progress attempt"
         return success_response(data, message=message, status_code=201 if is_new else 200)
@@ -726,6 +813,10 @@ class SubmitQuizAttemptView(generics.GenericAPIView):
             gate = get_quiz_retake_gate(request.user, attempt.quiz)
             if gate["attempts_in_cycle"] >= gate["max_attempts"]:
                 reset_lessons_for_quiz_retry(request.user, attempt.quiz)
+
+        # Safe for any attempt — a no-op when the quiz was never
+        # supervised — so the submit path does not have to ask.
+        exam_integrity.finalize_sessions_for_attempt(attempt.id)
 
         payload = QuizResultSerializer(
             result, context={"request": request, "retake_student": request.user}

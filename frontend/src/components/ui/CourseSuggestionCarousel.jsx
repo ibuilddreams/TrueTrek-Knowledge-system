@@ -18,10 +18,17 @@ const ARROW_TONES = {
 
 // Horizontal scroll-snap carousel: swipe/drag on touch, arrow buttons on
 // desktop. Children should be `<li>` elements sized by the caller.
+//
+// `itemNoun` is what the arrows call what they are paging through. It
+// defaults to "courses" — what this rail was built for and what most of its
+// callers still hold — but the pathway rails on /curriculum and /pricing deal
+// bundles, and an arrow announcing "Next courses" over a row of pathways is
+// the only thing a screen reader is told about the control.
 export default function CartRecommendationCarousel({
   children,
   ariaLabel,
   tone = "porcelain",
+  itemNoun = "courses",
 }) {
   const ARROW_BUTTON = `${ARROW_BASE} ${ARROW_TONES[tone] || ARROW_TONES.porcelain}`;
   const trackRef = useRef(null);
@@ -65,7 +72,7 @@ export default function CartRecommendationCarousel({
           type="button"
           onClick={() => scrollByPage(-1)}
           className={`${ARROW_BUTTON} -left-2 sm:-left-5`}
-          aria-label="Previous courses"
+          aria-label={`Previous ${itemNoun}`}
         >
           <ChevronLeft className="w-5 h-5" />
         </button>
@@ -84,7 +91,7 @@ export default function CartRecommendationCarousel({
           type="button"
           onClick={() => scrollByPage(1)}
           className={`${ARROW_BUTTON} -right-2 sm:-right-5`}
-          aria-label="Next courses"
+          aria-label={`Next ${itemNoun}`}
         >
           <ChevronRight className="w-5 h-5" />
         </button>

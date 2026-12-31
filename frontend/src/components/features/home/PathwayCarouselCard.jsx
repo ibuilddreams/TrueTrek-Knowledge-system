@@ -5,6 +5,10 @@ import { ArrowUpRight, Layers } from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { pathwayImage, shortPathwayName } from "@/data/pathwayImages";
 import { formatCoursePrice } from "@/lib/store";
+import {
+  MembershipOfferNote,
+  PathwayListPrice,
+} from "@/components/features/pathways/PathwayMembershipOffer";
 
 // One pathway in the home carousel: its card photograph, the audience it was
 // written for, its short name, what is inside it and what it costs.
@@ -82,7 +86,15 @@ export default function PathwayCarouselCard({ pathway, decorative = false }) {
           {name}
         </b>
 
-        <span className="mt-auto flex items-baseline gap-2 pt-2 text-cn-xs text-cn-muted">
+        {/* Wraps. The row carries four things now — courses, tiers, the
+            quoted figure and the price — and this card is a fixed 304px on a
+            phone, where they do not fit on one line: unwrapped, the flex
+            items simply overflowed and the **price itself** was clipped at
+            the card's edge, which is the one thing a card selling a bundle
+            must not do. Wrapped, the price group drops to a line of its own
+            and stays right-aligned (`ml-auto`). Measured at 390px and
+            1440px. */}
+        <span className="mt-auto flex flex-wrap items-baseline gap-x-2 gap-y-1 pt-2 text-cn-xs text-cn-muted">
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap tabular-nums">
             <Layers aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
             {courseCount} course{courseCount === 1 ? "" : "s"}
@@ -95,10 +107,19 @@ export default function PathwayCarouselCard({ pathway, decorative = false }) {
               </span>
             </>
           )}
-          <span className="ml-auto whitespace-nowrap text-cn-sm font-semibold text-cn-ink">
-            {formatCoursePrice(pathway.base_price)}
+          <span className="ml-auto flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
+            <PathwayListPrice pathway={pathway} size="sm" />
+            <span className="text-cn-sm font-semibold text-cn-ink">
+              {formatCoursePrice(pathway.base_price)}
+            </span>
           </span>
         </span>
+
+        {/* `as="text"`, never the linked version every other surface uses:
+            the whole card is already a link, and an anchor inside an anchor
+            is invalid markup that React refuses to hydrate. A reader who
+            wants the membership gets there through the card. */}
+        <MembershipOfferNote as="text" compact className="mt-1" />
       </span>
     </>
   );
