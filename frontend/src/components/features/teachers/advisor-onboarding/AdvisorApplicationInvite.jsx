@@ -212,7 +212,7 @@ const REQUIREMENTS = [
   {
     icon: FileText,
     title: "At least one supporting document",
-    body: "A licence, resume, degree, certification or award — any supported file counts. PDF, Word or a photo.",
+    body: "A license, resume, degree, certification or award — any supported file counts. PDF, Word or a photo.",
   },
   {
     icon: Building2,

@@ -349,7 +349,7 @@ export default function FaceCameraScan({
     const video = liveRef.current;
     if (!frameHasVisibleContent(video)) {
       rejectScan(
-        "No face was visible in the camera. Centre your face in the live preview, then scan again.",
+        "No face was visible in the camera. Center your face in the live preview, then scan again.",
       );
       return;
     }
@@ -497,7 +497,7 @@ export default function FaceCameraScan({
         )}
         {phase === "ready" && (
           <p className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-black/55 px-3 py-1.5 text-center text-[11px] font-medium tracking-wide text-white">
-            Camera on — press Start when your face is centred
+            Camera on — press Start when your face is centered
           </p>
         )}
       </div>

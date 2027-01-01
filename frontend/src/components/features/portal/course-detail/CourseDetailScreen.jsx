@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertCircle,
+  BookOpen,
   ChevronRight,
   CircleHelp,
   GraduationCap,
@@ -95,6 +96,7 @@ function ModuleAccordionItem({
   onOpenLesson,
   onOpenAssignment,
   onOpenQuiz,
+  onOpenRecap,
 }) {
   const lessons = module.lessons || [];
   const completedLessons = lessons.filter((lesson) => lesson.is_completed).length;
@@ -174,24 +176,56 @@ function ModuleAccordionItem({
                     {lessons.map((lesson) => {
                       const kind = describeLesson(lesson);
                       const isCompleted = Boolean(lesson.is_completed);
+                      // Sequential video playback: the lesson before this
+                      // one holds it until its video has been watched
+                      // through (`progress.services.lesson_lock_map`).
+                      const isLessonLocked = Boolean(lesson.is_locked) && !isLocked;
                       return (
                         <CurriculumRow
                           key={lesson.id}
                           isCompleted={isCompleted}
-                          isDisabled={rowsDisabled}
-                          onClick={() => onOpenLesson(lesson)}
+                          isDisabled={rowsDisabled || isLessonLocked}
+                          onClick={
+                            isLessonLocked ? undefined : () => onOpenLesson(lesson)
+                          }
                           tile={
                             <RowTile
                               tone={kind.tone}
                               icon={kind.icon}
                               isCompleted={isCompleted}
+                              isLocked={isLessonLocked}
                             />
                           }
                           title={lesson.title}
-                          meta={kind.meta}
+                          meta={
+                            isLessonLocked
+                              ? lesson.lock_info?.blocked_by_lesson_title
+                                ? `Opens as “${lesson.lock_info.blocked_by_lesson_title}” finishes`
+                                : "Opens as the previous video finishes"
+                              : kind.meta
+                          }
                         />
                       );
                     })}
+                  </div>
+                </>
+              )}
+
+              {/* Between the lessons and the work that tests them: every
+                  lesson of this module summarised in one place, plus the
+                  cheat sheet drawn from them (`modules/recap.py`). A module
+                  with no lessons has nothing to recap. */}
+              {lessons.length > 0 && (
+                <>
+                  <PortalSectionLabel>Recap</PortalSectionLabel>
+                  <div className="flex flex-col gap-1.5 pt-1 pb-2">
+                    <CurriculumRow
+                      isDisabled={rowsDisabled}
+                      onClick={() => onOpenRecap(module)}
+                      tile={<RowTile tone="task" icon={BookOpen} />}
+                      title="Module recap"
+                      meta="Every lesson summarized · cheat sheet"
+                    />
                   </div>
                 </>
               )}
@@ -295,7 +329,10 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
     if (separatorIndex === -1) return null;
     const type = contentParam.slice(0, separatorIndex).toUpperCase();
     const id = Number(contentParam.slice(separatorIndex + 1));
-    if (!["LESSON", "ASSIGNMENT", "QUIZ"].includes(type) || !Number.isFinite(id)) return null;
+    // RECAP is a module's id rather than a row of its own — the module recap
+    // screen (`lesson-view/ModuleRecapPanel.jsx`).
+    if (!["LESSON", "ASSIGNMENT", "QUIZ", "RECAP"].includes(type) || !Number.isFinite(id))
+      return null;
     return { type, id };
   }, [contentParam]);
 
@@ -645,6 +682,7 @@ export default function CourseDetailScreen({ enrollment, onBack }) {
                     onOpenLesson={(lesson) => openContent("lesson", lesson.id)}
                     onOpenAssignment={(assignment) => openContent("assignment", assignment.id)}
                     onOpenQuiz={(quiz) => openContent("quiz", quiz.id)}
+                    onOpenRecap={(module) => openContent("recap", module.id)}
                   />
                 ))}
               </div>

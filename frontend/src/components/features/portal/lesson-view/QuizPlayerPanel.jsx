@@ -7,7 +7,7 @@ import QuizIntroPanel from "../course-detail/QuizIntroPanel";
 import QuizAttemptRunner from "../course-detail/QuizAttemptRunner";
 import QuizResultPanel from "../course-detail/QuizResultPanel";
 
-export default function QuizPlayerPanel({ quiz, canInteract }) {
+export default function QuizPlayerPanel({ quiz, canInteract, onSelectItem }) {
   const [phase, setPhase] = useState("intro");
   const [attempt, setAttempt] = useState(null);
 
@@ -72,12 +72,21 @@ export default function QuizPlayerPanel({ quiz, canInteract }) {
     );
   }
 
+  // A course-level quiz belongs to no module and so has no recap behind it —
+  // the server says the same thing (`module_recap_required_for`).
+  const recapModuleId = quiz.retake_gate?.recap_module_id ?? quiz.module?.id ?? null;
+
   return (
     <QuizIntroPanel
       quiz={quiz}
       canInteract={canInteract}
       isStarting={startAttemptMutation.isPending}
       onStart={handleStart}
+      onOpenRecap={
+        recapModuleId && onSelectItem
+          ? () => onSelectItem("RECAP", recapModuleId)
+          : undefined
+      }
     />
   );
 }

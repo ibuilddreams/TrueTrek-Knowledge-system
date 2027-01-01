@@ -91,11 +91,11 @@ export default function AdminStudentDetailScreen({ studentId, onBack }) {
     setIsRemoving(true);
     try {
       await removeEnrollment(pendingRemoval.id);
-      toastSuccess("Enrolment removed.");
+      toastSuccess("Enrollment removed.");
       setPendingRemoval(null);
       refreshEnrollments();
     } catch (error) {
-      toastError(getApiErrorMessage(error, "Unable to remove that enrolment."));
+      toastError(getApiErrorMessage(error, "Unable to remove that enrollment."));
     } finally {
       setIsRemoving(false);
     }
@@ -217,7 +217,7 @@ export default function AdminStudentDetailScreen({ studentId, onBack }) {
 
         {enrollmentsStatus === "loading" || enrollmentsStatus === "idle" ? (
           <div className="p-10">
-            <Loader tone="cobalt" fullScreen={false} label="Loading enrolments..." />
+            <Loader tone="cobalt" fullScreen={false} label="Loading enrollments..." />
           </div>
         ) : rows.length === 0 ? (
           <PortalEmpty
@@ -286,8 +286,8 @@ export default function AdminStudentDetailScreen({ studentId, onBack }) {
         onClose={() => setPendingRemoval(null)}
         onConfirm={handleRemove}
         isConfirming={isRemoving}
-        title="Remove this enrolment?"
-        message={`${name} will lose access to "${pendingRemoval?.course?.title}". Their progress in it is removed with the enrolment.`}
+        title="Remove this enrollment?"
+        message={`${name} will lose access to "${pendingRemoval?.course?.title}". Their progress in it is removed with the enrollment.`}
         confirmLabel="Remove"
       />
     </div>

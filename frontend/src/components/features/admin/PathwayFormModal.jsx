@@ -403,7 +403,7 @@ export default function PathwayFormModal({ isOpen, onClose, onSaved, pathway }) 
       <form onSubmit={handleSubmit} className="space-y-7">
         <FormSection
           title="Pathway basics"
-          description="Name and blurb used across the catalogue, cards and page header."
+          description="Name and blurb used across the catalog, cards and page header."
         >
           <div>
             <label className={LABEL_CLASS}>

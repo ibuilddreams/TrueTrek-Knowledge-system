@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Play } from "lucide-react";
+import { Check, Lock, Play } from "lucide-react";
 import { getLessonTypeMeta } from "@/lib/curriculumMeta";
 
 /**
@@ -72,7 +72,7 @@ const ACTIVE_TILE_TONES = {
   task: "bg-cn-p-card text-cn-p-ink-2",
 };
 
-export function RowTile({ tone, icon: Icon, isCompleted, isActive }) {
+export function RowTile({ tone, icon: Icon, isCompleted, isActive, isLocked = false }) {
   const tones = isActive ? ACTIVE_TILE_TONES : TILE_TONES;
   return (
     <span
@@ -80,7 +80,12 @@ export function RowTile({ tone, icon: Icon, isCompleted, isActive }) {
         tones[tone] ?? tones.reading
       }`}
     >
-      {tone === "video" ? (
+      {/* A locked row says so before it says anything else. Asked first
+          because a video tile draws its own play badge and would otherwise
+          invite a click on a row that cannot be opened. */}
+      {isLocked ? (
+        <Lock aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+      ) : tone === "video" ? (
         <span className="grid h-5 w-5 place-items-center rounded-full bg-cn-p-accent text-white shadow-sm">
           {/* `ml-px` and the fill are the player's own: a triangle is heavier
               on its left, so it only looks centred once nudged right. */}

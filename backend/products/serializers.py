@@ -155,7 +155,7 @@ class ProductVariantWriteSerializer(serializers.ModelSerializer):
         size = (attrs.get("size", getattr(self.instance, "size", "")) or "").strip()
         if not color and not size:
             raise serializers.ValidationError(
-                {"color": "Give the variant a colour, a size, or both."}
+                {"color": "Give the variant a color, a size, or both."}
             )
 
         product = self.context.get("product") or getattr(self.instance, "product", None)
@@ -167,7 +167,7 @@ class ProductVariantWriteSerializer(serializers.ModelSerializer):
                 clash = clash.exclude(pk=self.instance.pk)
             if clash.exists():
                 raise serializers.ValidationError(
-                    {"color": "This product already has a variant with that colour and size."}
+                    {"color": "This product already has a variant with that color and size."}
                 )
 
         attrs["color"] = color

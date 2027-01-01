@@ -3,7 +3,7 @@
 import { useAuth } from "@/hooks/useAuth";
 import { AUTH_ROLES } from "@/constants/auth";
 import { portalHref } from "@/components/features/portal/shell/portalNav";
-import { TRACKS } from "@/data/joinTeam";
+import { IS_TEAM_ENQUIRY_FORM_ENABLED, TRACKS } from "@/data/joinTeam";
 
 /**
  * What the "Apply" action on `/join-our-team` should actually do for whoever
@@ -40,8 +40,9 @@ import { TRACKS } from "@/data/joinTeam";
  *   page guessing at it would be a second, staler copy of the rule.
  * - **Everybody else signed in** gets no button and a sentence saying why.
  *   A student cannot become a teacher by signing up again — a role is fixed
- *   on the account at creation — so the honest route is the enquiry form
- *   below, which is open to anyone.
+ *   on the account at creation, and the enquiry form that used to be the
+ *   honest route for them is switched off
+ *   (`IS_TEAM_ENQUIRY_FORM_ENABLED`).
  *
  * `note` is always returned, including for a visitor, so the line under the
  * button and the button itself can never describe different things.
@@ -56,7 +57,9 @@ export function useApplyAction(trackId) {
       kind: "signup",
       href: track.applyHref,
       label: track.applyLabel,
-      note: "Applying creates an account and starts the application. The enquiry form does neither.",
+      note: IS_TEAM_ENQUIRY_FORM_ENABLED
+        ? "Applying creates an account and starts the application. The enquiry form does neither."
+        : "Applying creates an account and starts the application — a person reads it and you hear either way.",
     };
   }
 

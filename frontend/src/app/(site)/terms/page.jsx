@@ -4,7 +4,7 @@ import { ROUTES } from "@/constants/routes";
 export const metadata = {
   title: "Terms of Compliance | Cool Nerdz",
   description:
-    "Cool Nerdz Terms of Compliance for accounts, portal access, and programme participation.",
+    "Cool Nerdz Terms of Compliance for accounts, portal access, and program participation.",
 };
 
 export default function TermsPage() {
@@ -22,7 +22,7 @@ export default function TermsPage() {
           body: (
             <p>
               By creating a Cool Nerdz account you agree to use the platform
-              honestly, respect other members, and follow programme rules for
+              honestly, respect other members, and follow program rules for
               your role (student, teacher, or advisor). Access is authenticated
               and role-based. Misuse, harassment, or attempts to bypass
               safeguarding controls may result in account review or removal.
@@ -30,11 +30,11 @@ export default function TermsPage() {
           ),
         },
         {
-          heading: "Access & enrolment",
+          heading: "Access & enrollment",
           body: (
             <p>
               Course access, applications, and portal features are subject to
-              approval and the enrolment or licensing terms that apply to your
+              approval and the enrollment or licensing terms that apply to your
               pathway. Plan and licensing details are confirmed during
               onboarding.
             </p>

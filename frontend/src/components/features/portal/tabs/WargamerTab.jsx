@@ -47,7 +47,7 @@ export default function WargamerTab() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PortalPageHead
         title="Tactical wargamer"
-        subtitle={'LS-302 · The "No" Muscle. Practise turning down family, friends and your community without burning bridges.'}
+        subtitle={'LS-302 · The "No" Muscle. Practice turning down family, friends and your community without burning bridges.'}
       />
 
       {!isImmersive && <WargamerStatStrip stats={catalog?.stats} />}

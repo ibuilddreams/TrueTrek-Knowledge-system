@@ -361,7 +361,7 @@ def missing_requirements(onboarding):
     if not current_role:
         missing.append("Say what your current role is.")
     if not current_organization:
-        missing.append("Name the organisation you are at now.")
+        missing.append("Name the organization you are at now.")
     if not country:
         # Asked of all three applications, and required on all three for the
         # same reason: it is what a reviewer reads a queue by, and what the

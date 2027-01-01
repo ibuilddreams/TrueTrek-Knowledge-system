@@ -7,6 +7,7 @@ import Loader from "@/components/ui/Loader";
 import { getAssignmentAttachments } from "@/services/assignmentsService";
 import { formatDateTime } from "@/lib/adminFormatters";
 import { useMyAssignmentSubmission } from "@/hooks/student/useAssignmentSubmission";
+import AssignmentBrief from "./AssignmentBrief";
 import AssignmentSubmissionForm from "./AssignmentSubmissionForm";
 import AssignmentSubmissionStatus from "./AssignmentSubmissionStatus";
 
@@ -53,10 +54,13 @@ export default function AssignmentDetailModal({
       {assignment && (
         <div className="space-y-6">
           <div className="space-y-3">
-            <p className="text-cn-base leading-relaxed whitespace-pre-line text-cn-ink-2">
-              {assignment.description ||
-                "No instructions have been added for this assignment."}
-            </p>
+            {/* The same brief the lesson view renders, laid out the same
+                way — a student opening an assignment from the Assignments
+                tab is reading the identical instructions. */}
+            <AssignmentBrief
+              description={assignment.description}
+              emptyText="No instructions have been added for this assignment."
+            />
             <div className="flex flex-wrap gap-2">
               <span
                 className={`inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap ${

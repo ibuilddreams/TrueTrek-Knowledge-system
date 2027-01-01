@@ -89,7 +89,7 @@ class AdvisorOnboarding(BaseModel):
     class Step(models.TextChoices):
         PROFILE = "PROFILE", "Profile"
         EXPERTISE = "EXPERTISE", "Speciality"
-        PRACTICE = "PRACTICE", "Where You Practise"
+        PRACTICE = "PRACTICE", "Where You Practice"
         CREDENTIALS = "CREDENTIALS", "Credentials"
         VERIFICATION = "VERIFICATION", "Identity & Safeguarding"
         REVIEW = "REVIEW", "Review & Submit"
@@ -341,7 +341,7 @@ class AdvisorPractice(BaseModel):
         NONPROFIT = "NONPROFIT", "Nonprofit or charity"
         PUBLIC_SECTOR = "PUBLIC_SECTOR", "Public sector or government"
         ACADEMIA = "ACADEMIA", "University or research"
-        SPORTS_ORG = "SPORTS_ORG", "Club, team or sports organisation"
+        SPORTS_ORG = "SPORTS_ORG", "Club, team or sports organization"
         OTHER = "OTHER", "Somewhere else"
 
     onboarding = models.ForeignKey(
@@ -410,7 +410,7 @@ class AdvisorCredential(BaseModel):
     """
 
     class CredentialType(models.TextChoices):
-        LICENSE = "LICENSE", "Professional licence or registration"
+        LICENSE = "LICENSE", "Professional license or registration"
         RESUME = "RESUME", "Resume / CV"
         DEGREE = "DEGREE", "Degree"
         CERTIFICATION = "CERTIFICATION", "Certification"

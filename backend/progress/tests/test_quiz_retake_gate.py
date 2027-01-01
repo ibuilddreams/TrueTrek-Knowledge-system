@@ -1,4 +1,5 @@
-"""Quiz retake gate: 3 attempts (2 retakes), then rewatch previous video."""
+"""Quiz retake gate: 3 attempts (2 retakes), then rewatch the previous video
+and read the module recap."""
 
 from decimal import Decimal
 
@@ -21,6 +22,7 @@ from ..services import (
     get_module_lock_map,
     get_quiz_retake_gate,
     mark_lesson_complete,
+    mark_module_recap_reviewed,
     reset_lessons_for_quiz_retry,
     _lessons_for_quiz_review,
 )
@@ -77,6 +79,9 @@ class QuizRetakeGateTests(TestCase):
         self.student = _make_student("retakestudent")
         mark_lesson_complete(self.student, self.earlier_lesson)
         mark_lesson_complete(self.student, self.lesson)
+        # The review step is the video *and* the module recap, so a student
+        # sitting their first quiz has done both halves of it once.
+        mark_module_recap_reviewed(self.student, self.module)
 
     def test_cycle_is_three_attempts_and_two_retakes(self):
         self.assertEqual(MAX_QUIZ_ATTEMPTS_PER_CYCLE, 3)
@@ -124,7 +129,7 @@ class QuizRetakeGateTests(TestCase):
         self.assertNotIn(self.module.id, lock_map)
         self.assertEqual(MODULE_LOCK_FAILURE_THRESHOLD, 2)
 
-    def test_third_attempt_blocks_until_previous_video_redone(self):
+    def test_third_attempt_blocks_until_video_and_recap_are_redone(self):
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=2)
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=3)
@@ -150,11 +155,57 @@ class QuizRetakeGateTests(TestCase):
         with self.assertRaises(ValueError):
             assert_quiz_retake_allowed(self.student, self.quiz)
 
+        # Rewatching alone is not the whole review step: the recap was read
+        # before these three attempts, so it is still outstanding.
         mark_lesson_complete(self.student, self.lesson)
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertFalse(gate["can_retake"])
+        self.assertFalse(gate["requires_lesson_review"])
+        self.assertTrue(gate["requires_recap_review"])
+        self.assertEqual(gate["recap_module_id"], self.module.id)
+        self.assertIn("recap", gate["reason"])
+        self.assertNotIn("rewatch", gate["reason"])
+
+        # Reading it opens a fresh cycle of three.
+        mark_module_recap_reviewed(self.student, self.module)
         gate = get_quiz_retake_gate(self.student, self.quiz)
         self.assertEqual(gate["attempts_in_cycle"], 0)
         self.assertTrue(gate["can_retake"])
+        self.assertTrue(gate["recap_reviewed"])
         self.assertEqual(gate["retakes_remaining"], 2)
+
+    def test_reading_the_recap_alone_does_not_open_a_cycle(self):
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=2)
+        _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=3)
+        reset_lessons_for_quiz_retry(self.student, self.quiz)
+
+        mark_module_recap_reviewed(self.student, self.module)
+
+        gate = get_quiz_retake_gate(self.student, self.quiz)
+        self.assertFalse(gate["can_retake"])
+        self.assertTrue(gate["requires_lesson_review"])
+        self.assertFalse(gate["requires_recap_review"])
+        self.assertIn("rewatch", gate["reason"])
+        with self.assertRaises(ValueError):
+            assert_quiz_retake_allowed(self.student, self.quiz)
+
+    def test_a_course_level_quiz_is_never_gated_on_a_recap(self):
+        course_quiz = Quiz.objects.create(
+            course=self.course,
+            title="Course-wide quiz",
+            order=1,
+            passing_score=40,
+            status=Status.PUBLISHED,
+        )
+        _record_attempt(self.student, course_quiz, is_passed=False, attempt_number=1)
+
+        gate = get_quiz_retake_gate(self.student, course_quiz)
+
+        self.assertFalse(gate["requires_recap_review"])
+        self.assertTrue(gate["recap_reviewed"])
+        self.assertIsNone(gate["recap_module_id"])
+        self.assertTrue(gate["can_retake"])
 
     def test_pass_clears_the_gate(self):
         _record_attempt(self.student, self.quiz, is_passed=False, attempt_number=1)

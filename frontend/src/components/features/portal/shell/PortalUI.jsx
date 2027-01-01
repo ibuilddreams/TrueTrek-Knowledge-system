@@ -292,11 +292,24 @@ export function PortalKicker({ className = "", children }) {
   );
 }
 
+const SECTION_LABEL_SIZES = {
+  // The divider inside an open module: quiet, because it is separating rows
+  // rather than heading a screen.
+  sm: "text-xs font-bold text-cn-p-muted",
+  // A heading over a block somebody has to act on — "What to submit",
+  // "Submit your work". Bigger and in the reader's ink, because on the
+  // assignment screen these are the labels that say what to do next, and at
+  // `sm` they sat quieter than the body text underneath them.
+  lg: "text-sm font-extrabold text-cn-p-ink",
+};
+
 /** `.secl` — the uppercase divider inside an open module. */
-export function PortalSectionLabel({ className = "", children }) {
+export function PortalSectionLabel({ size = "sm", className = "", children }) {
   return (
     <div
-      className={`px-2 pt-3 pb-1 text-xs font-bold tracking-[0.06em] text-cn-p-muted uppercase ${className}`}
+      className={`px-2 pt-3 pb-1 tracking-[0.06em] uppercase ${
+        SECTION_LABEL_SIZES[size] ?? SECTION_LABEL_SIZES.sm
+      } ${className}`}
     >
       {children}
     </div>

@@ -102,7 +102,7 @@ export default function AdvisorCredentialsStep({ credentials = [], queryKey, dis
         <strong className="font-semibold text-cn-p-ink">
           at least one supporting document
         </strong>{" "}
-        — a licence, resume, degree, certification or award all count. Choose the kind
+        — a license, resume, degree, certification or award all count. Choose the kind
         that matches what you are attaching so the review team can sort it.
       </p>
 

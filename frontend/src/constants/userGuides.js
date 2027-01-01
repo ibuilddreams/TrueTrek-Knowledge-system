@@ -90,7 +90,7 @@ const STUDENT_GUIDE = {
         {
           title: "Browse the full pathway catalog",
           body:
-            "The Pathways page lists every published pathway with the courses inside it, the level it is pitched at, and the price. One pathway can appear under several audiences, so you may recognise a few from your audience page.",
+            "The Pathways page lists every published pathway with the courses inside it, the level it is pitched at, and the price. One pathway can appear under several audiences, so you may recognize a few from your audience page.",
           where: "Top navigation → Pathways",
         },
         {
@@ -249,7 +249,7 @@ const STUDENT_GUIDE = {
         "The practice rooms: rehearse a hard conversation, get your media kit torn apart kindly, and sit in on live sessions.",
       steps: [
         {
-          title: "Practise saying no in the Tactical Wargamer",
+          title: "Practice saying no in the Tactical Wargamer",
           body:
             "A role-play where someone — family, a friend, somebody from your community — asks you for money, access or time, and does not take a soft no for an answer. You type your side of the conversation and the other person answers back in character.",
           where: "Student Portal → Tactical Wargamer",
@@ -375,7 +375,7 @@ const TEACHER_GUIDE = {
       title: "Getting Into Your Portal",
       icon: "KeyRound",
       summary:
-        "Where to sign in, what the dashboard is telling you, and how the sidebar is organised.",
+        "Where to sign in, what the dashboard is telling you, and how the sidebar is organized.",
       steps: [
         {
           title: "Sign in with the account you were issued",

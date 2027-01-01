@@ -6,13 +6,22 @@ from common.response import error_response, success_response
 from courses.services import is_course_instructor
 from enrollments.models import Enrollment
 from modules.models import Module
-from progress.services import get_module_lock_info, mark_lesson_complete
+from progress.services import (
+    get_module_lock_info,
+    lesson_locks_for_courses,
+    mark_lesson_complete,
+    mark_lesson_video_watched,
+)
 from users.permissions import IsStudent
 
 from .models import Lesson
 from .permissions import IsCourseInstructorOrAdmin, IsEnrolledStudentOrAdmin
 from .serializers import LessonOrderEntrySerializer, LessonSerializer, LessonWriteSerializer
-from .services import LessonReorderError, reorder_lessons
+from .services import (
+    LessonReorderError,
+    apply_student_lesson_locks,
+    reorder_lessons,
+)
 
 
 class LessonListCreateView(generics.ListCreateAPIView):
@@ -55,7 +64,13 @@ class LessonListCreateView(generics.ListCreateAPIView):
         lessons = self.filter_queryset(self.get_queryset())
         page = self.paginate_queryset(lessons)
         serializer = self.get_serializer(page, many=True, context={"request": request})
-        paginated_data = self.paginator.get_paginated_response(serializer.data).data
+        rows = serializer.data
+        if request.user.is_authenticated and request.user.is_student:
+            # Sequential playback, enforced rather than drawn: a lesson this
+            # student has not reached yet comes back with no video, no file
+            # and no written content (`apply_student_lesson_locks`).
+            rows = apply_student_lesson_locks(request.user, list(page), rows)
+        paginated_data = self.paginator.get_paginated_response(rows).data
         return success_response(paginated_data, message="Lessons fetched successfully")
 
     def create(self, request, *args, **kwargs):
@@ -96,6 +111,15 @@ class LessonDetailView(generics.RetrieveUpdateDestroyAPIView):
             lock_info = get_module_lock_info(request.user, lesson.module)
             if lock_info:
                 return error_response(message=lock_info["reason"], status_code=403, data=lock_info)
+
+            # And the lesson's own place in the sequence.
+            lesson_lock = lesson_locks_for_courses(
+                request.user, [lesson.module.course_id]
+            ).get(lesson.id)
+            if lesson_lock:
+                return error_response(
+                    message=lesson_lock["reason"], status_code=403, data=lesson_lock
+                )
 
         serializer = self.get_serializer(lesson, context={"request": request})
         return success_response(serializer.data, message="Lesson fetched successfully")
@@ -160,6 +184,50 @@ class LessonOrderView(generics.GenericAPIView):
         return success_response(
             LessonSerializer(lessons, many=True, context={"request": request}).data,
             message="Lessons reordered successfully",
+        )
+
+
+class LessonVideoWatchedView(generics.GenericAPIView):
+    """"I watched this to the end" — what opens the next lesson.
+
+    Separate from marking a lesson complete, and deliberately so: completing
+    is the student's own decision and moves the module's percentage, while
+    this is a fact about what was played. The player reports it a few seconds
+    before the video ends (`VIDEO_UNLOCK_SECONDS_BEFORE_END`), so the next
+    lesson is already open by the time the current one finishes.
+
+    Idempotent: the browser may report it again on a rewatch, and the stored
+    timestamp stays the first one.
+    """
+
+    http_method_names = ["post", "head", "options"]
+    permission_classes = [IsStudent]
+
+    def post(self, request, pk):
+        try:
+            lesson = Lesson.objects.select_related("module", "module__course").get(pk=pk)
+        except Lesson.DoesNotExist:
+            return error_response(message="Lesson with the given id does not exist.", status_code=404)
+
+        if not Enrollment.objects.filter(
+            student=request.user,
+            course_id=lesson.module.course_id,
+            status=Enrollment.EnrollmentStatus.ACTIVE,
+        ).exists():
+            return error_response(message="You are not enrolled in this course.", status_code=403)
+
+        lock_info = get_module_lock_info(request.user, lesson.module)
+        if lock_info:
+            return error_response(message=lock_info["reason"], status_code=403, data=lock_info)
+
+        progress = mark_lesson_video_watched(request.user, lesson)
+        return success_response(
+            {
+                "lesson_id": lesson.id,
+                "video_watched": True,
+                "video_watched_at": progress.video_watched_at,
+            },
+            message="Lesson video marked as watched",
         )
 
 

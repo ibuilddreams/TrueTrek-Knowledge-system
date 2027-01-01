@@ -33,7 +33,7 @@ export default function SchoolsLicence() {
       <div className="cn-container">
         <CobaltSectionHead
           headingId="schools-licence-heading"
-          heading="What a licence includes."
+          heading="What a license includes."
           lead="Everything your students use, plus the tools your staff need to support them."
         />
 

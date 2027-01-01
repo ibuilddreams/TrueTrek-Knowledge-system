@@ -21,7 +21,7 @@ export default function AIQuestionDrillCard({ data, onSubmit, isSubmitting }) {
       <div className="flex flex-wrap items-center gap-2">
         <PortalPill tone="blue">
           <Sparkles className="h-3.5 w-3.5" />
-          AI-personalised drill
+          AI-personalized drill
         </PortalPill>
         {data.difficulty && (
           <PortalPill>{DIFFICULTY_LABELS[data.difficulty] || data.difficulty}</PortalPill>

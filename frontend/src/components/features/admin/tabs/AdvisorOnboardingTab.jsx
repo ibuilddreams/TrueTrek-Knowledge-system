@@ -129,8 +129,8 @@ function EvidenceChips({ row }) {
       ok: documents > 0,
       hint:
         documents > 0
-          ? `${documents} document${documents === 1 ? "" : "s"} attached. Whether one of them is the required licence or resume is shown inside the application, not here.`
-          : "No professional licence, resume or anything else attached.",
+          ? `${documents} document${documents === 1 ? "" : "s"} attached. Whether one of them is the required license or resume is shown inside the application, not here.`
+          : "No professional license, resume or anything else attached.",
     },
     {
       label: "Video",

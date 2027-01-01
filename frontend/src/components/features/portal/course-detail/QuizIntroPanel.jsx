@@ -1,6 +1,15 @@
 "use client";
 
-import { GraduationCap, Loader2, Lock, Play, ShieldAlert, Shuffle, Sparkles } from "lucide-react";
+import {
+  BookOpen,
+  GraduationCap,
+  Loader2,
+  Lock,
+  Play,
+  ShieldAlert,
+  Shuffle,
+  Sparkles,
+} from "lucide-react";
 import {
   getFinalExamGate,
   getPortalQuizStatus,
@@ -29,14 +38,19 @@ export default function QuizIntroPanel({
   // underneath is the same sentence twice. The lesson view renders this panel
   // bare, with no frame and no other heading, so it stays on by default.
   showTitle = true,
+  // Opens the module recap. Passed only by the screen that can actually
+  // render one (the lesson view); where it is absent the gate's reason still
+  // says what to read, it just is not a button.
+  onOpenRecap,
 }) {
   const isUnavailable = !quiz.is_available;
   const hasInProgress = quiz.latest_attempt?.status === "IN_PROGRESS";
   const status = getPortalQuizStatus(quiz);
   const retakeGate = quiz.retake_gate;
-  // 3 attempts per cycle (2 Retakes). After the third without a pass,
-  // Retake waits on rewatching the previous lesson video
-  // (progress.services.get_quiz_retake_gate). Resume is never blocked.
+  // 3 attempts per cycle (2 Retakes). After the third without a pass, Retake
+  // waits on rewatching the previous lesson video *and* reading the module
+  // recap (progress.services.get_quiz_retake_gate). Resume is never blocked.
+  const needsRecapReview = Boolean(retakeGate?.requires_recap_review);
 
   // The final exam opens once the course's modules are finished
   // (progress.services.get_final_exam_gate). Resuming an attempt already in
@@ -201,6 +215,17 @@ export default function QuizIntroPanel({
 
       {disabledReason && !isExamGated && (
         <p className="text-[13px] text-cn-p-bad">{disabledReason}</p>
+      )}
+
+      {/* The way out of the gate, not just a description of it: a student
+          told to read the recap should not then have to go and find it. */}
+      {needsRecapReview && onOpenRecap && (
+        <div>
+          <PortalButton variant="sec" onClick={onOpenRecap}>
+            <BookOpen aria-hidden="true" className="h-4 w-4" />
+            Open the module recap
+          </PortalButton>
+        </div>
       )}
 
       <div>

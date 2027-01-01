@@ -41,7 +41,7 @@ function AiReviewPanel({ assignmentId, aiReview, totalMarks }) {
   return (
     <div className="flex flex-col gap-2.5 border-t border-cn-p-line pt-3">
       <div className="flex items-center justify-between gap-3">
-        <PortalSectionLabel className="inline-flex items-center gap-1.5 px-0 pt-0 font-extrabold">
+        <PortalSectionLabel size="lg" className="inline-flex items-center gap-1.5 px-0 pt-0">
           <Sparkles className="h-3.5 w-3.5" />
           Elite Coach grading
         </PortalSectionLabel>
@@ -107,7 +107,7 @@ function AiReviewPanel({ assignmentId, aiReview, totalMarks }) {
 
           {Array.isArray(aiReview.strengths) && aiReview.strengths.length > 0 ? (
             <div>
-              <PortalSectionLabel className="px-0 pt-0 font-extrabold">Strengths</PortalSectionLabel>
+              <PortalSectionLabel size="lg" className="px-0 pt-0">Strengths</PortalSectionLabel>
               <ul className="flex flex-col gap-0.5 text-sm text-cn-p-ink-2">
                 {aiReview.strengths.map((item, index) => (
                   <li key={index}>• {item}</li>
@@ -118,7 +118,7 @@ function AiReviewPanel({ assignmentId, aiReview, totalMarks }) {
 
           {Array.isArray(aiReview.improvements) && aiReview.improvements.length > 0 ? (
             <div>
-              <PortalSectionLabel className="px-0 pt-0 font-extrabold">Areas to improve</PortalSectionLabel>
+              <PortalSectionLabel size="lg" className="px-0 pt-0">Areas to improve</PortalSectionLabel>
               <ul className="flex flex-col gap-0.5 text-sm text-cn-p-ink-2">
                 {aiReview.improvements.map((item, index) => (
                   <li key={index}>• {item}</li>
@@ -145,7 +145,7 @@ export default function AssignmentSubmissionStatus({ submission }) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-cn-p-line bg-cn-p-page p-4">
       <div className="flex items-center justify-between gap-3">
-        <PortalSectionLabel className="px-0 pt-0 font-extrabold">Your submission</PortalSectionLabel>
+        <PortalSectionLabel size="lg" className="px-0 pt-0">Your submission</PortalSectionLabel>
         <PortalPill tone={statusTone}>{submission.status}</PortalPill>
       </div>
 

@@ -426,7 +426,7 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
           <PortalEmpty
             icon={GraduationCap}
             title="Your dashboard is ready and waiting"
-            text="Enrolments, progress and work waiting to be graded all fill in here. Build your first course and it starts from there."
+            text="Enrollments, progress and work waiting to be graded all fill in here. Build your first course and it starts from there."
           >
             <PortalButton
               as="link"
@@ -595,8 +595,8 @@ Frame your advice beautifully in highly structural Markdown. Format with bullet 
                 {liveStudentsPerCourse.length === 0 ? (
                   <PortalEmpty
                     icon={BookOpen}
-                    title="No enrolment data yet"
-                    text="Student counts per course appear once enrolments come in."
+                    title="No enrollment data yet"
+                    text="Student counts per course appear once enrollments come in."
                   />
                 ) : (
                   <ResponsiveContainer width="100%" height="100%">

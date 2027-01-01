@@ -36,6 +36,10 @@ export const AUDIENCE_PROFILES = [
     title: "Student Athletes",
     // How the name reads mid-sentence ("Pathways for student athletes.").
     headingName: "student athletes",
+    // The wording on this card's "build your own" CTA. Authored per audience
+    // rather than derived from `headingName`, which is plural and reads
+    // mid-sentence: "Make your own student athletes pathway" is not English.
+    ownPathwayLabel: "Make your own athlete pathway",
     description:
       "Build recruiting readiness, understand brand management and NIL marketing, and develop athlete business skills for opportunities in sport and beyond.",
     chips: ["NIL Education"],
@@ -52,6 +56,7 @@ export const AUDIENCE_PROFILES = [
     title: "Cool Nerdz",
     // How the name reads mid-sentence ("Pathways for Cool Nerdz.").
     headingName: "Cool Nerdz",
+    ownPathwayLabel: "Make your own Cool Nerdz pathway",
     description:
       "Combine rigorous academics with critical thinking, financial literacy, decision-making, stress management, and practical life skills.",
     icon: GraduationCap,
@@ -66,6 +71,7 @@ export const AUDIENCE_PROFILES = [
     title: "Parents",
     // How the name reads mid-sentence ("Pathways for parents.").
     headingName: "parents",
+    ownPathwayLabel: "Make your own parent pathway",
     description:
       "Support your student through education and sports, understand their progress, and help them make informed decisions along the way.",
     icon: HeartHandshake,
@@ -80,6 +86,7 @@ export const AUDIENCE_PROFILES = [
     title: "Institutions & Academies",
     // How the name reads mid-sentence ("Pathways for institutions and academies.").
     headingName: "institutions and academies",
+    ownPathwayLabel: "Make your own academy pathway",
     description:
       "Curriculum for your cohort, with compliance-grade reporting built in.",
     chips: ["Cohort Licensing", "Compliance Reporting"],
@@ -95,6 +102,7 @@ export const AUDIENCE_PROFILES = [
     title: "Coaches",
     // How the name reads mid-sentence ("Pathways for coaches.").
     headingName: "coaches",
+    ownPathwayLabel: "Make your own coaching pathway",
     description:
       "Manage talent and high-profile players, understand NIL, and support athletes through recruiting and brand opportunities.",
     icon: Users,
@@ -109,6 +117,7 @@ export const AUDIENCE_PROFILES = [
     title: "Entrepreneurs",
     // How the name reads mid-sentence ("Pathways for entrepreneurs.").
     headingName: "entrepreneurs",
+    ownPathwayLabel: "Make your own entrepreneur pathway",
     description:
       "Build business knowledge, financial literacy, and practical trade and vocational skills for life beyond school and sports.",
     icon: BriefcaseBusiness,
@@ -129,6 +138,7 @@ export const AUDIENCE_PROFILES = [
     title: "Everyone",
     // How the name reads mid-sentence ("Pathways for everyone.").
     headingName: "everyone",
+    ownPathwayLabel: "Make Your Own Pathway",
     description:
       "Customize your own pathway — pick courses from across the catalog and build a bundle that fits what you need.",
     icon: Sparkles,

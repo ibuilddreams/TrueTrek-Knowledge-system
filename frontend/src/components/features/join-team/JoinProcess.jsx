@@ -3,7 +3,7 @@
 import CobaltSectionHead from "@/components/features/home/CobaltSectionHead";
 import { PROCESS_STEPS } from "@/data/joinTeam";
 
-// "From a note to a classroom." The same four-marker timeline the For schools
+// "From applying to teaching." The same four-marker timeline the For schools
 // page draws, and for the same reason: the rule behind the markers is hidden
 // once the steps wrap, where a line between rows would join two steps that do
 // not follow each other.
@@ -17,8 +17,8 @@ export default function JoinProcess() {
       <div className="cn-container">
         <CobaltSectionHead
           headingId="join-process-heading"
-          heading="From a note to a classroom."
-          lead="Four steps, and you can stop after the first one if the answer is no."
+          heading="From applying to teaching."
+          lead="Four steps. A person reads every one of them, and you hear either way."
         />
 
         <ol className="relative m-0 grid list-none grid-cols-1 gap-6 p-0 sm:grid-cols-2 lg:grid-cols-4">

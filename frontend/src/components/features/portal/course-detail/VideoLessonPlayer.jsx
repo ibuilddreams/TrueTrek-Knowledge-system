@@ -14,6 +14,21 @@ import {
   VolumeX,
 } from "lucide-react";
 import { getVideoEmbedUrl } from "@/lib/videoEmbed";
+import {
+  LESSON_WATCHED_RATIO,
+  MAX_PLAYBACK_STEP_SECONDS,
+  VIDEO_UNLOCK_SECONDS_BEFORE_END,
+  WATCH_BUCKET_SECONDS,
+} from "@/constants/lessons";
+import {
+  clearWatchedBuckets,
+  loadWatchedBuckets,
+  saveWatchedBuckets,
+  watchedSeconds,
+} from "@/lib/watchProgress";
+
+//: How many new buckets to gather before writing them down again.
+const SAVE_EVERY_BUCKETS = 5;
 
 // One step, both ways. The bar used to carry four of these (-10, -5, +5, +10)
 // with their seconds spelled out beside each icon, which is eight controls'
@@ -65,8 +80,28 @@ function ControlButton({ label, onClick, children }) {
  * attribute: Safari has historically started buffering anyway, and an element
  * with no source cannot.
  */
-function NativeVideoPlayer({ src, poster, preload = "metadata" }) {
+function NativeVideoPlayer({
+  src,
+  poster,
+  preload = "metadata",
+  onWatched,
+  onEnded,
+  watchKey,
+}) {
   const videoRef = useRef(null);
+  // Which parts of this video the playhead has actually been through, one
+  // entry per `WATCH_BUCKET_SECONDS`. Coverage rather than a running total,
+  // so a stutter, a buffering pause or a throttled tab cannot quietly cost a
+  // student credit for a video they watched — see `constants/lessons.js`.
+  const watchedBucketsRef = useRef(null);
+  const reportedRef = useRef(false);
+  // Coverage is saved as it is gathered, so a lesson watched over two
+  // sittings still completes — see `lib/watchProgress.js`. Throttled,
+  // because `timeupdate` fires about four times a second.
+  const lastSavedRef = useRef(0);
+  // Where the playhead was at the previous `timeupdate`, so a tick that
+  // stepped over whole buckets can fill the ones it passed through.
+  const lastTimeRef = useRef(null);
   const containerRef = useRef(null);
   const lastActivityRef = useRef(0);
   const deferred = preload === "none";
@@ -125,6 +160,56 @@ function NativeVideoPlayer({ src, poster, preload = "metadata" }) {
     if (now - lastActivityRef.current < 400) return;
     lastActivityRef.current = now;
     setActivityAt(now);
+  }
+
+  /** Mark where the playhead has been, and report once the lesson counts as
+   * watched.
+   *
+   * Two routes, either of which is enough (`constants/lessons.js`):
+   * `LESSON_WATCHED_RATIO` of the video actually played, or the playhead
+   * reaching within `VIDEO_UNLOCK_SECONDS_BEFORE_END` of the end — which is
+   * what a student who skips forward in ten- or thirty-second jumps hits.
+   * Reported once per mount; the server is idempotent anyway.
+   */
+  function trackWatched(video) {
+    const total = Number(video.duration);
+    if (!Number.isFinite(total) || total <= 0) return;
+
+    if (!watchedBucketsRef.current) {
+      watchedBucketsRef.current = loadWatchedBuckets(watchKey);
+    }
+    const buckets = watchedBucketsRef.current;
+    const now = video.currentTime;
+    const previous = lastTimeRef.current;
+    lastTimeRef.current = now;
+
+    const bucket = Math.floor(now / WATCH_BUCKET_SECONDS);
+    const step = previous === null ? null : now - previous;
+    if (step !== null && step > 0 && step <= MAX_PLAYBACK_STEP_SECONDS) {
+      // Played through: every bucket between the two ticks counts.
+      for (let b = Math.floor(previous / WATCH_BUCKET_SECONDS); b <= bucket; b += 1) {
+        buckets.add(b);
+      }
+    } else {
+      // A seek, a skip button, or the first tick: only where it landed.
+      buckets.add(bucket);
+    }
+
+    if (buckets.size - lastSavedRef.current >= SAVE_EVERY_BUCKETS) {
+      lastSavedRef.current = buckets.size;
+      saveWatchedBuckets(watchKey, buckets);
+    }
+
+    if (reportedRef.current || !onWatched) return;
+
+    const nearTheEnd = now >= Math.max(0, total - VIDEO_UNLOCK_SECONDS_BEFORE_END);
+    const watchedEnough = watchedSeconds(buckets) >= total * LESSON_WATCHED_RATIO;
+    if (watchedEnough || nearTheEnd) {
+      reportedRef.current = true;
+      // The server knows from here on, so the saved list is dead weight.
+      clearWatchedBuckets(watchKey);
+      onWatched();
+    }
   }
 
   function togglePlay() {
@@ -219,15 +304,25 @@ function NativeVideoPlayer({ src, poster, preload = "metadata" }) {
         onClick={togglePlay}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
+        onEnded={(event) => {
+          setIsPlaying(false);
+          // Checked here too: a video can finish without a final
+          // `timeupdate` landing inside the window above, and the end of the
+          // video is the one moment this must never miss.
+          trackWatched(event.currentTarget);
+          onEnded?.();
+        }}
         onWaiting={() => setIsBuffering(true)}
         onStalled={() => setIsBuffering(true)}
         onPlaying={() => setIsBuffering(false)}
         onCanPlay={() => setIsBuffering(false)}
         onError={() => setIsBuffering(false)}
         onProgress={handleProgress}
-        onTimeUpdate={(event) =>
-          setCurrentTime(event.currentTarget.currentTime)
-        }
+        onTimeUpdate={(event) => {
+          const video = event.currentTarget;
+          setCurrentTime(video.currentTime);
+          trackWatched(video);
+        }}
         onLoadedMetadata={(event) => setDuration(event.currentTarget.duration)}
         playsInline
         className="aspect-video w-full cursor-pointer select-none bg-black object-contain"
@@ -468,10 +563,27 @@ export default function VideoLessonPlayer({
   lesson,
   poster,
   preload = "metadata",
+  // Called once this video has genuinely been played to within
+  // `VIDEO_UNLOCK_SECONDS_BEFORE_END` of its end — what opens the next
+  // lesson. Only the native player can report it: an embedded video plays
+  // inside an iframe this app cannot see into, which is why the server does
+  // not let a linked video lock anything (`gates_the_next_lesson`).
+  onWatched,
+  // The video reached its end. `onWatched` has normally fired some seconds
+  // earlier, so by now the next lesson is open — see the lesson screen's
+  // auto-advance.
+  onEnded,
 }) {
   if (lesson.file) {
     return (
-      <NativeVideoPlayer src={lesson.file} poster={poster} preload={preload} />
+      <NativeVideoPlayer
+        src={lesson.file}
+        poster={poster}
+        preload={preload}
+        onWatched={onWatched}
+        onEnded={onEnded}
+        watchKey={lesson.id}
+      />
     );
   }
 
@@ -489,11 +601,16 @@ export default function VideoLessonPlayer({
       );
     }
 
+    // A link the embed helper did not recognise is played natively, so it
+    // can be measured like an upload.
     return (
       <NativeVideoPlayer
         src={lesson.video_url}
         poster={poster}
         preload={preload}
+        onWatched={onWatched}
+        onEnded={onEnded}
+        watchKey={lesson.id}
       />
     );
   }

@@ -90,7 +90,7 @@ export default function DashboardTab() {
           {(statistics.total_courses ?? 0).toLocaleString()} courses.
         </h2>
         <p className="mt-1 text-white/80">
-          {(statistics.total_enrollments ?? 0).toLocaleString()} enrolments, averaging{" "}
+          {(statistics.total_enrollments ?? 0).toLocaleString()} enrollments, averaging{" "}
           {Math.round(statistics.average_course_completion ?? 0)}% completion.
         </p>
       </PortalCard>

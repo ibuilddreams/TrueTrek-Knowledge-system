@@ -266,7 +266,7 @@ export default function ClassSessionFormModal({ isOpen, onClose, editingSession 
             <ShieldCheck className="mt-0.5 h-4 w-4 flex-none text-cn-p-accent" />
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-cn-p-ink">
-                Behaviour and security
+                Behavior and security
               </p>
               <ul className="mt-1.5 list-disc space-y-1 pl-4 text-[12px] leading-snug text-cn-p-ink-2">
                 {LIVE_CLASS_BEHAVIOUR_SECURITY_RULES.map((rule) => (

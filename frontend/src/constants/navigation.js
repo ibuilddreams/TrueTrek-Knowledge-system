@@ -38,7 +38,7 @@ export const NAV_LINKS = [
     href: ROUTES.PRICING,
     label: "Pricing",
     mobileLabel: "Pricing & Plans",
-    title: "What a course, a pathway and a school licence cost",
+    title: "What a course, a pathway and a school license cost",
   },
   {
     id: "nav-link-store",

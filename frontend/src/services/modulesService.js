@@ -22,3 +22,15 @@ export async function deleteModule(id) {
 export async function reorderModules(courseId, entries) {
   return backendClient.patch(`/modules/order/${courseId}/`, entries);
 }
+
+/** The module recap: every lesson summarised, plus the cheat sheet drawn from
+ * them, and whether this student has read it since their last quiz attempt
+ * (`modules/recap.py`, `progress.services.get_quiz_retake_gate`). */
+export async function getModuleRecap(moduleId) {
+  return backendClient.get(`/modules/${moduleId}/recap/`);
+}
+
+/** "I've read it" — what re-opens a spent quiz cycle. */
+export async function markModuleRecapReviewed(moduleId) {
+  return backendClient.post(`/modules/${moduleId}/recap/reviewed/`);
+}

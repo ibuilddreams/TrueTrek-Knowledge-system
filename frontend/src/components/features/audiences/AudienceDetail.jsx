@@ -12,6 +12,8 @@ import {
   AUDIENCE_SWITCHER_PROFILES,
   getAudienceProfile,
 } from "@/data/audiences";
+import BuildYourOwnPathwayBanner from "@/components/features/pathways/BuildYourOwnPathwayBanner";
+import CourseSuggestionCarousel from "@/components/ui/CourseSuggestionCarousel";
 import { getPublicPathways } from "@/services/pathwaysService";
 import { getPublicCourses } from "@/services/coursesService";
 import { toastInfo } from "@/lib/toast";
@@ -237,15 +239,46 @@ export default function AudienceDetail({ slug }) {
                 : "No pathways are published for this profile yet."}
             </p>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            // A rail rather than a grid: an audience with nine bundles ran
+            // for three rows down the page, which pushed the way to build
+            // your own — the thing directly below this — off the screen
+            // entirely. Three cards read at a glance and the rest are an
+            // arrow or a swipe away.
+            //
+            // `ui/CourseSuggestionCarousel` is that rail, reused rather than
+            // rebuilt (the same one `PathwayCourseList` and
+            // `CurriculumPathwayRow` use): it owns the scroll-snap track, the
+            // hidden scrollbar and arrows that appear only when the track
+            // actually overflows, so an audience with two bundles shows no
+            // arrow to press rather than a dead one.
+            <CourseSuggestionCarousel
+              ariaLabel={`Pathways for ${profile.headingName}`}
+              itemNoun="pathways"
+              tone="cobalt"
+            >
               {pathways.map((pathway, index) => (
-                <CobaltPathwayCard
+                <li
                   key={pathway.id}
-                  pathway={pathway}
-                  revealDelay={index % 3}
-                />
+                  className="grid min-w-0 shrink-0 basis-[85%] snap-start sm:basis-[calc(50%-10px)] lg:basis-[calc(33.333%-13.34px)]"
+                >
+                  <CobaltPathwayCard pathway={pathway} revealDelay={index % 3} />
+                </li>
               ))}
-            </div>
+            </CourseSuggestionCarousel>
+          )}
+
+          {/* Directly under the bundles, because that is the order the
+              question arrives in: a reader looks at what is curated for them
+              first, and only then asks whether they can assemble their own.
+              Every audience offers it, not just Everyone — the Everyone card
+              already leads with the builder in its hero, so it does not
+              repeat it here. */}
+          {!isEveryone && (
+            <BuildYourOwnPathwayBanner
+              heading={`Not quite it? ${profile.ownPathwayLabel}.`}
+              ctaLabel={profile.ownPathwayLabel}
+              className="mt-10 mb-0"
+            />
           )}
         </div>
       </section>

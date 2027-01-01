@@ -12,6 +12,7 @@ import {
   PortalPill,
   PortalSectionLabel,
 } from "../shell/PortalUI";
+import AssignmentBrief from "../course-detail/AssignmentBrief";
 import AssignmentSubmissionForm from "../course-detail/AssignmentSubmissionForm";
 import AssignmentSubmissionStatus from "../course-detail/AssignmentSubmissionStatus";
 import { formatDateLong } from "@/lib/datetime";
@@ -76,15 +77,18 @@ export default function AssignmentPlayerPanel({
       </PortalKv>
 
       <div>
-        <PortalSectionLabel className="px-0 font-extrabold">What to submit</PortalSectionLabel>
-        <p className="text-base leading-[1.7] whitespace-pre-line text-[#1F2937]">
-          {assignment.description || "No instructions have been added for this assignment."}
-        </p>
+        <PortalSectionLabel size="lg" className="px-0">What to submit</PortalSectionLabel>
+        <div className="mt-1">
+          <AssignmentBrief
+            description={assignment.description}
+            emptyText="No instructions have been added for this assignment."
+          />
+        </div>
       </div>
 
       {attachments.length > 0 && (
         <div>
-          <PortalSectionLabel className="px-0 font-extrabold">Reference materials</PortalSectionLabel>
+          <PortalSectionLabel size="lg" className="px-0">Reference materials</PortalSectionLabel>
           <div className="mt-1 flex flex-col gap-1.5">
             {attachments.map((attachment) => (
               <div
