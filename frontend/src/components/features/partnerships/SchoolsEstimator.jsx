@@ -10,7 +10,7 @@ import {
   SEATS_STEP,
 } from "@/data/schoolLicensing";
 
-// "Estimate your annual licence." Controls on the left, the figure on the
+// "Estimate your annual license." Controls on the left, the figure on the
 // right, recalculated as anything moves.
 //
 // The state lives in the page rather than here, because the comparison table
@@ -40,7 +40,7 @@ export default function SchoolsEstimator({
       <div className="cn-container">
         <CobaltSectionHead
           headingId="schools-estimator-heading"
-          heading="Estimate your annual licence."
+          heading="Estimate your annual license."
           lead="Move the slider and pick a level. The estimate updates as you go."
         />
 

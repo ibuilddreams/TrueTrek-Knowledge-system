@@ -286,7 +286,7 @@ class TeacherCredential(BaseModel):
         DEGREE = "DEGREE", "Degree"
         RESUME = "RESUME", "Resume / CV"
         CERTIFICATION = "CERTIFICATION", "Certification"
-        LICENSE = "LICENSE", "Teaching Licence"
+        LICENSE = "LICENSE", "Teaching License"
         AWARD = "AWARD", "Award"
         OTHER = "OTHER", "Other"
 

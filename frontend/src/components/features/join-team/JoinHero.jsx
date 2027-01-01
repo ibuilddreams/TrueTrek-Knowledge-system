@@ -88,14 +88,20 @@ export default function JoinHero({ onEnquire, onSeeRoles }) {
             style={{ "--cn-delay": "180ms" }}
           >
             {apply.kind === "none" ? (
-              <button
-                type="button"
-                onClick={onEnquire}
-                className={PRIMARY_CTA_CLASS}
-              >
-                Teach today
-                <ArrowRight className="h-[18px] w-[18px]" />
-              </button>
+              // Nothing to apply for, so the button is the gentler route in —
+              // and where the enquiry form is switched off there is no route
+              // at all, which is a control not worth rendering. The sentence
+              // explaining their situation is on the track card below.
+              onEnquire && (
+                <button
+                  type="button"
+                  onClick={onEnquire}
+                  className={PRIMARY_CTA_CLASS}
+                >
+                  Teach today
+                  <ArrowRight className="h-[18px] w-[18px]" />
+                </button>
+              )
             ) : (
               <Link href={apply.href} className={PRIMARY_CTA_CLASS}>
                 Teach today
@@ -125,13 +131,15 @@ export default function JoinHero({ onEnquire, onSeeRoles }) {
               style={{ "--cn-delay": "225ms" }}
             >
               <p className="text-cn-sm text-cn-muted">{apply.note}</p>
-              <button
-                type="button"
-                onClick={onEnquire}
-                className="text-cn-sm font-semibold text-cn-accent underline underline-offset-4 transition-colors duration-150 ease-cn-out hover:text-cn-accent-2"
-              >
-                Tell us about you instead
-              </button>
+              {onEnquire && (
+                <button
+                  type="button"
+                  onClick={onEnquire}
+                  className="text-cn-sm font-semibold text-cn-accent underline underline-offset-4 transition-colors duration-150 ease-cn-out hover:text-cn-accent-2"
+                >
+                  Tell us about you instead
+                </button>
+              )}
             </div>
           )}
 

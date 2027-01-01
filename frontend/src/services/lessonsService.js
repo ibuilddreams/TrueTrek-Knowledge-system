@@ -27,3 +27,10 @@ export async function reorderLessons(moduleId, entries) {
 export async function completeLesson(lessonId) {
   return backendClient.post(`/lessons/${lessonId}/complete/`);
 }
+
+/** "I watched this video through." What opens the next lesson in the module
+ * (`progress.services.lesson_lock_map`). Idempotent on the server, and
+ * deliberately not the same thing as completing a lesson. */
+export async function markLessonVideoWatched(lessonId) {
+  return backendClient.post(`/lessons/${lessonId}/watched/`);
+}

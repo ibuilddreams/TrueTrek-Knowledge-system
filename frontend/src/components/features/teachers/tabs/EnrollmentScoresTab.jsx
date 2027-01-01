@@ -277,7 +277,7 @@ export default function EnrollmentScoresTab() {
           />
           {/* The design's `.sel` — one control, its own chevron. */}
           <select
-            aria-label="Enrolment status"
+            aria-label="Enrollment status"
             value={selectedStatusFilter}
             onChange={(event) => setSelectedStatusFilter(event.target.value)}
             className="cn-p-select h-10 rounded-cn-p-sm border border-cn-p-line-2 bg-cn-p-card px-3 text-sm text-cn-p-ink outline-none focus:border-cn-p-accent"

@@ -26,7 +26,7 @@ export default function IdealResponsePanel({ idealResponse }) {
         How the method handles this one
       </h3>
       <p className="text-xs text-cn-p-ink-2 font-light mb-4 leading-relaxed">
-        Not a script to memorise &mdash; a reference for what each move sounds like in this
+        Not a script to memorize &mdash; a reference for what each move sounds like in this
         situation.
       </p>
 

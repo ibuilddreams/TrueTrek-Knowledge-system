@@ -20,6 +20,25 @@ import { ROUTES } from "@/constants/routes";
 export const FACULTY_BRAND = "Cool Nerd Teachers";
 
 /**
+ * Whether the enquiry form at the bottom of `/join-our-team` is shown.
+ *
+ * **Off at the client's request** (Jan 2027) until Oumar asks for it back.
+ * The page's real way in is Apply, which opens the teacher or advisor
+ * application; the form was the gentler route for somebody not ready for
+ * that, and for now a note arriving in an inbox nobody is working is worse
+ * than not offering one.
+ *
+ * It is a flag rather than a deletion because **nothing behind it is being
+ * retired**: the `join_team` Django app, its two public endpoints, its admin
+ * list and `JoinForm` itself are all untouched and all still work, so turning
+ * the form back on is this one line. Every control that used to scroll to it
+ * reads the same flag (the hero's "tell us about you" link and the enquire
+ * button on each track card), so the page never offers a way to a section
+ * that is not on it.
+ */
+export const IS_TEAM_ENQUIRY_FORM_ENABLED = false;
+
+/**
  * The two jobs, side by side.
  *
  * They are genuinely different and the page says so before it asks anybody to
@@ -65,8 +84,8 @@ export const TRACKS = [
     blurb:
       "You take booked video meetings with students and answer the questions a course cannot: a contract in front of them, a decision this week, a situation that is theirs alone.",
     requirements: [
-      "Where you practise — a profile we can open, or a registration number and its regulator",
-      "A licence or a resume. A background check is welcome and never required",
+      "Where you practice — a profile we can open, or a registration number and its regulator",
+      "A license or a resume. A background check is welcome and never required",
       "A short video of you reading a code we generate",
       "A safeguarding commitment, signed — you will be meeting young people",
     ],
@@ -100,28 +119,34 @@ export const WHAT_YOU_GET = [
 ];
 
 /**
- * What happens after the form.
+ * What happens from pressing Apply to teaching a class.
  *
  * It describes the real journey, including the part that is a wait: an
  * application here is read by a person, and a page that implied otherwise
  * would be setting somebody up to wonder whether theirs was lost.
+ *
+ * It used to open on "Send this form", which was the enquiry form at the
+ * bottom of the page. That form is switched off
+ * (`IS_TEAM_ENQUIRY_FORM_ENABLED`), so the first step is now the application
+ * itself — a page must not walk somebody through a step it no longer offers.
+ * Every step below stays true when the form comes back.
  */
 export const PROCESS_STEPS = [
   {
-    title: "Send this form",
-    body: "A few lines and a link or two. No account, no documents, no commitment.",
+    title: "Create your account",
+    body: "Sign up as a teacher or an advisor. It takes a minute, and nothing about you is public yet.",
   },
   {
-    title: "We reply",
-    body: "Usually within two working days, with whether your speciality is one we are building for.",
-  },
-  {
-    title: "Create your account and apply",
-    body: "A short application: where you teach now, a qualification or a resume, and a quick verification video.",
+    title: "Fill in your application",
+    body: "Where you teach now, a qualification or a resume, a short video of you reading a code we generate, and a signed declaration.",
   },
   {
     title: "An admin reads it",
     body: "A person, not a filter. You hear either way, and if something is missing we ask for it rather than refusing you.",
+  },
+  {
+    title: "Your portal opens",
+    body: "Build your first course, schedule live classes, and your instructor profile goes public with them.",
   },
 ];
 
@@ -136,19 +161,19 @@ export const JOIN_FAQS = [
   },
   {
     q: "What does it pay?",
-    a: "That depends on the course, the format and how much of it you build, so it is settled in conversation rather than quoted on a page. Ask in the form and we will answer in the reply.",
+    a: "That depends on the course, the format and how much of it you build, so it is settled in conversation rather than quoted on a page. Ask when you apply and we will answer it there.",
   },
   {
     q: "Why do you want my LinkedIn?",
-    a: "It is the one thing on an enquiry we can open and read without asking you for anything else. It is how an enquiry gets answered in a day rather than after a round of email, and it is never required.",
+    a: "It is the one thing on an application we can open and read without asking you for anything else. It is how an application is read in the time it takes to open a profile, rather than after a round of email.",
   },
   {
     q: "Will I be working with minors?",
     a: "Most likely, yes. Safeguarding is the first thing our own coaching curriculum teaches and the first thing an application asks you to commit to: conversations stay on the platform, never one-to-one in private, and anything that worries you goes to our team the same day.",
   },
   {
-    q: "I filled this in and heard nothing.",
-    a: "Write to us again — nothing you send here is discarded, and every enquiry is announced to the whole admin team the moment it arrives. A second note is never a nuisance.",
+    q: "I applied and heard nothing.",
+    a: "Sign in and open your own portal: an application carries a banner showing exactly where the review has got to, and you hear either way. Nothing you send is discarded, and every submission is announced to the whole admin team the moment it arrives.",
   },
 ];
 

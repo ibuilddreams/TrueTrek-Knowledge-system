@@ -16,7 +16,7 @@ from courses.serializers import CourseDetailSerializer
 from lessons.models import Lesson
 from modules.models import Module
 from progress.models import CourseProgress, LearningActivity, LessonProgress, ModuleProgress
-from progress.services import get_module_lock_map
+from progress.services import course_lesson_locks, get_module_lock_map
 from pathways.models import PathwayCourse
 from quizzes.models import Quiz, QuizAttempt
 
@@ -319,6 +319,15 @@ def get_student_enrolled_course_detail(student, course_id, request=None):
     )
     # Task 18 — computed once for the whole course rather than per module.
     module_lock_map = get_module_lock_map(student, course)
+    # The sequential-playback chain runs across the whole course, so it is
+    # computed once here rather than per module — asked module by module it
+    # would unlock every module's first lesson.
+    lesson_locks = course_lesson_locks(student, course)
+    watched_lesson_ids = set(
+        LessonProgress.objects.filter(
+            student=student, lesson_id__in=lesson_ids, video_watched_at__isnull=False
+        ).values_list("lesson_id", flat=True)
+    )
 
     modules_data = []
     for module in modules:
@@ -354,6 +363,9 @@ def get_student_enrolled_course_detail(student, course_id, request=None):
                         "duration_minutes": lesson.duration_minutes,
                         "order": lesson.order,
                         "is_completed": lesson.id in completed_lesson_ids,
+                        "video_watched": lesson.id in watched_lesson_ids,
+                        "is_locked": bool(lesson_locks.get(lesson.id)),
+                        "lock_info": lesson_locks.get(lesson.id),
                     }
                     for lesson in lessons
                 ],

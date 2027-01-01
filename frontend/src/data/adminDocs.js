@@ -199,11 +199,11 @@ const gettingStarted = {
             },
             {
               term: "The row menu",
-              text: "The button at the end of each row opens everything you can do to it. Destructive actions sit at the bottom of that menu and are coloured red.",
+              text: "The button at the end of each row opens everything you can do to it. Destructive actions sit at the bottom of that menu and are colored red.",
             },
             {
               term: "Status chips",
-              text: "A coloured chip carries the row's state. Green is good or finished, amber is waiting, red is a problem or a cancellation, grey is inactive.",
+              text: "A colored chip carries the row's state. Green is good or finished, amber is waiting, red is a problem or a cancellation, gray is inactive.",
             },
             {
               term: "Pagination",
@@ -395,7 +395,7 @@ const people = {
             },
             {
               term: "A qualification",
-              text: "A degree certificate or a resume. Certifications, licences and awards are worth attaching but do not stand in for either of those two.",
+              text: "A degree certificate or a resume. Certifications, licenses and awards are worth attaching but do not stand in for either of those two.",
             },
             {
               term: "A verification video",
@@ -521,7 +521,7 @@ const learning = {
   id: "learning",
   title: "Learning & catalog",
   description:
-    "Courses and their content, enrollments, progress, and the pathways, tiers, categories and tags that organise them.",
+    "Courses and their content, enrollments, progress, and the pathways, tiers, categories and tags that organize them.",
   icon: BookOpen,
   articles: [
     {
@@ -578,7 +578,7 @@ const learning = {
             },
             {
               term: "Difficulty",
-              text: "Beginner, Intermediate or Advanced. It renders as a coloured pill on the course card.",
+              text: "Beginner, Intermediate or Advanced. It renders as a colored pill on the course card.",
             },
             { term: "Duration (min)", text: "Roughly how long the whole course takes." },
             {
@@ -1038,11 +1038,11 @@ const engagement = {
       title: "Schedule daily drills",
       summary: "The one situational drill that unlocks for every student each morning.",
       location: "Engagement › Daily drills",
-      keywords: ["drill", "daily", "scenario", "judgement", "schedule", "quiz"],
+      keywords: ["drill", "daily", "scenario", "judgment", "schedule", "quiz"],
       blocks: [
         {
           type: "p",
-          text: "A Daily Drill is a short situational-judgement exercise: a scenario, a set of options and a score. One unlocks for every student each morning.",
+          text: "A Daily Drill is a short situational-judgment exercise: a scenario, a set of options and a score. One unlocks for every student each morning.",
         },
         {
           type: "steps",
@@ -1129,13 +1129,13 @@ const engagement = {
       id: "wargamer-manage",
       title: "Manage the tactical wargamer",
       summary:
-        "The role-play scenarios students practise saying no against, and every run they have made.",
+        "The role-play scenarios students practice saying no against, and every run they have made.",
       location: "Engagement › Tactical wargamer",
       keywords: ["roleplay", "role-play", "simulator", "scenario", "boundary", "runs", "scoring"],
       blocks: [
         {
           type: "p",
-          text: "The Tactical Wargamer is the role-play simulator where a student practises declining requests for money, access and time. It is the only practice surface that scores how something was said rather than which option was picked.",
+          text: "The Tactical Wargamer is the role-play simulator where a student practices declining requests for money, access and time. It is the only practice surface that scores how something was said rather than which option was picked.",
         },
         {
           type: "p",
@@ -1156,7 +1156,7 @@ const engagement = {
           type: "note",
           tone: "warn",
           title: "The model answer is never shown early",
-          text: "A student who reads it before practising is transcribing rather than practising, so it is only released once their run is complete. Keep it in the model answer field rather than anywhere a student can see sooner.",
+          text: "A student who reads it before practicing is transcribing rather than practicing, so it is only released once their run is complete. Keep it in the model answer field rather than anywhere a student can see sooner.",
         },
         {
           type: "steps",
@@ -1334,7 +1334,7 @@ const store = {
         "shop",
         "variant",
         "size",
-        "colour",
+        "color",
         "stock",
         "inventory",
         "photos",
@@ -1361,7 +1361,7 @@ const store = {
           title: "Add options and stock",
           items: [
             "Choose Options & stock from the product's row menu.",
-            "Add a variant for each thing somebody can actually order — a colour, a size, or both.",
+            "Add a variant for each thing somebody can actually order — a color, a size, or both.",
             "Give a variant its own price only where it differs from the base price.",
             "Turn stock tracking on only if somebody is going to keep the counts current.",
           ],
@@ -1467,7 +1467,7 @@ const rewards = {
       title: "Build the rewards catalog",
       summary: "What students can spend their points on, and how each kind of reward is delivered.",
       location: "Rewards › Rewards catalog",
-      keywords: ["reward", "catalog", "prize", "points", "cost", "fulfilment", "merch", "archive"],
+      keywords: ["reward", "catalog", "prize", "points", "cost", "fulfillment", "merch", "archive"],
       blocks: [
         {
           type: "p",
@@ -1556,7 +1556,7 @@ const rewards = {
           type: "note",
           tone: "warn",
           title: "Cancelling refunds the points",
-          text: "Use Cancel & refund whenever a claim will not be honoured. Leaving it to sit is what leaves a student out of pocket.",
+          text: "Use Cancel & refund whenever a claim will not be honored. Leaving it to sit is what leaves a student out of pocket.",
         },
       ],
       related: ["rewards-catalog", "points-adjust"],
@@ -1667,7 +1667,7 @@ const support = {
           type: "note",
           tone: "warn",
           title: "This queue can carry safeguarding matters",
-          text: "Some of these students are minors. Where a concern suggests somebody is at risk, follow your organisation's safeguarding procedure — closing the row here is recording what you did, not doing it.",
+          text: "Some of these students are minors. Where a concern suggests somebody is at risk, follow your organization's safeguarding procedure — closing the row here is recording what you did, not doing it.",
         },
         {
           type: "note",

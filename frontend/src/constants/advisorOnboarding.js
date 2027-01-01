@@ -103,7 +103,7 @@ export const AVAILABILITY_OPTIONS = [
 
 /** Mirrors `AdvisorCredential.CredentialType`. */
 export const CREDENTIAL_TYPE_OPTIONS = [
-  { value: "LICENSE", label: "Professional licence or registration" },
+  { value: "LICENSE", label: "Professional license or registration" },
   { value: "RESUME", label: "Resume / CV" },
   { value: "DEGREE", label: "Degree" },
   { value: "CERTIFICATION", label: "Certification" },
@@ -147,7 +147,7 @@ export const PRACTICE_TYPE_OPTIONS = [
   { value: "NONPROFIT", label: "Nonprofit or charity" },
   { value: "PUBLIC_SECTOR", label: "Public sector or government" },
   { value: "ACADEMIA", label: "University or research" },
-  { value: "SPORTS_ORG", label: "Club, team or sports organisation" },
+  { value: "SPORTS_ORG", label: "Club, team or sports organization" },
   { value: "OTHER", label: "Somewhere else" },
 ];
 

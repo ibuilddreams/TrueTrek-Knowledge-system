@@ -13,15 +13,18 @@ import {
   volumeDiscountFor,
 } from "@/data/schoolLicensing";
 import SchoolsHero from "./SchoolsHero";
+import SchoolsWhy from "./SchoolsWhy";
 import SchoolsLicence from "./SchoolsLicence";
+import SchoolsAssurance from "./SchoolsAssurance";
 import SchoolsTimeline from "./SchoolsTimeline";
 import SchoolsCompare from "./SchoolsCompare";
 import SchoolsEstimator from "./SchoolsEstimator";
 import SchoolsFaq from "./SchoolsFaq";
 import SchoolsBriefing from "./SchoolsBriefing";
 
-// The For schools page: what a licence includes, how a rollout runs, what the
-// levels cost, an estimator, the licensing questions, and the briefing form.
+// The For schools page: why a school licenses it, what a licence includes,
+// how a rollout runs, what the levels cost, an estimator, how student data and
+// exam results are protected, the licensing questions, and the briefing form.
 //
 // The estimator's state lives here rather than inside it, because three
 // sections share one answer: the comparison table sets the level ("Estimate
@@ -87,6 +90,9 @@ export default function Partnerships() {
         onRequestBriefing={() => scrollTo(briefingRef)}
         onJumpToEstimator={() => scrollTo(estimatorRef)}
       />
+      {/* Why before what: somebody arriving here is deciding whether this is
+          worth a meeting, not yet which level to buy. */}
+      <SchoolsWhy />
       <SchoolsLicence />
       <SchoolsTimeline />
       <SchoolsCompare onEstimate={handleEstimateLevel} />
@@ -101,6 +107,10 @@ export default function Partnerships() {
         estimate={estimate}
         onRequestBriefing={() => scrollTo(briefingRef)}
       />
+      {/* Directly before the questions and the form: privacy and exam
+          integrity are the two objections a school raises last, and they are
+          what the briefing request is usually waiting on. */}
+      <SchoolsAssurance />
       <SchoolsFaq />
       <SchoolsBriefing
         sectionRef={briefingRef}

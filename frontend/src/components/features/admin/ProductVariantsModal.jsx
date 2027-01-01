@@ -71,7 +71,7 @@ export default function ProductVariantsModal({ isOpen, product, onClose, onChang
     const size = draft.size.trim();
 
     if (!color && !size) {
-      setDraftErrors({ color: "Give the option a colour, a size, or both." });
+      setDraftErrors({ color: "Give the option a color, a size, or both." });
       return;
     }
 
@@ -153,7 +153,7 @@ export default function ProductVariantsModal({ isOpen, product, onClose, onChang
       title="Options & stock"
       subtitle={
         product
-          ? `Colours and sizes buyers can choose for ${product.name}.`
+          ? `Colors and sizes buyers can choose for ${product.name}.`
           : undefined
       }
       maxWidth="max-w-3xl"

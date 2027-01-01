@@ -32,7 +32,7 @@ export default function AudiencesIndex() {
           </h1>
           <p className="max-w-2xl text-sm font-light leading-relaxed text-paper/75 md:text-base">
             Pick the profile that fits you and we&apos;ll show the pathways and
-            individual courses built for it, rather than the whole catalogue at
+            individual courses built for it, rather than the whole catalog at
             once.
           </p>
         </div>

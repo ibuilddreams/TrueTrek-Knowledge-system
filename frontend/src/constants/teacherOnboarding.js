@@ -63,7 +63,7 @@ export const CREDENTIAL_TYPE_OPTIONS = [
   { value: "DEGREE", label: "Degree" },
   { value: "RESUME", label: "Resume / CV" },
   { value: "CERTIFICATION", label: "Certification" },
-  { value: "LICENSE", label: "Teaching Licence" },
+  { value: "LICENSE", label: "Teaching License" },
   { value: "AWARD", label: "Award" },
   { value: "OTHER", label: "Other" },
 ];

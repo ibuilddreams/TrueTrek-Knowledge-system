@@ -149,7 +149,15 @@ export const LICENSING_FAQS = [
   },
   {
     q: "Does the price per student come down for a larger school?",
-    a: "A school licence starts at 500 students. The estimator applies a volume discount as the student body grows, and the figure it shows is what that discount works out to. Your final quote comes from the briefing.",
+    a: "A school license starts at 500 students. The estimator applies a volume discount as the student body grows, and the figure it shows is what that discount works out to. Your final quote comes from the briefing.",
+  },
+  {
+    q: "How is our students' data protected?",
+    a: "Student records are handled within FERPA and COPPA, and a licensed school's roster stays the school's. Student work, recordings and exam footage are served behind a permission check for each viewer rather than a public link, anybody under age joins with a parent or guardian on the account, and we do not sell student data. A school can ask for a student's record to be removed.",
+  },
+  {
+    q: "How do you stop a student simply passing a test?",
+    a: "Attempts are limited to three per cycle, and running out without passing only re-opens after the student has been back through the module — the lesson video again and the recap of every lesson with its cheat sheet. No two attempts are the same paper, the final exam is sampled from across the course's own quizzes and opens only once every module is genuinely finished, and an exam can be supervised: the screen recorded for review, copy and paste blocked, screenshot attempts logged, and repeated breaches reported to the teacher and the student's guardians.",
   },
   {
     q: "How do we request a licensing briefing?",

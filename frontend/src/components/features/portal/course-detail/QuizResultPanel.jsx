@@ -20,7 +20,11 @@ export default function QuizResultPanel({
   const hasPendingGrading = result?.attempt_status === "SUBMITTED";
   const gate = result?.retake_gate;
   const canRetake = Boolean(onRetake) && (gate?.can_retake !== false);
-  const needsLessonReview = Boolean(gate?.requires_lesson_review);
+  // Whatever half of the review step is outstanding — the video, the module
+  // recap, or both. Read off `blocked_after_fails` rather than
+  // `requires_lesson_review`, which is only the video half: a student held on
+  // the recap alone would otherwise be shown a Retake button and no reason.
+  const needsReview = Boolean(gate?.blocked_after_fails);
 
   if (isLoading) {
     return (
@@ -77,10 +81,10 @@ export default function QuizResultPanel({
         </p>
       )}
 
-      {!result.is_passed && needsLessonReview && (
+      {!result.is_passed && needsReview && (
         <p className="max-w-[42ch] rounded-xl bg-cn-p-warn-bg px-3.5 py-2.5 text-[13px] text-cn-p-warn">
           {gate?.reason ||
-            "Rewatch the previous lesson video, mark it complete, then tap Retake."}
+            "Rewatch the previous lesson video, read the module recap, then tap Retake."}
         </p>
       )}
 

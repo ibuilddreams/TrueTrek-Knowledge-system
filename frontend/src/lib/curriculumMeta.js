@@ -1,4 +1,5 @@
 import { FileQuestion, FileText, Image as ImageIcon, Video } from "lucide-react";
+import { getVideoEmbedUrl } from "@/lib/videoEmbed";
 
 export const LESSON_TYPE_META = {
   VIDEO: { icon: Video, label: "Video", badge: "bg-sky-50 text-sky-600 border-sky-100", badgeVault: "bg-sky-500/10 text-sky-400 border-sky-500/20" },
@@ -168,4 +169,40 @@ export function getFinalExamGate(quiz) {
  */
 export function isFinalExamLocked(quiz) {
   return getFinalExamGate(quiz)?.can_start === false;
+}
+
+/**
+ * Whether this lesson carries written content beside its media.
+ *
+ * A video lesson is a video *and*, optionally, the lesson written out — notes,
+ * a transcript, a worked example — stored in the same `content_data` column a
+ * TEXT lesson keeps its body in (`lessons.serializers.clean_written_content`).
+ * Asked here rather than at each call site so one rule decides what counts as
+ * empty: a rich text editor left alone posts `<p></p>`, and the server strips
+ * that to "" on write — this is the guard for rows written before it did, and
+ * for a payload that carries the field as null.
+ */
+export function hasLessonNotes(lesson) {
+  const content = lesson?.content_data;
+  if (typeof content !== "string") return false;
+  return content.replace(/<[^>]*>/g, "").trim().length > 0;
+}
+
+/**
+ * Whether this lesson's video is one the player can actually measure.
+ *
+ * An uploaded file, or a link the embed helper does not recognise, plays in
+ * our own `<video>` element, which reports where the playhead has been — so
+ * the lesson completes itself as it is watched and needs no "Mark as
+ * complete" button. A YouTube or Vimeo link plays inside an iframe this app
+ * cannot see into: nothing would ever report it watched, so that lesson
+ * keeps its button rather than becoming impossible to finish.
+ *
+ * The server draws the same line in `progress.services.gates_the_next_lesson`
+ * when deciding what may hold up the lesson after it.
+ */
+export function completesByWatching(lesson) {
+  if (lesson?.content_type !== "VIDEO") return false;
+  if (lesson.file) return true;
+  return Boolean(lesson.video_url) && !getVideoEmbedUrl(lesson.video_url);
 }

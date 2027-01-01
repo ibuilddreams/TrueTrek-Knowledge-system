@@ -211,7 +211,7 @@ export default function RolePlayScenarioFormModal({ isOpen, onClose, onSaved, sc
       subtitle={
         isEditMode
           ? "Update this situation's copy, persona and reward."
-          : "Write a new pressure situation for students to practise against."
+          : "Write a new pressure situation for students to practice against."
       }
       maxWidth="max-w-3xl"
     >

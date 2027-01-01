@@ -7,6 +7,7 @@ import { PortalEmpty } from "../shell/PortalUI";
 import LessonPlayerPanel from "./LessonPlayerPanel";
 import AssignmentPlayerPanel from "./AssignmentPlayerPanel";
 import QuizPlayerPanel from "./QuizPlayerPanel";
+import ModuleRecapPanel from "./ModuleRecapPanel";
 
 /** The design's `.card.reader` — the page the student actually reads. */
 function Reader({ children, className = "" }) {
@@ -81,10 +82,32 @@ export default function ContentPlayerPanel({
     );
   }
 
+  // A recap is addressed by its module's id rather than a row of its own, so
+  // there is nothing to resolve and nothing to be missing — the panel fetches
+  // it and says so itself if that fails.
+  if (activeItem.type === "RECAP") {
+    return (
+      <Reader>
+        <ModuleRecapPanel
+          key={activeItem.id}
+          moduleId={activeItem.id}
+          moduleIndex={moduleIndex}
+          moduleTitle={moduleTitle}
+          canInteract={canInteract}
+        />
+      </Reader>
+    );
+  }
+
   if (activeItem.type === "QUIZ" && quiz) {
     return (
       <Reader>
-        <QuizPlayerPanel key={quiz.id} quiz={quiz} canInteract={canInteract} />
+        <QuizPlayerPanel
+          key={quiz.id}
+          quiz={quiz}
+          canInteract={canInteract}
+          onSelectItem={onSelectItem}
+        />
       </Reader>
     );
   }

@@ -23,6 +23,48 @@ ALLOWED_FILE_EXTENSIONS = {
 }
 
 
+
+def clean_written_content(attrs, instance):
+    """Normalise the written content a media lesson carries beside its video.
+
+    A video lesson is a video *and*, optionally, the lesson written out — the
+    notes, the transcript, the worked example — rendered under the player
+    (`portal/course-detail/LessonNotes.jsx`). It is the same column a TEXT
+    lesson stores its body in, so it goes through the same cleaning: HTML is
+    sanitized by `sanitize_lesson_html`, because this is the one column an
+    admin pastes markup into and it is rendered back to every student on the
+    course.
+
+    Unlike a TEXT lesson's body it is **optional**, so the only other job here
+    is reading "empty" the way the editor writes it: a rich text editor left
+    alone posts `<p></p>` rather than nothing, and storing that would put an
+    empty notes panel under the player on every lesson nobody wrote notes for.
+
+    Only touches `content_data` when the request actually sent it, so a PATCH
+    carrying nothing but `order` leaves an authored note alone.
+    """
+    if "content_data" not in attrs:
+        return
+
+    content_format = attrs.get(
+        "content_format",
+        getattr(instance, "content_format", Lesson.ContentFormat.MARKDOWN),
+    )
+    content_data = attrs.get("content_data") or ""
+
+    if content_format == Lesson.ContentFormat.HTML and content_data:
+        content_data = sanitize_lesson_html(content_data)
+
+    # `strip_tags` only where the content is markup: running it over Markdown
+    # would read an autolink like <https://example.com> as a tag.
+    visible = (
+        strip_tags(content_data)
+        if content_format == Lesson.ContentFormat.HTML
+        else content_data
+    )
+    attrs["content_data"] = content_data if visible.strip() else ""
+
+
 class LessonModuleSerializer(serializers.ModelSerializer):
     course = serializers.IntegerField(source="course_id", read_only=True)
 
@@ -136,6 +178,10 @@ class LessonWriteSerializer(serializers.ModelSerializer):
             if video_url_sent or file_sent:
                 attrs["video_url"] = video_url or None
                 attrs["file"] = file or None
+
+            # The written half of a video lesson. Optional, and cleaned
+            # exactly as a text lesson's body is — see `clean_written_content`.
+            clean_written_content(attrs, self.instance)
         elif content_type == Lesson.ContentType.TEXT:
             content_data = attrs.get("content_data", getattr(self.instance, "content_data", None))
             content_format = attrs.get(

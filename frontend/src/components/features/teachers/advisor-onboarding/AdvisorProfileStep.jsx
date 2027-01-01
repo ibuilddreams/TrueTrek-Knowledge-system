@@ -214,7 +214,7 @@ export default function AdvisorProfileStep({ form, errors, onChange, disabled })
             <p className={ERROR_CLASS}>{errors.highest_qualification}</p>
           ) : (
             <p className={HINT_CLASS}>
-              Optional — your licence and your track record are what place you here.
+              Optional — your license and your track record are what place you here.
             </p>
           )}
         </div>

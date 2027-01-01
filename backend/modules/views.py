@@ -8,8 +8,19 @@ from common.response import error_response, success_response
 from courses.models import Course
 from courses.services import is_course_instructor
 
+from enrollments.models import Enrollment
+from lessons.models import Lesson
+from progress.services import (
+    get_module_lock_info,
+    lesson_locks_for_courses,
+    mark_module_recap_reviewed,
+    module_recap_reviewed_at,
+)
+from users.permissions import IsStudent
+
 from .models import Module
 from .permissions import IsCourseInstructorOrAdmin
+from .recap import build_module_recap
 from .serializers import ModuleOrderEntrySerializer, ModuleSerializer, ModuleWriteSerializer
 from .services import ModuleReorderError, reorder_modules
 
@@ -158,3 +169,121 @@ class ModuleOrderView(generics.GenericAPIView):
             ModuleSerializer(modules, many=True).data,
             message="Modules reordered successfully",
         )
+
+
+class ModuleRecapView(generics.GenericAPIView):
+    """The module recap: every lesson summarised in one place, plus the cheat
+    sheet drawn from them (`modules/recap.py`).
+
+    Read by an enrolled student, by the course's instructors and by an admin —
+    the same three people who can see the module's lessons, because that is
+    all this is. A locked module's recap is refused for the reason its lessons
+    are: reading ahead is reading ahead whichever screen it happens on.
+
+    **A student sees only the lessons they have reached.** The recap prints
+    the lessons' own written content, so a locked lesson left in it would be
+    a way to read ahead from the one page built for looking back. Staff see
+    the module whole.
+
+    It also carries whether *this* student has read it since their last quiz
+    attempt, since that is what the retake gate asks
+    (`progress.services.recap_reviewed_since_last_attempt`) and the screen has
+    to be able to say so without a second request.
+    """
+
+    http_method_names = ["get", "head", "options"]
+    permission_classes = [IsAuthenticated]
+    serializer_class = None
+
+    def get(self, request, pk):
+        module = _get_readable_module_or_none(request.user, pk)
+        if module is None:
+            return error_response(message="Module with the given id does not exist.", status_code=404)
+
+        if request.user.is_student:
+            lock_info = get_module_lock_info(request.user, module)
+            if lock_info:
+                return error_response(message=lock_info["reason"], status_code=403, data=lock_info)
+
+        lessons = None
+        if request.user.is_student:
+            # The recap prints the lessons' own writing, so it has to respect
+            # the same sequence the lessons themselves do — otherwise it is a
+            # way to read a locked lesson's content from the page that exists
+            # to revise the ones already watched.
+            locks = lesson_locks_for_courses(request.user, [module.course_id])
+            lessons = [
+                lesson
+                for lesson in Lesson.objects.filter(module=module).order_by("order", "id")
+                if not locks.get(lesson.id)
+            ]
+
+        data = build_module_recap(module, lessons=lessons)
+        data["reviewed_at"] = (
+            module_recap_reviewed_at(request.user, module) if request.user.is_student else None
+        )
+        return success_response(data, message="Module recap fetched successfully")
+
+
+class ModuleRecapReviewedView(generics.GenericAPIView):
+    """"I've read this." — what re-opens a spent quiz cycle.
+
+    Self-attested, like a lesson being marked complete, and for the same
+    reason: there is no way to measure reading and a gate that could not be
+    cleared by the student themselves would be a dead end rather than a
+    revision step. What it *is* good for is making the student go back to the
+    material and say so, which is the whole of what the gate asks.
+    """
+
+    http_method_names = ["post", "head", "options"]
+    permission_classes = [IsStudent]
+    serializer_class = None
+
+    def post(self, request, pk):
+        try:
+            module = Module.objects.select_related("course").get(pk=pk)
+        except Module.DoesNotExist:
+            return error_response(message="Module with the given id does not exist.", status_code=404)
+
+        if not Enrollment.objects.filter(
+            student=request.user,
+            course_id=module.course_id,
+            status=Enrollment.EnrollmentStatus.ACTIVE,
+        ).exists():
+            return error_response(message="You are not enrolled in this course.", status_code=403)
+
+        lock_info = get_module_lock_info(request.user, module)
+        if lock_info:
+            return error_response(message=lock_info["reason"], status_code=403, data=lock_info)
+
+        review = mark_module_recap_reviewed(request.user, module)
+        return success_response(
+            {"module_id": module.id, "reviewed_at": review.reviewed_at},
+            message="Module recap marked as read",
+        )
+
+
+def _get_readable_module_or_none(user, pk):
+    """The module, if this user may read its contents at all.
+
+    Deliberately the same three cases the lesson list already allows: an
+    admin, one of the course's instructors, and a student with an ACTIVE
+    enrolment. Anything else is a 404 rather than a 403 — a course somebody
+    has not bought should not confirm which of its modules exist.
+    """
+    try:
+        module = Module.objects.select_related("course").get(pk=pk)
+    except Module.DoesNotExist:
+        return None
+
+    if user.is_admin:
+        return module
+    if user.is_teacher and is_course_instructor(user, module.course):
+        return module
+    if Enrollment.objects.filter(
+        student=user,
+        course_id=module.course_id,
+        status=Enrollment.EnrollmentStatus.ACTIVE,
+    ).exists():
+        return module
+    return None

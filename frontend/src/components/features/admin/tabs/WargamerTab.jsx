@@ -51,7 +51,7 @@ export default function WargamerTab() {
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
       <PortalPageHead
         title="Tactical wargamer"
-        subtitle="The role-play scenarios students practise against, and every run they have made."
+        subtitle="The role-play scenarios students practice against, and every run they have made."
       />
 
       <div className="relative bg-cn-p-card border border-cn-p-line rounded-cn-p p-6 overflow-hidden">
@@ -64,7 +64,7 @@ export default function WargamerTab() {
               LS-302 Tactical Wargamer &mdash; The &ldquo;No&rdquo; Muscle
             </h3>
             <p className="text-xs text-cn-p-ink-2 font-light mt-1 leading-relaxed max-w-3xl">
-              Students practise declining money, access and time requests against an AI playing
+              Students practice declining money, access and time requests against an AI playing
               the person applying the pressure, then get scored on Time to Boundary, Tone Control
               and Deflection to Policy. Runs are scored automatically and pay out immediately, so
               there is nothing to approve here &mdash; use Student Runs to see how it is landing.

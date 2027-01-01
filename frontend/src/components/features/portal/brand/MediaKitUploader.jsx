@@ -65,7 +65,7 @@ export default function MediaKitUploader({ onSubmit, isSubmitting }) {
         <h3 className="text-base font-bold text-cn-p-ink">Upload your media kit</h3>
         <p className="text-xs text-cn-p-ink-2 font-light mt-1.5 leading-relaxed">
           One page, as a PDF or an image. A local business owner will read it and tell you
-          straight whether they&apos;d write the cheque.
+          straight whether they&apos;d write the check.
         </p>
 
         {file ? (

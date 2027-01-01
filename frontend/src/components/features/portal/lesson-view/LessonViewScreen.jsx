@@ -67,6 +67,8 @@ export default function LessonViewScreen({
     if (activeItem.type === "LESSON") return findModuleIdForLesson(modules, activeItem.id);
     if (activeItem.type === "ASSIGNMENT") return activeAssignment?.module?.id ?? null;
     if (activeItem.type === "QUIZ") return activeQuiz?.module?.id ?? null;
+    // A recap *is* a module — its id is the module's, not a row of its own.
+    if (activeItem.type === "RECAP") return activeItem.id;
     return null;
   }, [activeItem, modules, activeAssignment, activeQuiz]);
 
@@ -118,12 +120,16 @@ export default function LessonViewScreen({
       ? orderedLessons[activeIndex + 1].lesson
       : null;
 
+  const activeModule = modules[activeModulePosition] || null;
+
   const activeTitle =
     activeItem?.type === "LESSON"
       ? activeRow?.lesson?.title
       : activeItem?.type === "ASSIGNMENT"
         ? activeAssignment?.title
-        : activeQuiz?.title;
+        : activeItem?.type === "RECAP"
+          ? "Module recap"
+          : activeQuiz?.title;
 
   return (
     <>
@@ -143,7 +149,7 @@ export default function LessonViewScreen({
             moduleIndex={
               activeItem?.type === "LESSON" ? activeRow?.moduleIndex : activeModulePosition
             }
-            moduleTitle={activeRow?.module?.title}
+            moduleTitle={activeRow?.module?.title || activeModule?.title}
             moduleCount={modules.length}
             assignment={activeAssignment}
             quiz={activeQuiz}

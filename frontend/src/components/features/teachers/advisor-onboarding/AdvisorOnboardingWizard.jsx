@@ -49,7 +49,7 @@ const STEP_COPY = {
   },
   CREDENTIALS: {
     title: "Your documents",
-    subtitle: "Upload at least one supporting document — licence, resume, or anything that backs you up.",
+    subtitle: "Upload at least one supporting document — license, resume, or anything that backs you up.",
   },
   VERIFICATION: {
     title: "Check it's really you",

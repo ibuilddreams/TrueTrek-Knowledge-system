@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import useScrollReveal from "@/hooks/useScrollReveal";
 import ExpertShowcase from "@/components/features/home/ExpertShowcase";
-import { DEFAULT_TRACK_ID } from "@/data/joinTeam";
+import { DEFAULT_TRACK_ID, IS_TEAM_ENQUIRY_FORM_ENABLED } from "@/data/joinTeam";
 import JoinHero from "./JoinHero";
 import JoinTracks from "./JoinTracks";
 import JoinBenefits from "./JoinBenefits";
@@ -36,6 +36,11 @@ import JoinForm from "./JoinForm";
  * shows it. Held in one place, the two halves of one page cannot disagree
  * about what the reader just chose — the same reason `Partnerships` owns its
  * estimator's state rather than letting the estimator own it.
+ *
+ * **The form is currently switched off** (`IS_TEAM_ENQUIRY_FORM_ENABLED`),
+ * and with it every control that scrolled to it: a button that scrolls to a
+ * section which is not on the page does nothing, which reads as broken. The
+ * track still travels, because Apply carries it.
  */
 export default function JoinTeam() {
   const pageRef = useRef(null);
@@ -55,16 +60,19 @@ export default function JoinTeam() {
     scrollTo(formRef);
   }
 
+  // Passed only while the form is on the page. Each control reads its own
+  // handler being absent as "do not offer this", so nothing scrolls to a
+  // section that is not rendered.
+  const onEnquire = IS_TEAM_ENQUIRY_FORM_ENABLED ? () => scrollTo(formRef) : undefined;
+  const onChooseTrack = IS_TEAM_ENQUIRY_FORM_ENABLED ? handleChooseTrack : undefined;
+
   return (
     <div
       id="join-team-container"
       ref={pageRef}
       className="min-h-screen bg-cn-paper text-cn-ink"
     >
-      <JoinHero
-        onEnquire={() => scrollTo(formRef)}
-        onSeeRoles={() => scrollTo(tracksRef)}
-      />
+      <JoinHero onEnquire={onEnquire} onSeeRoles={() => scrollTo(tracksRef)} />
       <ExpertShowcase
         sectionId="join-faculty"
         headingId="join-faculty-heading"
@@ -74,12 +82,14 @@ export default function JoinTeam() {
       <JoinTracks
         sectionRef={tracksRef}
         selectedTrack={track}
-        onChooseTrack={handleChooseTrack}
+        onChooseTrack={onChooseTrack}
       />
       <JoinBenefits />
       <JoinProcess />
       <JoinFaq />
-      <JoinForm sectionRef={formRef} track={track} onTrackChange={setTrack} />
+      {IS_TEAM_ENQUIRY_FORM_ENABLED && (
+        <JoinForm sectionRef={formRef} track={track} onTrackChange={setTrack} />
+      )}
     </div>
   );
 }

@@ -289,7 +289,7 @@ export default function AdvisorPracticeForm({ onAdd, isAdding, disabled }) {
               value={form.registration_number}
               onChange={updateField("registration_number")}
               disabled={isBusy}
-              placeholder="e.g. your bar or licence number"
+              placeholder="e.g. your bar or license number"
               className={FIELD_CLASS}
             />
           </div>

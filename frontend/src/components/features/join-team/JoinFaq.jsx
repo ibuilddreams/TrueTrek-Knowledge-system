@@ -17,8 +17,8 @@ export default function JoinFaq() {
             Before you ask.
           </h2>
           <p className="mt-4 text-cn-lg leading-[1.55] text-cn-muted">
-            And if it is not here, put it in the form — that is what the box is
-            for.
+            And if it is not here, ask it in your application — we answer in the
+            reply.
           </p>
           <Link
             href={ROUTES.FAQ}

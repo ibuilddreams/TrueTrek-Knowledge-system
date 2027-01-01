@@ -21,7 +21,7 @@ const CURRICULUM_FOLDERS = [
     id: "folder-policies-procedures",
     title: "Policies and procedures for being a teacher",
     description:
-      "Policies and procedures that apply to teaching on the Cool Nerdz programme.",
+      "Policies and procedures that apply to teaching on the Cool Nerdz program.",
     documents: [],
   },
 ];

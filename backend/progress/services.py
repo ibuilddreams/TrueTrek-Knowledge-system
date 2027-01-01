@@ -10,7 +10,13 @@ from lessons.models import Lesson
 from modules.models import Module
 from quizzes.models import Quiz, QuizAttempt, QuizResult
 
-from .models import CourseProgress, LearningActivity, LessonProgress, ModuleProgress
+from .models import (
+    CourseProgress,
+    LearningActivity,
+    LessonProgress,
+    ModuleProgress,
+    ModuleRecapReview,
+)
 
 # Task 18 (Phase 5) — a module-linked quiz failed this many times (with no
 # later pass) locks every module ordered after it. Matches the requirement
@@ -20,8 +26,9 @@ MODULE_LOCK_FAILURE_THRESHOLD = 2
 
 # One sitting + two Retakes = three attempts per cycle. After the third
 # attempt without a pass, the previous lesson video is cleared and Retake
-# stays closed until that video is marked complete again. (Later modules
-# still lock earlier, at MODULE_LOCK_FAILURE_THRESHOLD = 2 fails.)
+# stays closed until that video is marked complete again and the module recap
+# has been read. (Later modules still lock earlier, at
+# MODULE_LOCK_FAILURE_THRESHOLD = 2 fails.)
 MAX_QUIZ_ATTEMPTS_PER_CYCLE = 3
 MAX_QUIZ_RETAKES_PER_CYCLE = MAX_QUIZ_ATTEMPTS_PER_CYCLE - 1
 
@@ -418,35 +425,68 @@ def lessons_completed_for_quiz_review(student, quiz):
     return all(lesson.id in completed_ids for lesson in lessons)
 
 
-def count_attempts_in_current_cycle(student, quiz):
-    """Attempts since the student last finished this quiz's learning lessons.
+def quiz_review_baseline(student, quiz):
+    """When this student last finished the *whole* review step for `quiz`, or
+    None if they have not.
 
-    Completing all lessons starts (or restarts) a cycle of
-    MAX_QUIZ_ATTEMPTS_PER_CYCLE sittings. After a full cycle without a pass,
-    lessons are cleared; re-completing them opens a fresh cycle.
+    The review step is two halves and a cycle only re-opens once both are
+    done: the previous lesson video rewatched and marked complete, and the
+    module recap read (`modules/recap.py`).
+
+    The baseline is the **earlier** of the two, which is not the obvious
+    choice and is the whole of what makes the gate hold. Take a student who
+    read the recap a fortnight ago, spent three attempts, and has now
+    rewatched the video: counting from the later half (the rewatch) would
+    leave those three attempts behind the line and hand them a fresh cycle on
+    the strength of a read that happened before they failed anything. Counting
+    from the earlier half keeps every attempt that happened between the two in
+    the cycle, so a cycle can only reset once *both* halves have been done
+    since its last sitting.
+
+    None means "no baseline": either half outstanding, or a student who has
+    simply never needed one. Callers read that as "count every attempt", which
+    is what keeps a brand-new enrolment from being handed an invented full
+    cycle and what holds a spent one shut until the review is actually done.
+    """
+    lesson_at = None
+    lessons = _lessons_for_quiz_review(quiz)
+    if lessons:
+        progresses = list(
+            LessonProgress.objects.filter(
+                student=student,
+                lesson_id__in=[lesson.id for lesson in lessons],
+                is_completed=True,
+                completed_at__isnull=False,
+            )
+        )
+        if len(progresses) < len(lessons):
+            # Either they never finished the previous video, or
+            # reset_lessons_for_quiz_retry cleared it after a spent cycle.
+            return None
+        lesson_at = max(row.completed_at for row in progresses)
+
+    if module_recap_required_for(quiz):
+        recap_at = module_recap_reviewed_at(student, quiz.module)
+        if recap_at is None:
+            return None
+        return min(lesson_at, recap_at) if lesson_at is not None else recap_at
+
+    return lesson_at
+
+
+def count_attempts_in_current_cycle(student, quiz):
+    """Attempts since the student last finished this quiz's review step.
+
+    Finishing it starts (or restarts) a cycle of MAX_QUIZ_ATTEMPTS_PER_CYCLE
+    sittings. After a full cycle without a pass, the previous video's
+    completion is cleared and the recap has to be read again; doing both opens
+    a fresh cycle.
     """
     attempts = QuizAttempt.objects.filter(student=student, quiz=quiz)
-    lessons = _lessons_for_quiz_review(quiz)
-    if not lessons:
+    baseline = quiz_review_baseline(student, quiz)
+    if baseline is None:
         return attempts.count()
-
-    progresses = list(
-        LessonProgress.objects.filter(
-            student=student,
-            lesson_id__in=[lesson.id for lesson in lessons],
-            is_completed=True,
-            completed_at__isnull=False,
-        )
-    )
-    if len(progresses) < len(lessons):
-        # No completed review baseline yet — either they never finished the
-        # previous video, or reset_lessons_for_quiz_retry cleared it after a
-        # spent cycle. Use the real attempt count; never invent a full cycle
-        # (that was showing 3/3 + "used all attempts" on brand-new enrollments).
-        return attempts.count()
-
-    review_at = max(row.completed_at for row in progresses)
-    return attempts.filter(started_at__gte=review_at).count()
+    return attempts.filter(started_at__gte=baseline).count()
 
 
 def reset_lessons_for_quiz_retry(student, quiz):
@@ -483,13 +523,257 @@ def reset_lessons_for_quiz_retry(student, quiz):
     return updated
 
 
+def mark_module_recap_reviewed(student, module):
+    """Record that this student has just read `module`'s recap.
+
+    Rewrites the one row rather than appending, because the only question
+    asked of it is *when they last read it* — see `ModuleRecapReview`.
+    """
+    review, _ = ModuleRecapReview.objects.update_or_create(
+        student=student, module=module, defaults={"reviewed_at": timezone.now()}
+    )
+    return review
+
+
+def module_recap_reviewed_at(student, module):
+    if module is None:
+        return None
+    return (
+        ModuleRecapReview.objects.filter(student=student, module=module)
+        .values_list("reviewed_at", flat=True)
+        .first()
+    )
+
+
+def module_recap_required_for(quiz):
+    """Whether this quiz's retake gate asks for a module recap at all.
+
+    Two quizzes are exempt and for different reasons. A **course-level quiz**
+    — the final exam among them — covers material no single module holds, and
+    has a gate of its own (`get_final_exam_gate`). And a module with **no
+    lessons in it** has no recap to read: asking somebody to revise an empty
+    page would be a gate with nothing behind it and no way through.
+    """
+    if not quiz.module_id:
+        return False
+    return Lesson.objects.filter(module_id=quiz.module_id).exists()
+
+
+def recap_reviewed_since_last_attempt(student, quiz):
+    """Has the student been back through the module recap since they last sat
+    this quiz?
+
+    Three rules, each of them load-bearing.
+
+    **A quiz that asks for no recap is never held on one** — see
+    `module_recap_required_for`.
+
+    **Reading it before the attempts does not count.** The recap re-opens a
+    spent cycle because the student went back through the material *knowing
+    what they got wrong*; a page opened a fortnight earlier, before the first
+    sitting, is not that. So the read has to be later than the last attempt
+    they started.
+
+    **A student with no attempts has nothing to clear**, which is what keeps a
+    first sitting from asking for revision of material nobody has been tested
+    on yet.
+    """
+    if not module_recap_required_for(quiz):
+        return True
+
+    last_attempt_at = (
+        QuizAttempt.objects.filter(student=student, quiz=quiz)
+        .order_by("-started_at")
+        .values_list("started_at", flat=True)
+        .first()
+    )
+    if last_attempt_at is None:
+        return True
+
+    reviewed_at = module_recap_reviewed_at(student, quiz.module)
+    return bool(reviewed_at and reviewed_at > last_attempt_at)
+
+
+#: A video lesson counts as watched — and so completes, and opens the next
+#: lesson — on either of two things: this much of it actually played, or the
+#: playhead reaching the end however it got there. The second is deliberate:
+#: skipping forward in ten- and thirty-second jumps is a normal way through a
+#: video, and a gate that refused those students forever would be a worse
+#: problem than the one it solves.
+#:
+#: Nine tenths rather than all of it, so a student watching straight through
+#: never waits at the finish.
+#:
+#: **These numbers are read here but measured in the browser**
+#: (`frontend/src/constants/lessons.js`), which is the only place that can see
+#: a video play. This module writes the percentage into the lock's own
+#: message, so the two must stay in step.
+LESSON_WATCHED_RATIO = 0.9
+
+#: How close to the end counts as the end, and the floor under the ratio on a
+#: short clip — the client's original "two or three seconds before the
+#: current one ends".
+VIDEO_UNLOCK_SECONDS_BEFORE_END = 3
+
+
+def mark_lesson_video_watched(student, lesson):
+    """Record that this student watched `lesson`'s video, and complete it.
+
+    **Watching a video lesson is what completes it.** There is no longer a
+    "Mark as complete" button on one: the student has watched the thing the
+    lesson is, and asking them to confirm it afterwards is a second action for
+    something already known. Lessons that are *not* video keep the button,
+    because nothing measures reading.
+
+    The watch timestamp is write-once — a rewatch does not move it, and
+    `reset_lessons_for_quiz_retry` clears completion without touching it, so
+    failing a quiz makes somebody rewatch a video without re-locking the
+    lessons after it.
+    """
+    progress, _ = LessonProgress.objects.get_or_create(student=student, lesson=lesson)
+    if progress.video_watched_at is None:
+        progress.video_watched_at = timezone.now()
+        progress.save(update_fields=["video_watched_at", "updated_at"])
+    # Completing recomputes the module and course percentages, so it is done
+    # through the one function that knows how (never by writing the flag here).
+    return mark_lesson_complete(student, lesson)
+
+
+def gates_the_next_lesson(lesson):
+    """Whether this lesson has to be watched before the next one opens.
+
+    **Only an uploaded video gates.** A lesson carrying a link is usually a
+    YouTube or Vimeo embed, which plays inside an iframe this app cannot see
+    into — there is no way to know whether it was watched, and locking a
+    student behind something we cannot watch them do is a trap with no way
+    out. A linked video therefore opens the next lesson straight away. The
+    catalog's own filmed lessons are uploads, which is the case this is for.
+    """
+    return bool(lesson.content_type == Lesson.ContentType.VIDEO and lesson.file)
+
+
+def _lesson_sequence_key(lesson):
+    """The order a student meets lessons in: by module, then within it.
+
+    `module.order` first, so the chain runs across the whole course rather
+    than restarting at each module — the first lesson of module 2 waits on
+    the last lesson of module 1.
+    """
+    module = lesson.module
+    return (module.order, module.id, lesson.order, lesson.id)
+
+
+def lesson_locks_for_courses(student, course_ids):
+    """`{lesson_id: lock_info or None}` across several courses at once.
+
+    Each course is chained on its own — a lesson can only ever wait on
+    another lesson of the same course — so the lessons are grouped before the
+    rule is applied. One query for the lot, which is what lets a list
+    endpoint serving a page of lessons from several courses answer without a
+    round trip each.
+    """
+    course_ids = list(course_ids)
+    if not course_ids:
+        return {}
+
+    by_course = {}
+    for lesson in Lesson.objects.filter(
+        module__course_id__in=course_ids
+    ).select_related("module"):
+        by_course.setdefault(lesson.module.course_id, []).append(lesson)
+
+    locks = {}
+    for lessons in by_course.values():
+        locks.update(lesson_lock_map(student, lessons))
+    return locks
+
+
+def course_lesson_locks(student, course):
+    """`lesson_lock_map` over every lesson of `course`, in the order a student
+    meets them. The one call a caller wants: the chain is course-wide, so
+    asking it module by module would unlock each module's first lesson."""
+    return lesson_locks_for_courses(student, [getattr(course, "pk", course)])
+
+
+def lesson_lock_map(student, lessons):
+    """`{lesson_id: lock_info or None}` for a run of lessons, in order.
+
+    The rule is a chain: a video lesson holds everything after it until it has
+    been watched (which is also what completes it). `lessons` should be every
+    lesson of the course — the chain does not restart at a module boundary,
+    so the first lesson of a module waits on the last lesson of the one
+    before it. The course's very first lesson is always open, and a lesson
+    that is not a gating video never holds anything up.
+
+    **Ground already covered stays open.** Anything at or before the furthest
+    lesson the student has finished is never locked — which is what keeps a
+    student who was partway through a course before this existed from finding
+    the lessons behind them shut.
+    """
+    ordered = sorted(lessons, key=_lesson_sequence_key)
+    if not ordered:
+        return {}
+
+    progress = {
+        row.lesson_id: row
+        for row in LessonProgress.objects.filter(
+            student=student, lesson_id__in=[lesson.id for lesson in ordered]
+        )
+    }
+
+    def satisfied(lesson):
+        row = progress.get(lesson.id)
+        return bool(row and (row.is_completed or row.video_watched_at))
+
+    reached_index = -1
+    for index, lesson in enumerate(ordered):
+        if satisfied(lesson):
+            reached_index = index
+
+    locks = {}
+    blocker = None
+    for index, lesson in enumerate(ordered):
+        locks[lesson.id] = (
+            {
+                "reason": (
+                    f'Watch "{blocker.title}" first — the next lesson opens once '
+                    f"{int(LESSON_WATCHED_RATIO * 100)}% of it has played, or as "
+                    "soon as you reach the end."
+                ),
+                "blocked_by_lesson_id": blocker.id,
+                "blocked_by_lesson_title": blocker.title,
+            }
+            if blocker is not None
+            else None
+        )
+
+        # Only a lesson the student has actually arrived at can hold up the
+        # ones after it. An unwatched video *behind* their furthest finished
+        # lesson is ground they have already covered — blocking on it would
+        # shut a student out of the lesson they were about to take next
+        # because of one they sat through before any of this existed.
+        if (
+            blocker is None
+            and index > reached_index
+            and gates_the_next_lesson(lesson)
+            and not satisfied(lesson)
+        ):
+            blocker = lesson
+
+    return locks
+
+
 def get_quiz_retake_gate(student, quiz):
     """Whether the student may start another attempt, and why not if blocked.
 
     Rules:
     - 3 attempts per cycle (1 first sitting + 2 Retakes).
-    - After the 3rd attempt without a pass: the previous lesson video clears
-      and Retake stays closed until that video is marked complete again.
+    - After the 3rd attempt without a pass: the previous lesson video clears,
+      and Retake stays closed until that video is marked complete again *and*
+      the module recap — every lesson summarised plus the cheat sheet drawn
+      from them — has been read (`modules/recap.py`). Both halves, because a
+      fourth attempt on material nobody has been back through teaches nothing;
+      reading it opens a fresh cycle of 3.
     - Later modules lock earlier at MODULE_LOCK_FAILURE_THRESHOLD (2 fails)
       until a pass — separate from this retake cycle.
     - A pass clears the gate. In-progress resumes are never blocked here.
@@ -499,11 +783,19 @@ def get_quiz_retake_gate(student, quiz):
     passed = quiz_has_ever_passed(student, quiz)
     attempts_in_cycle = count_attempts_in_current_cycle(student, quiz)
     lessons_complete = lessons_completed_for_quiz_review(student, quiz)
+    recap_reviewed = recap_reviewed_since_last_attempt(student, quiz)
     cycle_exhausted = (not passed) and attempts_in_cycle >= MAX_QUIZ_ATTEMPTS_PER_CYCLE
-    # Rewatch is required only after a spent cycle (lessons cleared). A new
-    # student who hasn't watched the previous video yet must still be able to
-    # take their first attempt — don't conflate that with mid-redo lockout.
-    blocked = cycle_exhausted and not lessons_complete
+    # Rewatch and re-read are required only after a spent cycle (lessons
+    # cleared). A new student who hasn't watched the previous video yet must
+    # still be able to take their first attempt — don't conflate that with
+    # mid-redo lockout.
+    needs_rewatch = cycle_exhausted and not lessons_complete
+    # The second half of the same idea: watch it again, then read the module
+    # back — the summary of every lesson and the cheat sheet drawn from them
+    # (`modules/recap.py`). A fourth attempt straight after three failures on
+    # material nobody has been back through teaches nothing.
+    needs_recap = cycle_exhausted and not recap_reviewed
+    blocked = needs_rewatch or needs_recap
     can_retake = passed or (
         (not blocked) and attempts_in_cycle < MAX_QUIZ_ATTEMPTS_PER_CYCLE
     )
@@ -518,10 +810,18 @@ def get_quiz_retake_gate(student, quiz):
     review_title = review_lessons[0].title if review_lessons else "the previous lesson video"
     reason = ""
     if blocked:
+        # Names only what is actually outstanding: a student who has already
+        # rewatched the video and is held on the recap must not be told to go
+        # and do the thing they have just done.
+        steps = []
+        if needs_rewatch:
+            steps.append(f'rewatch "{review_title}" and mark it complete')
+        if needs_recap:
+            steps.append("read the module recap — every lesson summarised, plus the cheat sheet")
         reason = (
             f"You've used all {MAX_QUIZ_ATTEMPTS_PER_CYCLE} attempts "
             f"({MAX_QUIZ_RETAKES_PER_CYCLE} retakes). "
-            f'Rewatch "{review_title}", mark it complete, then try again. '
+            f"To open another {MAX_QUIZ_ATTEMPTS_PER_CYCLE}, {' and '.join(steps)}. "
             "Later lessons stay locked until you pass."
         )
 
@@ -533,10 +833,16 @@ def get_quiz_retake_gate(student, quiz):
         "attempts_in_cycle": attempts_in_cycle,
         "retakes_used": retakes_used,
         "retakes_remaining": retakes_remaining,
-        "requires_lesson_review": blocked,
+        "requires_lesson_review": needs_rewatch,
         "lessons_complete": lessons_complete,
         "review_lesson_ids": [lesson.id for lesson in review_lessons],
         "review_lesson_titles": [lesson.title for lesson in review_lessons],
+        # The recap half of the same gate. `recap_module_id` is what the
+        # portal opens the recap screen with, and is null for a course-level
+        # quiz, which is never gated on one.
+        "requires_recap_review": needs_recap,
+        "recap_reviewed": recap_reviewed,
+        "recap_module_id": quiz.module_id,
         "can_retake": can_retake,
         "blocked_after_fails": blocked,
         "reason": reason,

@@ -92,7 +92,7 @@ export default function CredentialsStep({ credentials = [], queryKey, disabled }
     <div className="space-y-5">
       <p className="text-sm text-cn-p-ink-2 font-light leading-relaxed">
         Upload <strong className="font-semibold text-cn-p-ink">at least one supporting
-        document</strong> — a degree, resume, licence, certification or award all count.
+        document</strong> — a degree, resume, license, certification or award all count.
         You can add up to {MAX_CREDENTIALS}, and a clear photo of a certificate is as good
         as a scan.
       </p>

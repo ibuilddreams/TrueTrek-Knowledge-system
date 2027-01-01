@@ -170,7 +170,14 @@ export default function AddLessonModal({
         content_type: lesson.content_type || "VIDEO",
         video_url: lesson.video_url || "",
         content_data: lesson.content_data || "",
-        content_format: lesson.content_format || "MARKDOWN",
+        // A lesson that already carries written content keeps the format it
+        // was authored in — a Markdown lesson never silently becomes rich
+        // text. One with none yet opens the rich text editor, which is what a
+        // new lesson gets, so adding notes to an existing video is the same
+        // job as writing them on a new one.
+        content_format: lesson.content_data
+          ? lesson.content_format || "MARKDOWN"
+          : "HTML",
         duration_minutes:
           lesson.duration_minutes != null
             ? String(lesson.duration_minutes)
@@ -212,21 +219,27 @@ export default function AddLessonModal({
   };
 
   const handleContentTypeChange = (value) => {
-    // Editing an existing TEXT lesson keeps whatever format it was authored in
-    // (a legacy Markdown lesson never silently becomes rich text); anything
-    // else defaults to the new rich text editor.
-    const isOriginalTextLesson = isEditMode && lesson?.content_type === "TEXT";
+    // Both TEXT and VIDEO lessons carry written content — the body of one and
+    // the notes under the other — so switching *back* to the type a lesson was
+    // authored as restores what was written, while switching to any other type
+    // clears it rather than carrying prose into a lesson that cannot show it.
+    const isOriginalType = isEditMode && lesson?.content_type === value;
+    const keepsWrittenContent = value === "TEXT" || value === "VIDEO";
+    const restoredContent =
+      keepsWrittenContent && isOriginalType ? lesson.content_data || "" : "";
     setForm((prev) => ({
       ...prev,
       content_type: value,
       video_url: "",
-      content_data: value === "TEXT" && isOriginalTextLesson ? lesson.content_data || "" : "",
-      content_format:
-        value === "TEXT"
-          ? isOriginalTextLesson
-            ? lesson.content_format || "MARKDOWN"
-            : "HTML"
-          : prev.content_format,
+      content_data: restoredContent,
+      // Restored content keeps whatever format it was authored in (a legacy
+      // Markdown lesson never silently becomes rich text); anything else
+      // defaults to the rich text editor.
+      content_format: keepsWrittenContent
+        ? restoredContent
+          ? lesson?.content_format || "MARKDOWN"
+          : "HTML"
+        : prev.content_format,
       duration_minutes: "",
     }));
     setVideoSourceMode("UPLOAD");
@@ -333,6 +346,14 @@ export default function AddLessonModal({
       } else if (file) {
         formData.append("file", file);
       }
+      // The written half of the lesson. Always sent, so clearing the notes
+      // clears them on the server too; the server reads an editor's empty
+      // `<p></p>` as nothing (`lessons.serializers.clean_written_content`).
+      formData.append("content_format", form.content_format);
+      formData.append(
+        "content_data",
+        form.content_format === "HTML" ? form.content_data : form.content_data.trim(),
+      );
     } else if (form.content_type === "TEXT") {
       formData.append("content_format", form.content_format);
       formData.append(
@@ -570,9 +591,20 @@ export default function AddLessonModal({
           </div>
         )}
 
-        {isText && (
+        {/* The written content. On a TEXT lesson it is the lesson; on a VIDEO
+            lesson it is what the student reads under the player — notes, a
+            transcript or a worked example — and is optional. */}
+        {(isText || isVideo) && (
           <div>
-            <label className={LABEL_CLASS}>Lesson Content</label>
+            <label className={LABEL_CLASS}>
+              {isVideo ? "Lesson Notes (optional)" : "Lesson Content"}
+            </label>
+            {isVideo && (
+              <p className="mb-1.5 text-[11px] text-cn-p-ink-2">
+                Shown under the video, so students can read the lesson as well as
+                watch it.
+              </p>
+            )}
             {form.content_format === "HTML" ? (
               <RichTextEditor
                 value={form.content_data}
@@ -588,12 +620,16 @@ export default function AddLessonModal({
                   value={form.content_data}
                   onChange={updateField("content_data")}
                   disabled={isSubmitting}
-                  placeholder="Write the lesson content in markdown..."
+                  placeholder={
+                    isVideo
+                      ? "Write the notes that go under the video in markdown..."
+                      : "Write the lesson content in markdown..."
+                  }
                   rows={8}
                   className={`${FIELD_CLASS} resize-none`}
                 />
                 <p className="mt-1.5 text-[11px] text-cn-p-ink-2">
-                  This lesson was authored in plain Markdown — edits stay in Markdown.
+                  This content was authored in plain Markdown — edits stay in Markdown.
                 </p>
               </>
             )}

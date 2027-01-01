@@ -56,7 +56,7 @@ export default function SchoolsHero({ onRequestBriefing, onJumpToEstimator }) {
               onClick={onJumpToEstimator}
               className="inline-flex h-[50px] items-center justify-center rounded-cn-sm border border-cn-rule-strong bg-white px-6 text-cn-base font-semibold text-cn-ink shadow-cn-1 transition-[border-color,transform] duration-150 ease-cn-out hover:-translate-y-px hover:border-cn-ink"
             >
-              Estimate your licence
+              Estimate your license
             </button>
           </div>
 

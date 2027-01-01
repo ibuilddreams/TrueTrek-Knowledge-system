@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  BookOpen,
   Check,
   ChevronRight,
   CircleHelp,
@@ -192,17 +193,46 @@ export default function CurriculumPanel({
         rows: [
           ...lessons.map((lesson) => {
             const kind = describeLesson(lesson);
+            // Sequential video playback: a lesson's video holds the next
+            // lesson until it has been watched through
+            // (`progress.services.lesson_lock_map`). The module's own lock
+            // still wins over it.
+            const isLessonLocked = Boolean(lesson.is_locked) && !isLocked;
             return {
               key: `lesson-${lesson.id}`,
               type: "LESSON",
               id: lesson.id,
               title: lesson.title,
-              meta: kind.meta,
+              meta: isLessonLocked
+                ? lesson.lock_info?.blocked_by_lesson_title
+                  ? `Opens as “${lesson.lock_info.blocked_by_lesson_title}” finishes`
+                  : "Opens as the previous video finishes"
+                : kind.meta,
               isCompleted: Boolean(lesson.is_completed),
+              isLocked: isLessonLocked,
               tone: kind.tone,
               icon: kind.icon,
             };
           }),
+          // The module recap, between the lessons and the work that tests
+          // them: every lesson summarised in one place plus the cheat sheet
+          // drawn from them (`modules/recap.py`). It is read before the
+          // assignment, and it is where the retake gate sends a student who
+          // has spent a cycle of quiz attempts. A module with no lessons has
+          // nothing to recap, so it gets no row.
+          ...(lessons.length > 0
+            ? [
+                {
+                  key: `recap-${module.id}`,
+                  type: "RECAP",
+                  id: module.id,
+                  title: "Module recap",
+                  meta: "Summary + cheat sheet",
+                  tone: "task",
+                  icon: BookOpen,
+                },
+              ]
+            : []),
           ...moduleAssignments.map((assignment) =>
             assignmentRow(
               assignment,
@@ -495,20 +525,26 @@ export default function CurriculumPanel({
                       {section.rows.map((row) => {
                         const isActive = isItemActive(row.type, row.id);
                         const isCompleted = Boolean(row.isCompleted);
+                        const isRowLocked = section.isLocked || Boolean(row.isLocked);
                         return (
                           <CurriculumRow
                             key={row.key}
                             rowRef={isActive ? activeRowRef : undefined}
                             isActive={isActive}
                             isCompleted={isCompleted}
-                            isDisabled={section.isLocked}
-                            onClick={() => onSelectItem(row.type, row.id)}
+                            isDisabled={isRowLocked}
+                            onClick={
+                              isRowLocked
+                                ? undefined
+                                : () => onSelectItem(row.type, row.id)
+                            }
                             tile={
                               <RowTile
                                 tone={row.tone}
                                 icon={row.icon}
                                 isCompleted={isCompleted}
                                 isActive={isActive}
+                                isLocked={isRowLocked}
                               />
                             }
                             title={row.title}

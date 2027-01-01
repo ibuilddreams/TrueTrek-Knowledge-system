@@ -197,7 +197,7 @@ function EvidenceStrip({ application }) {
   const items = [
     {
       icon: Building2,
-      label: "Practising now",
+      label: "Practicing now",
       detail: currentCount
         ? `${currentCount} place${currentCount === 1 ? "" : "s"}`
         : "none listed",

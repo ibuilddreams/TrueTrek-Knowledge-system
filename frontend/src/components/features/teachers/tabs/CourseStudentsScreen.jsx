@@ -238,7 +238,7 @@ export default function CourseStudentsScreen({ courseId, course, onBack }) {
         />
 
         <PortalSegmented
-          ariaLabel="Enrolment status"
+          ariaLabel="Enrollment status"
           value={statusFilter}
           onChange={(value) => {
             setStatusFilter(value);

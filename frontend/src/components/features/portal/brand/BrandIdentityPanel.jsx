@@ -36,7 +36,7 @@ export default function BrandIdentityPanel({ voice, palette = [] }) {
       {palette.length > 0 && (
         <div>
           <p className="mb-2 text-[11px] font-semibold text-cn-p-ink-2">
-            Colours for your own graphics
+            Colors for your own graphics
           </p>
           <ul className="flex flex-wrap gap-2.5">
             {palette.map((color, index) => (
@@ -61,7 +61,7 @@ export default function BrandIdentityPanel({ voice, palette = [] }) {
             ))}
           </ul>
           <p className="mt-2.5 text-[11px] text-cn-p-muted">
-            A suggestion, not a rule — the colours are the only part of your kit that was
+            A suggestion, not a rule — the colors are the only part of your kit that was
             designed for you rather than taken from your answers.
           </p>
         </div>

@@ -10,6 +10,7 @@ import {
 import { formatCoursePrice } from "@/lib/store";
 import EmptyState from "@/components/ui/EmptyState";
 import { CN_BTN_PRIMARY, CN_BTN_SECONDARY } from "@/components/ui/cobaltStyles";
+import BuilderValueComparison from "./BuilderValueComparison";
 
 const FIELD_CLASS =
   "w-full rounded-cn-sm border border-cn-rule-strong bg-white px-3.5 py-2.5 text-sm text-cn-ink transition outline-none placeholder:text-cn-muted focus:border-cn-accent";
@@ -155,6 +156,13 @@ export default function BuilderSummaryPanel({
           </>
         )}
       </div>
+
+      {/* The total above is only ever a big number on its own. This is what
+          the same learning costs the other way — read off the pricing page's
+          own figures, never worked out here. */}
+      {courseCount > 0 && (
+        <BuilderValueComparison courseCount={courseCount} total={total} />
+      )}
 
       {hint && (
         <p className="text-[13px] leading-relaxed text-cn-ink-2">{hint}</p>
